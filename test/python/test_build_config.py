@@ -147,7 +147,7 @@ def test_features_are_disabled_by_default():
 
     assert config["enabled_features"] == []
     assert config["enabled_feature_defines"] == []
-    assert "-DINFOMAP_FEATURE_REGULARIZED_MULTILAYER=1" not in config["compile_flags"]
+    assert "-DINFOMAP_FEATURE_LOSSY_MAP_EQUATION=1" not in config["compile_flags"]
     assert "-DINFOMAP_FEATURE_TEST_FEATURE=1" not in config["compile_flags"]
     assert "INFOMAP_ENABLED_FEATURES" not in " ".join(config["compile_flags"])
 
@@ -172,43 +172,22 @@ def test_explicit_feature_emits_compile_define():
     assert "INFOMAP_ENABLED_FEATURES" not in " ".join(config["cmake_compile_flags"])
 
 
-def test_regularized_multilayer_is_feature():
-    config = resolve_build_config(
-        platform_name="linux",
-        compiler="clang++",
-        mode="release",
-        openmp=False,
-        features=["regularized-multilayer"],
-    )
-
-    assert config["enabled_features"] == ["regularized-multilayer"]
-    assert config["enabled_feature_defines"] == [
-        "INFOMAP_FEATURE_REGULARIZED_MULTILAYER=1",
-        'INFOMAP_ENABLED_FEATURES="regularized-multilayer"',
-    ]
-    assert "-DINFOMAP_FEATURE_REGULARIZED_MULTILAYER=1" in config["compile_flags"]
-    assert (
-        '-DINFOMAP_ENABLED_FEATURES=\\"regularized-multilayer\\"'
-        in config["compile_flags"]
-    )
-
-
 def test_features_use_registry_order():
     config = resolve_build_config(
         platform_name="linux",
         compiler="clang++",
         mode="release",
         openmp=False,
-        features="test-feature,lossy-map-equation,regularized-multilayer",
+        features="test-feature,metadata-encoding,lossy-map-equation",
     )
 
     assert config["enabled_features"] == [
-        "regularized-multilayer",
         "lossy-map-equation",
+        "metadata-encoding",
         "test-feature",
     ]
     assert config["enabled_feature_defines"][-1] == (
-        'INFOMAP_ENABLED_FEATURES="regularized-multilayer,lossy-map-equation,test-feature"'
+        'INFOMAP_ENABLED_FEATURES="lossy-map-equation,metadata-encoding,test-feature"'
     )
 
 

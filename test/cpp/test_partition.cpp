@@ -1276,7 +1276,6 @@ TEST_CASE("Fast hierarchical search on a state network reports the codelength of
   std::remove(resultPath.c_str());
 }
 
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 TEST_CASE("Regularized multilayer one-module fallback reports the codelength of its tree (#1285) [fast][core][partition][tree][regularized]")
 {
   // The regularized multilayer objective gives one module holding every node exit flow,
@@ -1316,9 +1315,7 @@ TEST_CASE("Regularized multilayer one-module fallback reports the codelength of 
   }
   std::remove(resultPath.c_str());
 }
-#endif
 
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 TEST_CASE("Regularized multilayer refuses meta data [fast][core][partition][regularized]")
 {
   // The meta-data objective does not count the teleportation within the layers, so a tree read
@@ -1403,7 +1400,6 @@ TEST_CASE("Regularized multilayer: a tree deeper than two levels keeps its modul
   std::remove(twoLevelTree.c_str());
   std::remove(wrappedTree.c_str());
 }
-#endif
 
 TEST_CASE("An unknown node id in cluster data leaves the partition alone [fast][core][partition][parser]")
 {
@@ -3389,7 +3385,6 @@ TEST_CASE("Fuzz finding: a search on a state network from a tree seed reports th
   CHECK(im.codelength() == doctest::Approx(4.251629167)); // was 4.584962501
 }
 
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 // The regularized multilayer objective has its own copy of the code #1209 is about.
 TEST_CASE("A regularized multilayer search from a deep tree seed reports the codelength of its tree [fast][core][partition]")
 {
@@ -3425,7 +3420,6 @@ TEST_CASE("A regularized multilayer search from a deep tree seed reports the cod
   std::remove(result.c_str());
   CHECK(reported == doctest::Approx(readBack.codelength()).epsilon(1e-6));
 }
-#endif
 
 // A row for a node that is not in the network places nothing, so a tree that is deeper only there is a
 // tree of two levels. Read as a deeper one, it left the search with the terms of the index codebook

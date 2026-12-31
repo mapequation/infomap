@@ -335,7 +335,6 @@ TEST_CASE("Network rejects malformed multilayer fixture lines [fast][core][parse
       std::runtime_error);
 }
 
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 TEST_CASE("Regularized flow refuses links given in two ways [fast][core][multilayer]")
 {
   Network network(Config("--silent --directed --regularized", false));
@@ -371,7 +370,6 @@ TEST_CASE("The prior between layers spans the nodes that links between layers na
     }
   }
 }
-#endif
 
 TEST_CASE("multilayer-relax-to-self couples diagonal nodes in the simulated path [fast][core][multilayer]")
 {
@@ -624,7 +622,6 @@ TEST_CASE("a one-sided relax limit leaves the other direction unlimited across g
   }
 }
 
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 TEST_CASE("regularized relaxation couples layers with gapped ids [fast][core][multilayer]")
 {
   // Every state links to its own node in every other layer, besides its
@@ -636,7 +633,6 @@ TEST_CASE("regularized relaxation couples layers with gapped ids [fast][core][mu
   using Counts = std::map<std::pair<unsigned int, unsigned int>, unsigned int>;
   CHECK(linksPerLayerPair(network) == Counts { { { 1, 1 }, 4 }, { { 1, 7 }, 3 }, { { 7, 1 }, 3 }, { { 7, 7 }, 4 } });
 }
-#endif
 
 TEST_CASE("relax by JSD applies the relax limit in each direction [fast][core][multilayer]")
 {

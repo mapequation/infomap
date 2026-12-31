@@ -109,6 +109,58 @@ partition roughly constant as links go missing, but it is far too small to stop
 the splitting described above, which is what the prior network is for.
 :::
 
+## State and multilayer networks
+
+With `regularized=True` the prior also fits the state nodes of a
+{doc}`memory network </flow-models/memory-and-state>` and the layers of a
+{doc}`multilayer network </flow-models/multilayer>`.
+
+**Memory networks**, with directed flow. A prior step from node *j* to node *k*
+lands in the state of *k* that remembers *j*, as a step along an observed link
+does. Most such states are not in the input. Infomap adds one state node to each
+physical node that stands for all of them, with ids after your largest state id,
+and they are part of the result. The flow in them shows how often the walk is
+where the input has no observed state. That can be most of the flow if each node
+has states for only a few of the nodes it could remember.
+
+Infomap takes what a state remembers from its in-links. A state without in-links,
+such as the start of a path, can remember any node, all as likely. If you know
+the node, add a link of weight 0 from any of its state nodes. Such a link carries
+no flow and only says where the state is reached from:
+
+```{code-cell} python
+import infomap
+
+net = infomap.Network()
+# The paths a-b-c, b-c-a, c-a-b, a-b-d and d-a-b. States by (node, remembered node):
+a, b, c, d = 1, 2, 3, 4
+states = {(b, a): 1, (c, b): 2, (a, c): 3, (a, d): 4, (d, b): 5}
+for (node, _), state_id in states.items():
+    net.add_state_node(state_id, node)
+net.add_link(1, 2, 3.0)
+net.add_link(2, 3, 3.0)
+net.add_link(3, 1, 3.0)
+net.add_link(1, 5, 1.0)
+net.add_link(4, 1, 1.0)
+net.add_link(5, 4, 0.0)  # state 4 remembers d
+
+result_memory = infomap.run(net, directed=True, options=infomap.Options(regularized=True))
+added = [n for n in result_memory.nodes(states=True) if n.state_id > 5]
+print(f"State nodes added: {len(added)}, with {sum(n.flow for n in added):.0%} of the flow")
+```
+
+A network with one state node for each physical node has the prior of an ordinary
+network. With undirected flow, state nodes have a weaker prior that does not
+follow the memory.
+
+**Multilayer networks.** Each layer has a prior of its own between the nodes, and
+each node is linked to itself in the other layers with the weight $\ln L / L$
+for $L$ layers, relative to the mean link weight. This replaces the relax rate,
+and is added to the links between layers that you give. With
+`multilayer_skip_absent_nodes=True` a node takes part only in the layers where
+you gave it. Use `intra_regularization_strength` and
+`inter_regularization_strength` to scale the two parts.
+
 ## A 70%-sparse planted partition
 
 The example below constructs a synthetic network with five planted communities
@@ -225,7 +277,8 @@ close to the planted five.
   Bayesian regularized map equation; `regularization_strength` (the constant $C$
   above, default `1.0`) tunes the prior. It applies to undirected, weighted, and
   directed networks ({cite:p}`smiljanic2020missing`;
-  {cite:p}`smiljanic2021incomplete`).
+  {cite:p}`smiljanic2021incomplete`), and to state and multilayer networks as
+  described above.
 - {doc}`/working-with-infomap/results-and-iteration` covers the run metrics:
   {attr}`~infomap.Result.codelength` (Bayesian-corrected under
   regularization), {attr}`~infomap.Result.num_top_modules`, and

@@ -224,7 +224,6 @@ TEST_CASE("Columnar leaf: total enter and exit flow is the leaf's own link plus 
   for (const char* flags : { "", "--recorded-teleportation", "--regularized", "--regularized --markov-time 2", "--variable-markov-time" })
     check("modular_w.net", flags, true);
 
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
   // Regularized multilayer flow teleports within the layer of the walker (#828). So there is no global
   // teleport flow, and each leaf has one entry for its layer: exit t(W_l - w) and enter (T_l - t)w with
   // the totals of the layer. The link part is the out and in flow of the leaf also when the clustering is
@@ -267,7 +266,6 @@ TEST_CASE("Columnar leaf: total enter and exit flow is the leaf's own link plus 
     checkLayered(network, "--regularized");
     checkLayered(network, "--regularized --directed");
   }
-#endif
 }
 
 TEST_CASE("Columnar: the teleportation between modules in many layers follows moves and merges [fast][core][flow][columnar]")

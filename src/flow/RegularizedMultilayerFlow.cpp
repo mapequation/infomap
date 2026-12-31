@@ -23,8 +23,6 @@
 namespace infomap {
 namespace flow {
 
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-
   namespace {
 
     // Where the state nodes are. A node need not be in all layers (--multilayer-skip-absent-nodes).
@@ -319,12 +317,6 @@ namespace flow {
       data.enterFlow[i] = (walk.teleportationInLayerOf(i) - data.nodeTeleportFlow[i]) * data.nodeTeleportWeights[i];
     }
   }
-#else
-  void calcDirectedRegularizedMultilayerFlow(FlowWorkspace&, const StateNetwork&, const Config&)
-  {
-    throw std::runtime_error("Regularized multilayer flow requires building with FEATURES=regularized-multilayer.");
-  }
-#endif // INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 
 } // namespace flow
 } // namespace infomap

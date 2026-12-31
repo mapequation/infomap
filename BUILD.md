@@ -124,8 +124,8 @@ Configure a feature-enabled Python wheel or editable local install through the
 same `FEATURES` variable:
 
 ```bash
-FEATURES=regularized-multilayer make build-python
-FEATURES=regularized-multilayer make dev-python-install
+FEATURES=lossy-map-equation make build-python
+FEATURES=lossy-map-equation make dev-python-install
 ```
 
 `scripts/build_config.py` defines the feature names.

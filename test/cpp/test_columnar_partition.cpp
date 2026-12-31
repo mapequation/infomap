@@ -600,7 +600,6 @@ TEST_CASE("Columnar level split seeds its piece move loop with ids it has slots 
   infomap::test::checkRunSanity(im);
 }
 
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 TEST_CASE("Columnar regularized multilayer codes the per-layer teleport prior as the tree engine does (#828) [fast][core][partition][regularized]")
 {
   // Regularized multilayer flow teleports within the layer of the walker, so the teleport flow of a module
@@ -647,7 +646,6 @@ TEST_CASE("Columnar regularized multilayer codes the per-layer teleport prior as
   std::remove(treePath.c_str());
   std::remove(fixedPath.c_str());
 }
-#endif
 
 TEST_CASE("Soft cluster-data seeds the columnar search [fast][core][partition][columnar][cluster-data]")
 {

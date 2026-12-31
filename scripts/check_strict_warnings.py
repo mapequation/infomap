@@ -42,7 +42,7 @@ FLAGS = [
     "-Wdocumentation",
 ]
 
-FEATURES = ["LOSSY_MAP_EQUATION", "REGULARIZED_MULTILAYER", "METADATA_ENCODING"]
+FEATURES = ["LOSSY_MAP_EQUATION", "METADATA_ENCODING"]
 
 WARNING = re.compile(
     r"^(?P<path>[^:\n]+):(?P<line>\d+):\d+: (?P<kind>warning|(?:fatal )?error): (?P<text>.*)$"

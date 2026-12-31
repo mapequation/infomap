@@ -64,11 +64,6 @@ MultilayerExpansion::MultilayerExpansion(Network& network, MultilayerInput& inpu
 
 MultilayerExpansion::NumLinks MultilayerExpansion::expand()
 {
-#if !INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-  if (m_config.regularized) {
-    throw std::runtime_error("Regularized multilayer flow requires building with FEATURES=regularized-multilayer.");
-  }
-#endif
   prepareLayers();
 
   if (m_config.regularized) {

@@ -16,7 +16,7 @@ on:
         description: Space- or comma-separated compile-time features.
         required: false
         type: string
-        default: regularized-multilayer
+        default: lossy-map-equation
       publish:
         description: Publish feature wheel artifacts to PyPI.
         required: false

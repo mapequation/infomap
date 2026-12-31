@@ -3,9 +3,7 @@
 #include "objective/MapEquation.h"
 #include "objective/MemMapEquation.h"
 #include "objective/MetaMapEquation.h"
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 #include "objective/RegularizedMultilayerMapEquation.h"
-#endif
 #include "search/tree/OptimizerFor.h"
 #include "search/SearchInvariants.h"
 #include "utils/InfomapError.h"
@@ -314,7 +312,6 @@ TEST_CASE("MapEquation invariant: MetaMapEquation through coarse-tune, tracked =
   checkTrackedMatchesRecompute(im);
 }
 
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 TEST_CASE("MapEquation invariant: RegularizedMultilayerMapEquation, tracked == recompute [fast][core][mapeq][regularized]")
 {
   InfomapWrapper im(defaultFlags("--two-level --regularized"));
@@ -322,7 +319,6 @@ TEST_CASE("MapEquation invariant: RegularizedMultilayerMapEquation, tracked == r
   im.run();
   checkTrackedMatchesRecompute(im);
 }
-#endif
 
 // Regression for #830: the tracked codelength used to drift from a fresh
 // recompute under --entropy-corrected (before this fix: tracked 2.9815 against
@@ -509,7 +505,6 @@ std::unique_ptr<PartitionSearch> searchForGroups(PartitionSearch& search)
   return superSearch;
 }
 
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 // The nine triangles in two layers, the last triangle of each group in the second one. A node there is
 // a state of the same physical node as its counterpart in the triangle before. With the regularized
 // flow a node teleports to those in its own layer.
@@ -533,7 +528,6 @@ void addNinetrianglesInTwoLayers(InfomapWrapper& im)
     }
   }
 }
-#endif
 
 TEST_CASE("A search for modules of modules prices them as the tree does [fast][core][mapeq][regularized]")
 {
@@ -556,14 +550,12 @@ TEST_CASE("A search for modules of modules prices them as the tree does [fast][c
     CAPTURE(flags);
     check(im);
   }
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
   SUBCASE("Teleportation within each layer")
   {
     InfomapWrapper im(defaultFlags("--directed --regularized --multilayer-skip-absent-nodes --no-infomap"));
     addNinetrianglesInTwoLayers(im);
     check(im);
   }
-#endif
 }
 
 // The codebook of a module of modules has a codeword for each of them, whatever the nodes in them
@@ -615,14 +607,12 @@ TEST_CASE("A search within a module of modules prices them as the tree does [fas
     links.network().forEachLink([&](unsigned int source, unsigned int target, double weight, double) { im.addLink(source + 1, target + 1, weight); });
     check(im);
   }
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
   SUBCASE("Teleportation within each layer")
   {
     InfomapWrapper im(defaultFlags("--directed --regularized --multilayer-skip-absent-nodes --no-infomap"));
     addNinetrianglesInTwoLayers(im);
     check(im);
   }
-#endif
 }
 
 // The size of the correction, on a partition pinned from a file so no search
@@ -1053,7 +1043,6 @@ TEST_CASE("--regularized has no effect under undirdir, outdirdir, rawdir and pre
   checkOptionHasNoEffect("--regularized", "--flow-model precomputed", [](InfomapWrapper& im) { im.readInputData(networkFixturePath("twotriangles_flow.net")); });
 }
 
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 // On multilayer input the prior sets the links between layers under these models too, but the walk
 // does not teleport. The nodes' teleportation was still charged as exit flow, with no enter flow to
 // match, so the modules of the directed intra-layer triangles below exited with 1.15 in all.
@@ -1078,7 +1067,6 @@ TEST_CASE("--regularized under outdirdir and rawdir balances node flow on multil
     CHECK(exitFlow == doctest::Approx(enterFlow));
   }
 }
-#endif
 
 // Which seeds take the restore path differs between standard libraries, so sweep them.
 TEST_CASE("--regularized under outdirdir balances module flow in the finished tree (#1189) [fast][core][mapeq]")

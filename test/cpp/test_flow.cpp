@@ -1163,11 +1163,7 @@ TEST_CASE("The prior of a state network has its strength for any number of physi
       // Every link has weight 1, so a state spreads the prior times the number of states. If the prior
       // follows the memory, that is to one state of each node, and the strength is ln(N) / N^2.
       const double n = numPhysNodes;
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
       const double priorWeight = directed ? std::log(n) / n : std::log(n) / (n * n * n) * numStates;
-#else
-      const double priorWeight = std::log(n) / (n * n * n) * numStates;
-#endif
       const double linkWeight = directed ? 1 : 2;
       for (const auto& node : im.network().nodes()) {
         if (node.first >= numStates)
@@ -1222,7 +1218,6 @@ TEST_CASE("Multilayer skip-absent-nodes needs a prior to restrict [fast][core][f
       std::runtime_error);
 }
 
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 // examples/networks/multilayer_intra_inter.net -- a network we ship -- used to fail
 // its flow-imbalance check under --regularized (#1019). Its layers were given 3 of the 5
 // physical nodes each, while the flow model spread teleportation over all 5, so each
@@ -2027,19 +2022,6 @@ TEST_CASE("Inner parallelization with regularized multilayer input falls back to
   infomap::test::checkApproxCodelength(requestedInner.codelength, serial.codelength, 1e-12);
   infomap::test::checkApproxCodelength(requestedInner.indexCodelength, serial.indexCodelength, 1e-12);
 }
-#else
-TEST_CASE("Regularized multilayer flow requires compile-time feature [fast][core][flow]")
-{
-  InfomapWrapper im(infomap::test::defaultFlags("--directed --regularized --no-infomap --two-level"));
-  im.addMultilayerIntraLink(1, 1, 2, 1.0);
-  im.addMultilayerIntraLink(1, 2, 1, 1.0);
-
-  CHECK_THROWS_WITH_AS(
-      im.run(),
-      "Regularized multilayer flow requires building with FEATURES=regularized-multilayer.",
-      std::runtime_error);
-}
-#endif
 
 TEST_CASE("Directed regularized codelength matches analytic multi-level tree [fast][core][flow]")
 {
@@ -3762,10 +3744,8 @@ TEST_CASE("The enter and exit flow of the leaf nodes is that of their coded link
     check("modular_w.net", flags);
   for (const char* flags : { "", "-d", "-d --recorded-teleportation", "-d --markov-time 2", "--variable-markov-time" })
     check("multilayer_intra.net", flags);
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
   check("multilayer_intra.net", "-d --regularized");
   check("multilayer_intra_inter.net", "-d --regularized --markov-time 2");
-#endif
 }
 
 TEST_CASE("Markov time scales the coded link flow and not the reported one [fast][core][flow]")

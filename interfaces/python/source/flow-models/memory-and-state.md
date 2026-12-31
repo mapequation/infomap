@@ -301,6 +301,9 @@ a state network are:
 | `directed` | {func}`infomap.run` | Follow link direction; a bare `Network` defaults to undirected flow, unlike the `DiGraph` route, which enables it automatically |
 | `states=True` | {meth}`infomap.Result.modules`, {meth}`infomap.Result.nodes`, {meth}`infomap.Result.to_dataframe` | Return state-node assignments. On a higher-order network `modules(states=False)` raises (a physical node can belong to several modules, so its module id is ambiguous); `nodes`/`to_dataframe` with `states=False` instead return physical nodes, whose `node_id` is then not unique |
 
+If the paths are few for the number of states, `Options(regularized=True)` adds a
+prior that follows the memory: see {doc}`/robustness/incomplete-data`.
+
 ## API pointers
 
 Build state input with {meth}`~infomap.Network.add_state_node` /

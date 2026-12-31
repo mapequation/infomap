@@ -61,9 +61,7 @@ A combination the run refuses with an input error cannot be combined with
 anything else, so its pair is left out of the array and checked on its own
 (``test_refused_pair``):
 
-- ``precomputed`` flow on multilayer input, which has no field for state flow;
-- ``--regularized`` on multilayer input, which needs a build with
-  ``FEATURES=regularized-multilayer``.
+- ``precomputed`` flow on multilayer input, which has no field for state flow.
 
 Some are refused per network rather than per pair:
 
@@ -101,7 +99,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from flattening import flattenings
-from infomap import Infomap, Options, build_info
+from infomap import Infomap, Options
 from infomap._logging import engine_log_routing
 from infomap.errors import InfomapError, _translate_engine_errors
 from infomap.result import build_result
@@ -148,11 +146,6 @@ REFUSED_PAIRS = {
     (("flow_model", "precomputed"), ("network", "multilayer")): (
         "Missing node flow",
         0,
-    ),
-    # Runs in a build with FEATURES=regularized-multilayer
-    (("network", "multilayer"), ("regularized", True)): (
-        "Regularized multilayer flow requires",
-        1,
     ),
 }
 
@@ -461,6 +454,7 @@ class Expected:
 
 
 WARN_REGULARIZED = "--regularized has no effect"
+WARN_REGULARIZED_LAYERS = "--regularized only sets the links between layers"
 WARN_RECORDED = "--recorded-teleportation has no effect"
 WARN_ENTROPY = "--entropy-corrected has no effect"
 WARN_PREFERRED = "--preferred-number-of-modules has no effect"
@@ -494,23 +488,23 @@ def _openmp() -> bool:
 
 def expected(row: Mapping[str, object], net: Net) -> Expected:
     model = str(row["flow_model"])
-    replaced_undirdir = model == "undirdir" and net.directed_input
-    if model in ("undirected", "undirdir") and net.directed_input:
-        # Multilayer *Intra/*Inter input expands its links to both directions and
-        # runs directed (Network::generateStateNetworkFromMultilayer), undirdir
-        # included, which warns that it has no effect (#1233).
-        model = "directed"
     multilayer = net.kind == "multilayer"
+    # Multilayer *Intra/*Inter input expands its links to both directions and runs
+    # directed (Network::generateStateNetworkFromMultilayer), undirdir included, which
+    # warns that it has no effect (#1233). So does all multilayer input with
+    # --regularized, whose prior between the layers is directed.
+    expanded = net.directed_input or (multilayer and bool(row["regularized"]))
+    replaced_undirdir = model == "undirdir" and expanded
+    if model in ("undirected", "undirdir") and expanded:
+        model = "directed"
     exp = Expected(flow_model=model, memory=net.kind in ("state", "multilayer"))
     exp.biased = net.kind not in ("state", "multilayer", "meta")
-    exp.regularized = bool(row["regularized"]) and (
-        model in ("directed", "undirected") or multilayer
-    )
+    exp.regularized = bool(row["regularized"]) and (model in ("directed", "undirected"))
     # --regularized turns recorded teleportation on itself.
     asked_recorded = bool(row["recorded"]) or bool(row["regularized"])
     exp.recorded = asked_recorded and (model == "directed" or exp.regularized)
     if row["regularized"] and not exp.regularized:
-        exp.warnings.add(WARN_REGULARIZED)
+        exp.warnings.add(WARN_REGULARIZED_LAYERS if multilayer else WARN_REGULARIZED)
     elif asked_recorded and not exp.recorded:
         exp.warnings.add(WARN_RECORDED)
     if model != "directed" or exp.regularized:
@@ -842,10 +836,13 @@ def evaluate(case: Case, tmp: Path) -> Outcome:
 
 def covers_codelength(case: Case, exp: Expected) -> bool:
     """Whether the reference codelength covers the objective of this run."""
-    # Only a global Markov time, and not the per-layer teleportation terms of
-    # regularized multilayer flow.
+    # Only a global Markov time, and one teleportation for all nodes. The regularized
+    # flow teleports within each layer of a multilayer network, and to the states that
+    # remember the source in a memory network.
     return case.row["markov_time"] != "variable" and not (
-        exp.regularized and case.net.kind == "multilayer"
+        exp.regularized
+        and case.net.kind in ("multilayer", "state")
+        and exp.flow_model == "directed"
     )
 
 
@@ -931,10 +928,6 @@ def test_covering_array_holds_every_allowed_pair():
 )
 def test_refused_pair(pair, refusal, networks):
     (fa, a), (fb, b) = pair
-    if ("regularized", True) in pair and (
-        "regularized-multilayer" in build_info()["enabled_features"]
-    ):
-        pytest.skip("this build has the regularized multilayer flow")
     message, network = refusal
     row = {name: levels[0] for name, levels in FACTORS.items()} | {fa: a, fb: b}
     net = networks[row["network"]][network]

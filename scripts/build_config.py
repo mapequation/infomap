@@ -19,12 +19,6 @@ CXX_STANDARD = "c++14"
 
 
 FEATURE_REGISTRY = {
-    "regularized-multilayer": {
-        "define": "INFOMAP_FEATURE_REGULARIZED_MULTILAYER",
-        "description": "Enable experimental regularized flow for multilayer networks.",
-        "requires": [],
-        "conflicts": [],
-    },
     "lossy-map-equation": {
         "define": "INFOMAP_FEATURE_LOSSY_MAP_EQUATION",
         "description": "Enable the experimental lossy map equation (noise modules, rate-distortion objective).",
