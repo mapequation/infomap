@@ -45,6 +45,9 @@ void OptimizerFor<Objective>::initPartition()
   initNodes();
   m_objective.initPartition(m_search.activeNetwork(), m_moduleFlowData);
   initLayers();
+#if INFOMAP_CHECK_INVARIANTS
+  observePartition();
+#endif
 }
 
 template <typename Objective>
@@ -134,6 +137,9 @@ void OptimizerFor<Objective>::initPartitionFromModules(const std::vector<unsigne
   if (moduleFlow.empty())
     sumModuleFlow();
   m_objective.initPartitionFromModules(m_search.activeNetwork(), m_moduleFlowData, numActiveModules());
+#if INFOMAP_CHECK_INVARIANTS
+  observePartition();
+#endif
 }
 
 template <typename Objective>

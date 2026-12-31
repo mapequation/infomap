@@ -1,2 +1,0 @@
-version,flags,changes,description,issue,pr
-unreleased,--recorded-teleportation --regularized --variable-markov-time,partition codelength,"The last digits of the enter and exit flow differ, as the teleportation is added before the links and not after. With --variable-markov-time only together with --markov-time. A given partition has the same codelength, but a search can settle ties differently and end in another partition.",,1725

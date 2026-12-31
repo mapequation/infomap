@@ -170,6 +170,7 @@ namespace {
     const unsigned int initialDepth = tree.depthOfFirstLeaf();
     double hierarchicalCodelength = search.getCodelength();
     double indexCodelength = search.getIndexCodelength();
+    observeCodebook(tree, tree.root(), indexCodelength, "the search for super modules, the index codebook to beat");
     unsigned int numLevelsCreated = 0;
 
     // Add index codebooks as long as the code gets shorter
@@ -207,6 +208,8 @@ namespace {
       // module network, which is another quantity.
       Console::detail(1, "super: consolidated {} modules, index codelength {:g} {} {:g}", tree.numTopModules(), indexCodelength, Console::arrow(), found.indexCodelength);
       indexCodelength = found.indexCodelength;
+      observeTree(tree, hierarchicalCodelength, "adding a level of super modules");
+      observeCodebook(tree, tree.root(), indexCodelength, "adding a level of super modules");
     } while (tree.numNonTrivialTopModules() > 1);
 
     // The super modules have the flow that enters their modules, from the search for them
@@ -216,6 +219,7 @@ namespace {
     Console::detail(1, "super-level: added {} levels, codelength {}", numLevelsCreated, logText(hierarchicalCodelength));
     tree.scoreTree();
     checkInvariants(tree, "the super-module search");
+    observeTree(tree, tree.getHierarchicalCodelength(), "the super-module search");
   }
 } // namespace
 
@@ -240,6 +244,7 @@ void hierarchicalPartition(PartitionSearch& search)
   if (config.onlySuperModules) {
     tree.removeSubModules();
     tree.scoreTree();
+    observeTree(tree, tree.getHierarchicalCodelength(), "keeping only the super modules");
     return;
   }
   if (config.fastHierarchicalSolution >= 2)

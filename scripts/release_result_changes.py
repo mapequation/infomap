@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Move the unreleased result changes into RESULT_CHANGES.csv for a release.
 
-A pull request that changes results on purpose adds its rows, with version
-``unreleased``, to a file of its own in ``result-changes/``. Two pull requests
-then never edit the same lines, so they cannot conflict, as they did when each
-appended a row at the end of RESULT_CHANGES.csv (#1515).
+RESULT_CHANGES.csv says when a researcher should rerun an analysis that was made
+with an older version. The pull request template has the rule for what gets a
+row. Until the release, a row has version ``unreleased`` and is in a file for its
+topic in ``result-changes/``, so that two pull requests rarely edit the same
+lines (#1515). ``search.csv`` holds the one row for all changes to the search.
 
 Before a release, this script appends the rows of every file in
 ``result-changes/`` to RESULT_CHANGES.csv with the release version in place of
-``unreleased``, ordered by pull request, and deletes those files.
+``unreleased``, the search first and then by file name, and deletes those files.
 
 Usage: release_result_changes.py X.Y.Z
 """
@@ -16,7 +17,6 @@ Usage: release_result_changes.py X.Y.Z
 from __future__ import annotations
 
 import argparse
-import csv
 import re
 import sys
 from pathlib import Path
@@ -25,11 +25,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 RESULT_CHANGES = REPO_ROOT / "RESULT_CHANGES.csv"
 UNRELEASED_DIR = REPO_ROOT / "result-changes"
 UNRELEASED = "unreleased,"
-
-
-def _pr_order(line: str) -> tuple[int, str]:
-    pr = next(csv.reader([line]))[5].split()
-    return (int(pr[0]) if pr else 0, line)
+SEARCH = "search.csv"
 
 
 def release(version: str, table: Path, unreleased_dir: Path) -> int:
@@ -38,7 +34,9 @@ def release(version: str, table: Path, unreleased_dir: Path) -> int:
     Returns the number of rows moved.
     """
     header = table.read_text(encoding="utf-8").splitlines(keepends=True)[0]
-    files = sorted(unreleased_dir.glob("*.csv"))
+    files = sorted(
+        unreleased_dir.glob("*.csv"), key=lambda path: (path.name != SEARCH, path.name)
+    )
     lines = []
     for path in files:
         content = path.read_text(encoding="utf-8").splitlines(keepends=True)
@@ -51,7 +49,7 @@ def release(version: str, table: Path, unreleased_dir: Path) -> int:
                 raise SystemExit(f"{path}: a row whose version is not unreleased")
             lines.append(version + "," + line[len(UNRELEASED) :].rstrip("\n") + "\n")
     with table.open("a", encoding="utf-8", newline="") as handle:
-        handle.writelines(sorted(lines, key=_pr_order))
+        handle.writelines(lines)
     for path in files:
         path.unlink()
     return len(lines)
