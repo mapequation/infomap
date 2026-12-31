@@ -292,8 +292,10 @@ if(BUILD_TESTING)
     add_infomap_cpp_test(infomap_cpp_meta_data_encoding_tests test/cpp/test_meta_data_encoding.cpp "fast;core;meta-data-encoding")
     add_infomap_cpp_test(infomap_cpp_bipartite_tests test/cpp/test_bipartite.cpp "fast;core;mapeq")
     add_infomap_cpp_test(infomap_cpp_preferred_levels_tests test/cpp/test_preferred_levels.cpp "fast;core;preferred-levels")
+    add_infomap_cpp_test(infomap_cpp_flow_oracle_tests test/cpp/test_flow_oracle.cpp "fast;core;flow")
     add_infomap_cpp_test(infomap_cpp_random_tests test/cpp/test_random.cpp "fast;core;rng")
     add_infomap_cpp_test(infomap_cpp_map_equation_invariants_tests test/cpp/test_map_equation_invariants.cpp "fast;core;mapeq")
+    add_infomap_cpp_test(infomap_cpp_search_oracle_tests test/cpp/test_search_oracle.cpp "fast;core;mapeq")
     add_infomap_cpp_test(infomap_cpp_infomath_tests test/cpp/test_infomath.cpp "fast;core;utils")
     add_infomap_cpp_test(infomap_cpp_non_redundant_tests test/cpp/test_non_redundant_columnar.cpp "fast;core;non-redundant")
     add_infomap_cpp_test(infomap_cpp_lhat_star_tests test/cpp/test_lhat_star_columnar.cpp "fast;core;non-redundant")
@@ -359,6 +361,7 @@ if(BUILD_TESTING)
         # Reaches the private search of an instance, to price its partition from
         # scratch and compare that with the tracked codelength.
         target_compile_options(infomap_cpp_map_equation_invariants_tests PRIVATE -fno-access-control)
+        target_compile_options(infomap_cpp_search_oracle_tests PRIVATE -fno-access-control)
     endif()
 endif()
 

@@ -12,12 +12,19 @@
 #include "utils/FileSystem.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <fstream>
 #include <map>
 #include <set>
 #include <sstream>
 #include <type_traits>
 #include <utility>
 #include <vector>
+
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -919,6 +926,47 @@ TEST_CASE("Output preflight anchors relative paths to the working directory [fas
   REQUIRE(elsewhere.overwriteOutput());
   CHECK_NOTHROW(infomap::preflightOutputTargets(elsewhere, infomap::HigherOrderInput::No));
 }
+
+#ifndef _WIN32
+TEST_CASE("Output preflight sees the input through \"..\" and symbolic links [fast][core][config][output]")
+{
+  // `Infomap net.net ../dir -o network`, run in dir, replaced the input at exit 0: the paths
+  // differ as strings. So did an output directory reached through a symbolic link, as a home
+  // directory often is on a cluster, where the working directory is the physical path.
+  const std::string directory = infomap::test::tempFilePath("preflight_aliases");
+  const std::string name = directory.substr(directory.find_last_of('/') + 1);
+  const std::string linkedDirectory = directory + "_link";
+  REQUIRE(mkdir(directory.c_str(), 0777) == 0);
+  REQUIRE(symlink(directory.c_str(), linkedDirectory.c_str()) == 0);
+  {
+    std::ofstream(directory + "/net.net") << "1 2\n";
+  }
+  REQUIRE(symlink("net.net", (directory + "/alias.net").c_str()) == 0);
+
+  auto planFor = [&](const std::string& networkFile, const std::string& outDirectory, const std::string& outName) {
+    Config config;
+    config.networkFile = networkFile;
+    config.outDirectory = outDirectory;
+    config.outName = outName;
+    config.printPajekNetwork = true;
+    return config;
+  };
+
+  CHECK_THROWS_AS(infomap::preflightOutputTargets(planFor(directory + "/net.net", directory + "/../" + name + "/", "net"), infomap::HigherOrderInput::No), infomap::InfomapError);
+  CHECK_THROWS_AS(infomap::preflightOutputTargets(planFor(directory + "/net.net", linkedDirectory + "/", "net"), infomap::HigherOrderInput::No), infomap::InfomapError);
+  // An input that is a link to the output would be replaced through it
+  CHECK_THROWS_AS(infomap::preflightOutputTargets(planFor(directory + "/alias.net", directory + "/", "net"), infomap::HigherOrderInput::No), infomap::InfomapError);
+  // Writing the link itself replaces the link, and the input it points to is kept
+  CHECK_NOTHROW(infomap::preflightOutputTargets(planFor(directory + "/net.net", directory + "/", "alias"), infomap::HigherOrderInput::No));
+  // A path elsewhere is not the input
+  CHECK_NOTHROW(infomap::preflightOutputTargets(planFor(directory + "/net.net", directory + "/sub/", "net"), infomap::HigherOrderInput::No));
+
+  std::remove((directory + "/alias.net").c_str());
+  std::remove((directory + "/net.net").c_str());
+  std::remove(linkedDirectory.c_str());
+  rmdir(directory.c_str());
+}
+#endif
 
 TEST_CASE("Output preflight protects the input against the _states artifacts [fast][core][config][output]")
 {

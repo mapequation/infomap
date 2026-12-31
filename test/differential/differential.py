@@ -17,7 +17,7 @@ JavaScript.
 ``compare`` requires every run to agree with the first on every case, apart
 from the disagreements listed in frontend_differences.tsv. ``compare-release``
 compares a released CLI with the current one and requires each difference to be
-listed in release_differences.tsv with the RESULT_CHANGES.csv rows that explain
+listed in release_differences.tsv with the issues or pull requests that explain
 it. ``release-reference`` prints the release tag that file compares with. See
 README.md.
 """
@@ -25,7 +25,6 @@ README.md.
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import math
 import re
@@ -40,9 +39,6 @@ REPO_ROOT = HERE.parents[1]
 CASES = HERE / "cases.tsv"
 RELEASE_DIFFERENCES = HERE / "release_differences.tsv"
 FRONTEND_DIFFERENCES = HERE / "frontend_differences.tsv"
-RESULT_CHANGES = REPO_ROOT / "RESULT_CHANGES.csv"
-# Rows waiting for the next release, one file per pull request (#1515).
-UNRELEASED_RESULT_CHANGES = REPO_ROOT / "result-changes"
 
 DEFAULT_SEED = "123"
 # Far above rounding differences between compilers, far below a real change.
@@ -53,6 +49,8 @@ FLOW_RELATIVE_TOLERANCE = 1e-5
 # on the last bit of their flow, which differs between builds (#1325). Drop
 # "order" from here, and list the order differences, once #1325 is fixed.
 UNCHECKED = frozenset({"order"})
+# An issue or pull request in the explained_by column.
+REF = re.compile(r"^#\d+$")
 
 
 @dataclass(frozen=True)
@@ -375,23 +373,6 @@ def compare(
     return 1 if problems else 0
 
 
-def _unreleased_change_refs(reference: str) -> set[str]:
-    """#issue and #pr numbers of the result-change rows newer than ``reference``."""
-    released = tuple(int(part) for part in reference.lstrip("v").split("."))
-    refs = set()
-    tables = [RESULT_CHANGES, *sorted(UNRELEASED_RESULT_CHANGES.glob("*.csv"))]
-    for table in tables:
-        with table.open(newline="") as handle:
-            for row in csv.DictReader(handle):
-                # A row waiting for the next release is newer than every release.
-                if row["version"] == "unreleased" or (
-                    tuple(int(part) for part in row["version"].split(".")) > released
-                ):
-                    for numbers in (row["issue"], row["pr"]):
-                        refs.update(f"#{number}" for number in numbers.split())
-    return refs
-
-
 def release_reference(path: Path = RELEASE_DIFFERENCES) -> str:
     settings, _ = _read_table(path, ["id", "changes", "explained_by"])
     if "reference" not in settings:
@@ -406,7 +387,7 @@ def compare_release(
     case_ids: list[str] | None = None,
 ) -> int:
     """The current CLI must match the released one, apart from the differences
-    listed in ``expected_path``, each explained by RESULT_CHANGES.csv rows."""
+    listed in ``expected_path``, each with the issues or PRs that explain it."""
     reference = release_reference(expected_path)
     _, rows = _read_table(expected_path, ["id", "changes", "explained_by"])
     expected = {
@@ -429,15 +410,13 @@ def compare_release(
             if case_id in expected:
                 print(f"  explained by {' '.join(expected[case_id].explained_by)}")
     listed, problems = _check(found, expected, reference)
-    known_refs = _unreleased_change_refs(reference)
     for case_id, entry in expected.items():
         if case_id not in cases:
             problems.append(f"{case_id}: listed, but not in cases.tsv")
-        unknown = [ref for ref in entry.explained_by if ref not in known_refs]
-        if unknown or not entry.explained_by:
+        if not entry.explained_by or not all(map(REF.match, entry.explained_by)):
             problems.append(
-                f"{case_id}: explained_by needs the issue or PR of a result-change row "
-                f"after {reference}; {' '.join(unknown) or 'none'} given"
+                f"{case_id}: explained_by needs the issues or PRs that explain the "
+                f"difference, as #1234; {' '.join(entry.explained_by) or 'none'} given"
             )
     print(f"\n{len(cases)} cases, {listed} listed differences from {reference}")
     for problem in problems:

@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,--fast-hierarchical-solution with --cluster-data,--fast-hierarchical-solution --cluster-data,codelength partition,"The flow of merged modules could be counted more than once, so the codelength was wrong, for example 4.22 bits for a tree of 3.16.",1347,1521

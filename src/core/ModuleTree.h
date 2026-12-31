@@ -130,6 +130,35 @@ public:
   // places in the list, and let their edges follow
   static void numberNodes(const std::vector<InfoNode*>& nodes);
 
+  /**
+   * Lets a search for modules of the top modules read their edges, instead of having a copy, for as
+   * long as this exists. The copy would take as much memory as those edges do, right where the
+   * first pass over the leaf nodes has left the most of them.
+   *
+   * A copy has the in-edges of a module in the order of the tree, and the module has them in the
+   * order of the indices that consolidateModules() gave the modules. The search adds the flow up in
+   * that order, so another one rounds differently and can end in other modules. The in-edges are
+   * therefore put in the order of the tree here, and back again afterwards.
+   *
+   * To make right after consolidateModules(), while the modules have those indices.
+   */
+  class LentModuleEdges {
+  public:
+    explicit LentModuleEdges(ModuleTree& tree);
+    ~LentModuleEdges();
+    LentModuleEdges(const LentModuleEdges&) = delete;
+    LentModuleEdges& operator=(const LentModuleEdges&) = delete;
+
+  private:
+    // Write the in-edges anew from the out-edges, in the order that the modules are listed in
+    void writeInEdges(const std::vector<InfoNode*>& modules);
+
+    ModuleTree& m_tree;
+    std::vector<InfoNode*> m_modulesByIndex; // Those with edges
+    std::vector<InfoEdge*> m_nextInEdge; // Of each module, by its number
+  };
+  bool lendsModuleEdges() const noexcept { return m_lendsModuleEdges; }
+
   // ===================================================
   // Edges between the leaf nodes
   // ===================================================
@@ -208,6 +237,7 @@ private:
   std::vector<InfoNode*> m_leafNodes;
   std::vector<InfoNode*> m_collapsedLeafNodes; // While the top modules are the leaf nodes
   bool m_leafNodesAreModules = false; // Between collapseTopModules() and expandCollapsedModules()
+  bool m_lendsModuleEdges = false; // See LentModuleEdges
 };
 
 } // namespace infomap

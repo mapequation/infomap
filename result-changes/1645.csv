@@ -1,2 +1,0 @@
-version,flags,changes,description,issue,pr
-unreleased,--regularized,codelength partition runs,"State networks with 1626 or more physical nodes: the prior follows ln(N) / N^3. The cube wrapped in 32 bits, so the prior was too strong, about 1000 times at 1626 nodes, and runs with 2048 or 4096 physical nodes stopped with exit 2.",,1645
