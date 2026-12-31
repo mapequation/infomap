@@ -280,8 +280,8 @@ MUTANTS = [
     Mutant(
         "F14",
         LAYERS,
-        "scale += (1.0 - relaxRate) / layer.links->outWeight(node);",
-        "scale += 1.0 / layer.links->outWeight(node);",
+        "isOwnLayer ? weights.relax + weights.intra : weights.relax;",
+        "isOwnLayer ? weights.relax + 1.0 : weights.relax;",
         "multilayer: relax less often than at the relax rate",
     ),
     Mutant(
