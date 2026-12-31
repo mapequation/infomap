@@ -308,7 +308,10 @@ TwoLevelSearch::ModulesAbove TwoLevelSearch::searchAboveTopModules()
   // between them, as the multilevel search does for the levels above the top modules. One
   // fine-tuning of it is enough: the nodes are tuned in this search, from its modules.
   const unsigned int onlyFineTune = 2;
-  const SuperModules found = searchSuperModules(m_search, true, onlyFineTune);
+  const SuperModules found = [&] {
+    const ModuleTree::LentModuleEdges lentEdges(m_tree.moduleTree());
+    return searchSuperModules(m_search, true, onlyFineTune);
+  }();
   if (found.numSuperModules == 1 || found.numSuperModules == numModules)
     return above;
 

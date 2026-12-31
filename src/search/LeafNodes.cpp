@@ -215,6 +215,19 @@ namespace {
     return isLinked;
   }
 
+  // Let the edges between the children lead to the numbers that their clones get
+  void numberAsClones(InfoNode& parent, const CloneIndices& cloneIndices)
+  {
+    std::vector<InfoNode*> cloned;
+    cloned.reserve(cloneIndices.numClones());
+    unsigned int childIndex = 0;
+    for (InfoNode& node : parent) {
+      if (cloneIndices.ofChild(childIndex++) != NodeIndexTable::notFound)
+        cloned.push_back(&node);
+    }
+    ModuleTree::numberNodes(cloned);
+  }
+
   InnerLinks findInnerLinks(const PartitionTree& tree, InfoNode& parent, const CloneIndices& cloneIndices)
   {
     // Whether a link stays within the parent is decided from the children of the parent, and not
@@ -336,7 +349,13 @@ void PartitionTree::makeLeafNodes(const PartitionTree& source, InfoNode& parent,
   root().ensureTeleport() = parent.teleport();
 
   const CloneIndices cloneIndices(parent, onlyLinkedNodes ? listLinkedChildren(source, parent) : std::vector<bool>());
-  InnerLinks links = findInnerLinks(source, parent, cloneIndices);
+  // The top modules have edges to each other only, so the copies can have the same ones
+  const bool readsEdgesOfSource = parent.isRoot() && source.m_tree.lendsModuleEdges();
+  InnerLinks links;
+  if (readsEdgesOfSource)
+    numberAsClones(parent, cloneIndices);
+  else
+    links = findInnerLinks(source, parent, cloneIndices);
   Console::detail(1, "generate sub network with {} nodes", cloneIndices.numClones());
 
   m_tree.reserveLeafNodes(cloneIndices.numClones());
@@ -354,6 +373,8 @@ void PartitionTree::makeLeafNodes(const PartitionTree& source, InfoNode& parent,
     if (cloneIndices.ofChild(childIndex++) == NodeIndexTable::notFound)
       continue;
     InfoNode& leafNode = m_tree.addLeafNode(node);
+    if (readsEdgesOfSource)
+      leafNode.shareEdgesOf(node);
     // Hard modules are the leaf nodes of their tree but have no ids to find their physical nodes by,
     // so the copy is a module as well. A module has its own teleportation.
     if (node.isLeaf() && !node.physicalNodes().empty()) {
@@ -372,6 +393,8 @@ void PartitionTree::makeLeafNodes(const PartitionTree& source, InfoNode& parent,
     m_tree.leafData().setIds(std::move(ids));
   if (objective().usesTeleportFlow())
     m_tree.leafData().setTeleportFlow(std::move(teleportFlow));
+  if (readsEdgesOfSource)
+    return;
   LeafEdgeWriter edges(m_tree, std::move(links.outDegree), std::move(links.inDegree));
   EdgeScratch edgeScratch;
   auto target = links.targets.cbegin();

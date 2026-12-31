@@ -172,6 +172,50 @@ void ModuleTree::numberNodes(const std::vector<InfoNode*>& nodes)
   }
 }
 
+ModuleTree::LentModuleEdges::LentModuleEdges(ModuleTree& tree) : m_tree(tree)
+{
+  std::vector<InfoNode*> modules;
+  modules.reserve(tree.numTopModules());
+  unsigned int numNumbers = 0;
+  for (InfoNode& module : tree.root()) {
+    if (module.degree() == 0)
+      continue;
+    modules.push_back(&module);
+    numNumbers = std::max(numNumbers, module.number + 1);
+  }
+  m_nextInEdge.resize(numNumbers);
+  m_modulesByIndex = modules;
+  std::sort(m_modulesByIndex.begin(), m_modulesByIndex.end(), [](const InfoNode* a, const InfoNode* b) { return a->index < b->index; });
+#if INFOMAP_CHECK_INVARIANTS
+  std::vector<unsigned int> indices(numNumbers);
+  for (const InfoNode* module : modules)
+    indices[module->number] = module->index;
+  for (InfoNode* module : modules) {
+    const EdgeRange edges = module->inEdges();
+    if (!std::is_sorted(edges.begin(), edges.end(), [&](const InfoEdge& a, const InfoEdge& b) { return indices[a.neighbour] < indices[b.neighbour]; }))
+      throw std::logic_error("LentModuleEdges: the modules no longer have the indices that their in-edges are in the order of");
+  }
+#endif
+  writeInEdges(modules);
+  tree.m_lendsModuleEdges = true;
+}
+
+ModuleTree::LentModuleEdges::~LentModuleEdges()
+{
+  m_tree.m_lendsModuleEdges = false;
+  writeInEdges(m_modulesByIndex);
+}
+
+void ModuleTree::LentModuleEdges::writeInEdges(const std::vector<InfoNode*>& modules)
+{
+  for (InfoNode* module : modules)
+    m_nextInEdge[module->number] = module->ownInEdges().begin();
+  for (InfoNode* module : modules) {
+    for (const InfoEdge& edge : module->outEdges())
+      *m_nextInEdge[edge.neighbour]++ = { module->number, edge.flow() };
+  }
+}
+
 unsigned int ModuleTree::expandCollapsedModules()
 {
   unsigned int numNodes = 0;
