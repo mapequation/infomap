@@ -9,6 +9,7 @@
 
 #include "SearchInvariants.h"
 #include "PartitionTree.h"
+#include "SearchObserver.h"
 #include "../core/InfoNode.h"
 #include "../utils/InfomapError.h"
 #include "../utils/format.h"
@@ -180,6 +181,30 @@ void checkPartitionCodelength(const PartitionTree& tree)
   for (const InfoNode& module : tree.root())
     priced += tree.calcCodelength(module);
   checkCodelength(tree, tree.objective().getCodelength(), priced, "the two-level partition");
+}
+
+void observeStart(const PartitionTree& tree)
+{
+  if (SearchObserver* observer = SearchObserver::current())
+    observer->startedFromNetwork(tree);
+}
+
+void observeStartWithin(const PartitionTree& tree, const InfoNode& parent, bool nodesAreModules, bool onlyLinked)
+{
+  if (SearchObserver* observer = SearchObserver::current())
+    observer->startedWithin(tree, parent, nodesAreModules, onlyLinked);
+}
+
+void observeTree(const PartitionTree& tree, double codelength, const char* phase)
+{
+  if (SearchObserver* observer = SearchObserver::current())
+    observer->pricedTree(tree, codelength, phase);
+}
+
+void observeCodebook(const PartitionTree& tree, const InfoNode& module, double codelength, const char* phase)
+{
+  if (SearchObserver* observer = SearchObserver::current())
+    observer->pricedCodebook(tree, module, codelength, phase);
 }
 
 #endif
