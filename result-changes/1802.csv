@@ -1,2 +1,0 @@
-version,flags,changes,description,issue,pr
-unreleased,--regularized,codelength partition levels,"Multilayer networks, in builds with the feature regularized-multilayer: the prior between the layers has the mean weight of the links, so the result does not depend on the unit of the weights. Networks with mean link weight 1 do not change. Of 19 real networks 12 have that, and three with other weights change much: 17 -> 1, 142 -> 99 and 7 -> 83 modules.",,1802
