@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,--entropy-corrected on a directed network,--entropy-corrected,codelength partition levels,"An arc was counted as two steps of the walk, so the correction was half as large as it should be. The same network listed as links and as arcs in both directions got two codelengths. On 146 real directed networks, 96 get another partition.",1204 1560,1567
