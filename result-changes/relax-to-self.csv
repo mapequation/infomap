@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,"--multilayer-relax-to-self with self-links, or on *Multilayer input",--multilayer-relax-to-self,codelength partition flow,"Flow was lost or sent along the wrong links. The option has no effect on *Multilayer input now, with a warning.",,1743 1751 1800

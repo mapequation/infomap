@@ -10,6 +10,7 @@
 #include "ModulePruning.h"
 #include "../PartitionTree.h"
 #include "../PreferredLevels.h"
+#include "../SearchInvariants.h"
 #include "../SearchLog.h"
 #include "../../utils/Console.h"
 
@@ -188,6 +189,7 @@ unsigned int dissolveUnprofitableModules(PartitionTree& tree)
   if (numDissolved > 0) {
     tree.scoreTree();
     tree.updateNumNonTrivialTopModules();
+    observeTree(tree, tree.getHierarchicalCodelength(), "dissolving modules");
     Console::detail(1, "prune: dissolved {} modules, codelength {} {} {}", numDissolved, logText(codelengthBefore), Console::arrow(), logText(tree.getHierarchicalCodelength()));
   }
   return numDissolved;
@@ -253,6 +255,7 @@ unsigned int flattenUnprofitableModules(PartitionTree& tree)
   if (numFlattened > 0) {
     tree.scoreTree();
     tree.updateNumNonTrivialTopModules();
+    observeTree(tree, tree.getHierarchicalCodelength(), "flattening modules");
     Console::detail(1, "prune: flattened {} modules, codelength {} {} {}", numFlattened, logText(codelengthBefore), Console::arrow(), logText(tree.getHierarchicalCodelength()));
   }
   return numFlattened;
