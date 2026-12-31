@@ -340,7 +340,7 @@ MUTANTS = [
     Mutant(
         "S3",
         OPTIMIZER,
-        "  if (config.isRegularizedMultilayerFlow())\n    return",
+        "  if (config.teleportsInGroups())\n    return",
         "  if (false)\n    return",
         "super modules: teleportation within layers as over the whole network",
     ),
