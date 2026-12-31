@@ -36,6 +36,14 @@ std::string currentWorkingDirectory();
  */
 std::string normalizePathForComparison(const std::string& path);
 
+/**
+ * Whether writing a file at output would replace the existing file input. Besides equal paths, on
+ * POSIX it compares the file that input names with the one now at output, which also sees "..",
+ * directories reached through a symbolic link, and an input that is a link to the output. An output
+ * that is itself a symbolic link does not count, as writing it replaces the link and not its target.
+ */
+bool replacesFile(const std::string& output, const std::string& input);
+
 // Whether a path given for a report stands for the standard output
 inline bool isStandardOutput(const std::string& path) { return path == "-"; }
 
