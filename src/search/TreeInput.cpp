@@ -10,6 +10,7 @@
 #include "PartitionInput.h"
 #include "PartitionSearch.h"
 #include "TreeFlow.h"
+#include "../core/ColumnarStack.h"
 #include "../core/InfoNode.h"
 #include "../utils/InfomapError.h"
 #include "../utils/Console.h"
@@ -18,6 +19,7 @@
 #include "../utils/format.h"
 
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <unordered_map>
 #include <vector>
@@ -169,6 +171,38 @@ namespace {
       Console::note(1, "{}/{} nodes in tree not found in network.", numNotInNetwork, numNodes);
   }
 
+  void placeLeafNodesInStack(PartitionTree& tree, std::vector<NodePtr>& leafNodes, const ColumnarStack& stack)
+  {
+    std::vector<std::vector<InfoNode*>> modules(static_cast<std::size_t>(stack.numLevels()));
+    for (int level = 1; level <= stack.topLevel(); ++level)
+      modules[level].assign(static_cast<std::size_t>(stack.size(level)), nullptr);
+
+    // The modules are made in the order that the leaf nodes come to them, each after its parent
+    const std::function<InfoNode&(int, int)> moduleAt = [&](int level, int unit) -> InfoNode& {
+      if (level > stack.topLevel())
+        return tree.root();
+      InfoNode*& module = modules[level][unit];
+      if (module == nullptr)
+        module = &moduleAt(level + 1, level < stack.topLevel() ? stack.parent(level, unit) : 0).addChild(tree.moduleTree().makeModule());
+      return *module;
+    };
+    for (std::size_t leaf = 0; leaf < leafNodes.size(); ++leaf)
+      moduleAt(1, stack.leafModule(static_cast<int>(leaf))).addChild(std::move(leafNodes[leaf]));
+  }
+
+  // The top module of each leaf node
+  std::vector<unsigned int> topModulesOf(const ColumnarStack& stack)
+  {
+    std::vector<unsigned int> topModules(static_cast<std::size_t>(stack.size(0)));
+    for (std::size_t leaf = 0; leaf < topModules.size(); ++leaf) {
+      int unit = static_cast<int>(leaf);
+      for (int level = 0; level < stack.topLevel(); ++level)
+        unit = stack.parent(level, unit);
+      topModules[leaf] = static_cast<unsigned int>(unit);
+    }
+    return topModules;
+  }
+
   void placeLeafNodesWithoutPath(PartitionTree& tree, std::vector<NodePtr>& leafNodes)
   {
     const Config& config = tree.config();
@@ -295,12 +329,12 @@ void PartitionSearch::initTree(const NodePaths& tree)
 {
   Log(4) << "Init tree... ";
   m_tree.useIndexCodelengthOfObjective();
-  const auto leafIndex = leafIndexByStateId(m_tree);
+  auto leafIndex = leafIndexByStateId(m_tree);
   const auto maxDepth = maxDepthOf(tree, leafIndex);
   if (maxDepth == 2 || m_config.twoLevel) {
-    initPartition(resolvePartition(m_tree, topModulesOf(tree)).modules);
-    // For the codelength of each module. That of the tree is the one from initPartition().
-    m_tree.calcCodelengthOnTree(m_tree.root(), true);
+    leafIndex = LeafIndex(); // resolvePartition() makes one of its own
+    const std::vector<unsigned int> modules = resolvePartition(m_tree, topModulesOf(tree)).modules;
+    initTwoLevelTree(modules);
     return;
   }
 
@@ -308,7 +342,34 @@ void PartitionSearch::initTree(const NodePaths& tree)
   m_tree.root().deleteChildren();
   placeLeafNodesByPath(m_tree, nodes, tree, leafIndex);
   placeLeafNodesWithoutPath(m_tree, nodes);
+  scoreNewTree(maxDepth);
+}
 
+void PartitionSearch::initTree(const ColumnarStack& stack)
+{
+  Log(4) << "Init tree... ";
+  m_tree.useIndexCodelengthOfObjective();
+  if (stack.topLevel() <= 1 || m_config.twoLevel) {
+    initTwoLevelTree(topModulesOf(stack));
+    return;
+  }
+
+  auto nodes = takeLeafNodes(m_tree.leafNodes());
+  m_tree.root().deleteChildren();
+  placeLeafNodesInStack(m_tree, nodes, stack);
+  scoreNewTree(static_cast<std::size_t>(stack.numLevels()));
+}
+
+void PartitionSearch::initTwoLevelTree(const std::vector<unsigned int>& modules)
+{
+  initPartition(modules);
+  // For the codelength of each module. That of the tree is the one from initPartition().
+  m_tree.calcCodelengthOnTree(m_tree.root(), true);
+}
+
+// The flow and codelength of the modules, after the leaf nodes have been placed in a tree of them
+void PartitionSearch::scoreNewTree(std::size_t numLevels)
+{
   aggregateFlow(m_tree);
   m_tree.objective().initTree(m_tree.root());
   m_tree.initObjectiveForNetwork();
@@ -321,7 +382,7 @@ void PartitionSearch::initTree(const NodePaths& tree)
   initActivePartition();
 
   m_tree.scoreTree();
-  Console().status("Initial", fmt::format(FMT_STRING("codelength {:g}, {} levels, {} top modules"), m_tree.getHierarchicalCodelength(), maxDepth, m_tree.numTopModules()));
+  Console().status("Initial", fmt::format(FMT_STRING("codelength {:g}, {} levels, {} top modules"), m_tree.getHierarchicalCodelength(), numLevels, m_tree.numTopModules()));
 }
 
 } // namespace infomap
