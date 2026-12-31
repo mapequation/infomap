@@ -10,40 +10,54 @@
 #ifndef INFOMAP_ITERATOR_H_
 #define INFOMAP_ITERATOR_H_
 
-#include <vector>
+#include "../ResultNode.h"
+
+#include <cstddef>
+#include <iterator>
 #include <map>
 #include <memory>
-#include <cmath>
+#include <vector>
 
 namespace infomap {
 
 class InfoNode;
 
 /**
- * Pre processing depth first iterator that explores sub-Infomap instances
+ * Pre processing depth first iterator, which knows the path to its node and the number of its module
+ *
+ * A default-constructed iterator is the end of any tree, so a standard algorithm takes
+ * im.iterLeafNodes() and InfomapLeafIterator(). A loop can ask for isEnd() instead.
+ *
  * Note:
  * This iterator presupposes that the next pointer of a node can't reach a node with a different parent.
  */
 struct InfomapIterator {
 protected:
-  InfoNode* m_root = nullptr;
-  InfoNode* m_current = nullptr;
-  int m_moduleIndexLevel = -1; // TODO: Not used.
+  const ModuleTree* m_tree = nullptr;
+  const InfoNode* m_current = nullptr; // Where it is in the tree
+  int m_moduleIndexLevel = -1; // The deepest level whose modules the module index counts, -1 for all
   unsigned int m_moduleIndex = 0;
   std::vector<unsigned int> m_path; // The tree path to current node (indexing starting from one!)
   unsigned int m_depth = 0;
-  // Keeps storage that m_current may point into alive for as long as this position
-  // exists. copy() and operator++(int) return the *base* class by value, so a derived
-  // iterator holding its own nodes is sliced -- and the surviving m_current pointed into
-  // storage that died with the temporary. Anchoring it here means the slice keeps it
-  // (#900). Empty for iterators that only point into the engine's own tree.
-  std::shared_ptr<void> m_positionStorage;
+  ResultNode m_node; // What it hands out
+
+  // Go to the next node of the tree, without reading it
+  void step() noexcept;
+  // Read the current node, after the last step to it
+  void read() noexcept;
 
 public:
+  // Not a forward iterator, as the node lives in the iterator
+  using iterator_category = std::input_iterator_tag;
+  using value_type = ResultNode;
+  using difference_type = std::ptrdiff_t;
+  using pointer = const ResultNode*;
+  using reference = const ResultNode&;
+
   InfomapIterator() = default;
 
-  InfomapIterator(InfoNode* nodePointer, int moduleIndexLevel = -1)
-      : m_root(nodePointer), m_current(nodePointer), m_moduleIndexLevel(moduleIndexLevel) {}
+  // Over all nodes of the tree, from the root
+  explicit InfomapIterator(const ModuleTree& tree, int moduleIndexLevel = -1);
 
   virtual ~InfomapIterator() = default;
   InfomapIterator(const InfomapIterator&) = default;
@@ -51,17 +65,12 @@ public:
   InfomapIterator(InfomapIterator&&) noexcept = default;
   InfomapIterator& operator=(InfomapIterator&&) noexcept = default;
 
-  InfoNode* current() noexcept { return m_current; }
+  // Null at the end. The node is valid until the next step.
+  const ResultNode* current() const noexcept { return m_current != nullptr ? &m_node : nullptr; }
 
-  const InfoNode* current() const noexcept { return m_current; }
+  const ResultNode& operator*() const noexcept { return m_node; }
 
-  InfoNode& operator*() noexcept { return *m_current; }
-
-  const InfoNode& operator*() const noexcept { return *m_current; }
-
-  InfoNode* operator->() noexcept { return m_current; }
-
-  const InfoNode* operator->() const noexcept { return m_current; }
+  const ResultNode* operator->() const noexcept { return &m_node; }
 
   bool operator==(const InfomapIterator& other) const noexcept { return m_current == other.m_current; }
 
@@ -69,7 +78,7 @@ public:
 
   virtual InfomapIterator& operator++() noexcept;
 
-  virtual InfomapIterator operator++(int) noexcept
+  InfomapIterator operator++(int) noexcept
   {
     InfomapIterator copy(*this);
     ++(*this);
@@ -104,19 +113,13 @@ public:
 
 struct InfomapModuleIterator : public InfomapIterator {
 public:
-  InfomapModuleIterator() {}
+  InfomapModuleIterator() = default;
 
-  InfomapModuleIterator(InfoNode* nodePointer, int moduleIndexLevel = -1) : InfomapIterator(nodePointer, moduleIndexLevel) {}
+  explicit InfomapModuleIterator(const ModuleTree& tree, int moduleIndexLevel = -1) : InfomapIterator(tree, moduleIndexLevel) {}
 
-  ~InfomapModuleIterator() override = default;
-  InfomapModuleIterator(const InfomapModuleIterator&) = default;
-  InfomapModuleIterator& operator=(const InfomapModuleIterator&) = default;
-  InfomapModuleIterator(InfomapModuleIterator&&) = default;
-  InfomapModuleIterator& operator=(InfomapModuleIterator&&) = default;
+  InfomapModuleIterator& operator++() noexcept override;
 
-  InfomapIterator& operator++() noexcept override;
-
-  InfomapIterator operator++(int) noexcept override
+  InfomapModuleIterator operator++(int) noexcept
   {
     InfomapModuleIterator copy(*this);
     ++(*this);
@@ -127,35 +130,23 @@ public:
   {
     return InfomapModuleIterator(*this);
   }
-
-  using InfomapIterator::childIndex;
-  using InfomapIterator::current;
-  using InfomapIterator::depth;
-  using InfomapIterator::modularCentrality;
-  using InfomapIterator::path;
 };
 
 struct InfomapLeafModuleIterator : public InfomapIterator {
 public:
-  InfomapLeafModuleIterator() {}
+  InfomapLeafModuleIterator() = default;
 
-  InfomapLeafModuleIterator(InfoNode* nodePointer, int moduleIndexLevel = -1)
-      : InfomapIterator(nodePointer, moduleIndexLevel) { init(); }
-
-  ~InfomapLeafModuleIterator() override = default;
-  InfomapLeafModuleIterator(const InfomapLeafModuleIterator& other) : InfomapIterator(other) { init(); }
-  InfomapLeafModuleIterator& operator=(const InfomapLeafModuleIterator&) = default;
-  InfomapLeafModuleIterator(InfomapLeafModuleIterator&&) = default;
-  InfomapLeafModuleIterator& operator=(InfomapLeafModuleIterator&&) = default;
+  explicit InfomapLeafModuleIterator(const ModuleTree& tree, int moduleIndexLevel = -1)
+      : InfomapIterator(tree, moduleIndexLevel) { init(); }
 
   /**
    * Iterate to first leaf module
    */
   void init() noexcept;
 
-  InfomapIterator& operator++() noexcept override;
+  InfomapLeafModuleIterator& operator++() noexcept override;
 
-  InfomapIterator operator++(int) noexcept override
+  InfomapLeafModuleIterator operator++(int) noexcept
   {
     InfomapLeafModuleIterator copy(*this);
     ++(*this);
@@ -166,35 +157,23 @@ public:
   {
     return InfomapLeafModuleIterator(*this);
   }
-
-  using InfomapIterator::childIndex;
-  using InfomapIterator::current;
-  using InfomapIterator::depth;
-  using InfomapIterator::modularCentrality;
-  using InfomapIterator::path;
 };
 
 struct InfomapLeafIterator : public InfomapIterator {
 public:
-  InfomapLeafIterator() {}
+  InfomapLeafIterator() = default;
 
-  InfomapLeafIterator(InfoNode* nodePointer, int moduleIndexLevel = -1)
-      : InfomapIterator(nodePointer, moduleIndexLevel) { init(); }
-
-  ~InfomapLeafIterator() override = default;
-  InfomapLeafIterator(const InfomapLeafIterator& other) : InfomapIterator(other) { init(); }
-  InfomapLeafIterator& operator=(const InfomapLeafIterator&) = default;
-  InfomapLeafIterator(InfomapLeafIterator&&) = default;
-  InfomapLeafIterator& operator=(InfomapLeafIterator&&) = default;
+  explicit InfomapLeafIterator(const ModuleTree& tree, int moduleIndexLevel = -1)
+      : InfomapIterator(tree, moduleIndexLevel) { init(); }
 
   /**
    * Iterate to first leaf node
    */
   void init() noexcept;
 
-  InfomapIterator& operator++() noexcept override;
+  InfomapLeafIterator& operator++() noexcept override;
 
-  InfomapIterator operator++(int) noexcept override
+  InfomapLeafIterator operator++(int) noexcept
   {
     InfomapLeafIterator copy(*this);
     ++(*this);
@@ -205,12 +184,6 @@ public:
   {
     return InfomapLeafIterator(*this);
   }
-
-  using InfomapIterator::childIndex;
-  using InfomapIterator::current;
-  using InfomapIterator::depth;
-  using InfomapIterator::modularCentrality;
-  using InfomapIterator::path;
 };
 
 /**
@@ -220,41 +193,28 @@ public:
  */
 struct InfomapIteratorPhysical : public InfomapIterator {
 protected:
-  using PhysNodes = std::map<unsigned int, InfoNode>;
-  // Shared, so a copied or sliced position keeps the very nodes it points at rather than
-  // a deep copy its iterators do not belong to: the defaulted copy left m_current and
-  // m_physIter bound to the source's map, which is why comparing a copied iterator's
-  // position against its own end() compared iterators from two different maps (#900).
+  using PhysNodes = std::map<unsigned int, ResultNode>;
+  // Of the module that it is in. Shared, so that a copy goes on over the same nodes.
   std::shared_ptr<PhysNodes> m_physNodes;
   PhysNodes::iterator m_physIter;
   InfomapIterator m_oldIter;
 
-  //! Fresh storage for the next leaf module, leaving any handed-out position untouched.
-  void resetPhysNodes()
-  {
-    m_physNodes = std::make_shared<PhysNodes>();
-    anchorPhysNodes();
-  }
-
-  //! Point the base's anchor at this iterator's nodes. Called again after every
-  //! assignment from a base iterator, which copies the base's empty anchor over ours.
-  void anchorPhysNodes() { m_positionStorage = m_physNodes; }
+  // Be at the physical node that m_physIter is at
+  void readPhysicalNode();
 
 public:
-  InfomapIteratorPhysical() {}
+  InfomapIteratorPhysical() = default;
 
-  InfomapIteratorPhysical(InfoNode* nodePointer, int moduleIndexLevel = -1)
-      : InfomapIterator(nodePointer, moduleIndexLevel) {}
+  explicit InfomapIteratorPhysical(const ModuleTree& tree, int moduleIndexLevel = -1)
+      : InfomapIterator(tree, moduleIndexLevel) {}
 
   ~InfomapIteratorPhysical() override = default;
   InfomapIteratorPhysical(const InfomapIteratorPhysical&) = default;
   InfomapIteratorPhysical(const InfomapIterator& other) : InfomapIterator(other) {}
 
   InfomapIteratorPhysical(InfomapIteratorPhysical&&) = default;
+  // Also for a move, as operator++ goes back to an iterator that it has kept
   InfomapIteratorPhysical& operator=(const InfomapIteratorPhysical&) = default;
-
-  // Don't allow moving from this iterator as we use the old iterator in operator++
-  InfomapIteratorPhysical& operator=(InfomapIteratorPhysical&&) = delete;
 
   InfomapIteratorPhysical& operator=(const InfomapIterator& other)
   {
@@ -262,9 +222,9 @@ public:
     return *this;
   }
 
-  InfomapIterator& operator++() noexcept override;
+  InfomapIteratorPhysical& operator++() noexcept override;
 
-  InfomapIterator operator++(int) noexcept override
+  InfomapIteratorPhysical operator++(int) noexcept
   {
     InfomapIteratorPhysical copy(*this);
     ++(*this);
@@ -275,12 +235,6 @@ public:
   {
     return InfomapIteratorPhysical(*this);
   }
-
-  using InfomapIterator::childIndex;
-  using InfomapIterator::current;
-  using InfomapIterator::depth;
-  using InfomapIterator::modularCentrality;
-  using InfomapIterator::path;
 };
 
 /**
@@ -290,31 +244,28 @@ public:
  */
 struct InfomapLeafIteratorPhysical : public InfomapIteratorPhysical {
 public:
-  InfomapLeafIteratorPhysical() {}
+  InfomapLeafIteratorPhysical() = default;
 
-  InfomapLeafIteratorPhysical(InfoNode* nodePointer, int moduleIndexLevel = -1)
-      : InfomapIteratorPhysical(nodePointer, moduleIndexLevel) { init(); }
+  explicit InfomapLeafIteratorPhysical(const ModuleTree& tree, int moduleIndexLevel = -1)
+      : InfomapIteratorPhysical(tree, moduleIndexLevel) { init(); }
 
   // No init() here: a copy has to stand where the source stands. init() advances past
   // non-leaves, so on a leaf position it is a no-op and on any other position it moves
-  // the copy somewhere the source never was (#900).
+  // the copy somewhere the source never was.
   InfomapLeafIteratorPhysical(const InfomapLeafIteratorPhysical& other) = default;
 
   ~InfomapLeafIteratorPhysical() override = default;
   InfomapLeafIteratorPhysical(InfomapLeafIteratorPhysical&&) = default;
   InfomapLeafIteratorPhysical& operator=(const InfomapLeafIteratorPhysical&) = default;
 
-  // Don't allow moving from this iterator as we use the old iterator in operator++
-  InfomapLeafIteratorPhysical& operator=(InfomapLeafIteratorPhysical&&) = delete;
-
   /**
    * Iterate to first leaf node
    */
   void init() noexcept;
 
-  InfomapIterator& operator++() noexcept override;
+  InfomapLeafIteratorPhysical& operator++() noexcept override;
 
-  InfomapIterator operator++(int) noexcept override
+  InfomapLeafIteratorPhysical operator++(int) noexcept
   {
     InfomapLeafIteratorPhysical copy(*this);
     ++(*this);
@@ -325,49 +276,34 @@ public:
   {
     return InfomapLeafIteratorPhysical(*this);
   }
-
-  using InfomapIteratorPhysical::childIndex;
-  using InfomapIteratorPhysical::current;
-  using InfomapIteratorPhysical::depth;
-  using InfomapIteratorPhysical::modularCentrality;
-  using InfomapIteratorPhysical::path;
 };
 
 /**
- * Iterate parent by parent until it is nullptr,
- * moving up through possible sub infomap instances
- * on the way
+ * Iterate parent by parent until it is nullptr
  */
 struct InfomapParentIterator {
 protected:
   InfoNode* m_current = nullptr;
 
 public:
+  using iterator_category = std::forward_iterator_tag;
+  using value_type = InfoNode;
+  using difference_type = std::ptrdiff_t;
+  using pointer = InfoNode*;
+  using reference = InfoNode&;
+
   InfomapParentIterator() = default;
 
   InfomapParentIterator(InfoNode* nodePointer) : m_current(nodePointer) {}
-
-  ~InfomapParentIterator() = default;
-
-  InfomapParentIterator(const InfomapParentIterator&) = default;
-
-  InfomapParentIterator& operator=(const InfomapParentIterator&) = default;
-
-  InfomapParentIterator(InfomapParentIterator&&) = default;
-
-  InfomapParentIterator& operator=(InfomapParentIterator&&) = default;
 
   InfoNode* current() noexcept { return m_current; }
 
   const InfoNode* current() const noexcept { return m_current; }
 
-  InfoNode& operator*() noexcept { return *m_current; }
+  // As with a pointer, a const iterator can still change its node
+  InfoNode& operator*() const noexcept { return *m_current; }
 
-  const InfoNode& operator*() const noexcept { return *m_current; }
-
-  InfoNode* operator->() noexcept { return m_current; }
-
-  const InfoNode* operator->() const noexcept { return m_current; }
+  InfoNode* operator->() const noexcept { return m_current; }
 
   bool operator==(const InfomapParentIterator& other) const noexcept { return m_current == other.m_current; }
 

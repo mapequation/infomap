@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -18,12 +19,6 @@ CXX_STANDARD = "c++14"
 
 
 FEATURE_REGISTRY = {
-    "simd-log": {
-        "define": "INFOMAP_USE_SIMD_LOG",
-        "description": "Batch plogp's log2 calls through an inlined SIMD polynomial.",
-        "requires": [],
-        "conflicts": [],
-    },
     "regularized-multilayer": {
         "define": "INFOMAP_FEATURE_REGULARIZED_MULTILAYER",
         "description": "Enable experimental regularized flow for multilayer networks.",
@@ -33,6 +28,12 @@ FEATURE_REGISTRY = {
     "lossy-map-equation": {
         "define": "INFOMAP_FEATURE_LOSSY_MAP_EQUATION",
         "description": "Enable the experimental lossy map equation (noise modules, rate-distortion objective).",
+        "requires": [],
+        "conflicts": [],
+    },
+    "metadata-encoding": {
+        "define": "INFOMAP_FEATURE_METADATA_ENCODING",
+        "description": "Enable the experimental metadata-dependent encoding of random walks.",
         "requires": [],
         "conflicts": [],
     },
@@ -136,7 +137,7 @@ def _compiler_family_for_platform(compiler, platform_name):
 
 
 def _brew_prefix(package=None):
-    brew = shutil_which("brew")
+    brew = shutil.which("brew")
     if not brew:
         return ""
     command = [brew, "--prefix"]
@@ -147,14 +148,6 @@ def _brew_prefix(package=None):
     except (OSError, subprocess.CalledProcessError):
         return ""
     return completed.stdout.strip()
-
-
-def shutil_which(name):
-    for directory in os.environ.get("PATH", "").split(os.pathsep):
-        candidate = Path(directory) / name
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return str(candidate)
-    return None
 
 
 def _base_compile_flags(compiler_family, gcc_major_version=None):

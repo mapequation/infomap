@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gc
+import re
 import weakref
 
 import pytest
@@ -27,16 +28,6 @@ def test_get_node_data_single_traversal_matches_get_modules():
     nd = im._core.get_node_data(1, False)
     by_node = dict(zip(list(nd.node_id), list(nd.module_id), strict=True))
     assert by_node == im.get_modules(1, False)
-
-
-@pytest.mark.fast
-def test_get_node_data_camelcase_swig_accessor_still_works():
-    im = _two_triangles()
-    im.run()
-    nd = im._core.getNodeData(1, False)
-    assert dict(
-        zip(list(nd.node_id), list(nd.module_id), strict=True)
-    ) == im.get_modules(1, False)
 
 
 @pytest.mark.fast
@@ -93,33 +84,31 @@ def test_run_returns_result_with_eager_scalars():
 
 
 @pytest.mark.fast
-def test_effective_num_modules_is_computed_lazily(monkeypatch):
+def test_effective_num_modules_is_computed_lazily(monkeypatch, example_network_path):
     """``effective_num_*`` must not traverse the result tree until read.
 
     Computing them eagerly in ``Result.__init__`` walked the whole tree (twice)
     on every ``run()``, roughly doubling ``run()`` wall-clock for mid-size
     networks even when the caller never reads them.
     """
-    import infomap.result as result_mod
-
     calls: list[int] = []
-    original = result_mod.Result._compute_effective_num_modules
+    im = Infomap(silent=True, seed=1, num_trials=2)
+    im.read_file(str(example_network_path("ninetriangles.net")))
+    original = im._core.getEffectiveNumModules
 
-    def counting(module_flows, depth):
-        calls.append(depth)
-        return original(module_flows, depth)
+    def counting(level):
+        calls.append(level)
+        return original(level)
 
-    monkeypatch.setattr(
-        result_mod.Result,
-        "_compute_effective_num_modules",
-        staticmethod(counting),
-    )
+    monkeypatch.setattr(im._core, "getEffectiveNumModules", counting, raising=False)
 
-    im = _two_triangles()
     result = im.run()
 
     # Nothing computed just by running.
     assert calls == []
+
+    # The top modules have submodules, so the two levels are different ones.
+    assert result.num_levels > 2
 
     # First read computes; depth is the only thing requested.
     _ = result.effective_num_top_modules
@@ -194,9 +183,9 @@ def test_result_is_frozen():
     with pytest.raises(AttributeError):
         result.codelength = 0.0
     with pytest.raises(AttributeError):
-        result._codelength = 0.0
+        result._summary = 0.0
     with pytest.raises(AttributeError):
-        del result._codelength
+        del result._summary
 
 
 @pytest.mark.fast
@@ -388,7 +377,7 @@ def test_directed_is_an_eager_snapshot_and_export_guards():
 
     im = _two_triangles()
     first = im.run()
-    assert isinstance(first._directed, bool)  # captured eagerly in __init__
+    assert isinstance(first._summary["directed"], bool)  # captured eagerly in __init__
     assert infomap.to_networkx(first).number_of_nodes() > 0
     im.run()  # rerun -> export of the stale Result must raise, not read the engine
     with pytest.raises(RuntimeError, match="stale Result"):
@@ -776,12 +765,23 @@ def test_provenance_hashes_the_content_that_was_read(tmp_path):
 @pytest.mark.parametrize(
     "dataset", ["two_triangles", "states", "multilayer", "bipartite"]
 )
-def test_links_come_ordered_by_id_with_the_engine_values(dataset, data):
+def test_links_come_ordered_by_id_with_the_engine_values(tmp_path, dataset, data):
     # A multilayer network without inter links stores its relax links compactly,
     # not in id order.
-    result = getattr(datasets, dataset)().run(seed=1)
+    im = getattr(datasets, dataset)()
+    result = im.run(seed=1)
 
-    expected = result._engine._core.getLinks(data == "flow")
+    # The engine writes the same links to its network files.
+    path = tmp_path / "links.net"
+    if data == "flow":
+        im.write_pajek(path, flow=True)
+    else:
+        im.write_state_network(path)
+    section = re.split(r"\*(?:Links|Edges|Arcs)\n", path.read_text())[1]
+    rows = [row.split() for row in section.splitlines() if row[0] != "#"]
+    expected = {(int(row[0]), int(row[1])): float(row[2]) for row in rows}
 
     links = list(result.links(data=data))
-    assert links == [(*pair, value) for pair, value in sorted(expected.items())]
+    assert [link[:2] for link in links] == sorted(expected)
+    values = [link[2] for link in links]
+    assert values == pytest.approx([expected[link[:2]] for link in links], rel=1e-5)

@@ -39,9 +39,6 @@ void printClusters(infomap::InfomapWrapper& infomap)
 
 int main(int argc, char** argv)
 {
-  std::string inputFilename = "../../../ninetriangles.net";
-  std::cout << "Cluster '" << inputFilename << "'...\n";
-
   infomap::InfomapWrapper infomapWrapper("--two-level -N2");
 
   auto& network = infomapWrapper.network();

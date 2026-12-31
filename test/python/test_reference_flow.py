@@ -115,8 +115,8 @@ def _assert_flow(result, expected):
     if expected.teleport_flow is not None:
         for node_id, value in expected.teleport_flow.items():
             data = leaves[node_id].data
-            assert data.teleportFlow == pytest.approx(value, rel=REL, abs=ABS), node_id
-            assert data.teleportWeight == pytest.approx(
+            assert data.teleport_flow == pytest.approx(value, rel=REL, abs=ABS), node_id
+            assert data.teleport_weight == pytest.approx(
                 expected.teleport_weight[node_id], rel=REL, abs=ABS
             ), node_id
 
@@ -126,10 +126,10 @@ def _assert_leaf_enter_exit(result, expected, *, undirected, markov_time=1.0):
         expected, undirected=undirected, markov_time=markov_time
     )
     for node_id, node in _leaves(result).items():
-        assert node.data.enterFlow == pytest.approx(enter[node_id], rel=REL, abs=ABS), (
-            node_id
-        )
-        assert node.data.exitFlow == pytest.approx(exit_[node_id], rel=REL, abs=ABS), (
+        assert node.data.enter_flow == pytest.approx(
+            enter[node_id], rel=REL, abs=ABS
+        ), node_id
+        assert node.data.exit_flow == pytest.approx(exit_[node_id], rel=REL, abs=ABS), (
             node_id
         )
 

@@ -386,7 +386,7 @@ as_communities.infomap_result <- function(x, graph, ...) {
 
 .import_igraph_input <- function(im, graph, weight) {
   igraph_weight <- weight
-  if (is.numeric(igraph_weight) && length(igraph_weight) > 1L) {
+  if (is.numeric(igraph_weight)) {
     if (!requireNamespace("igraph", quietly = TRUE)) {
       stop(
         "The 'igraph' package is required for igraph input. ",

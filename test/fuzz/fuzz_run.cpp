@@ -5,9 +5,10 @@
 // header maps onto a bounded set of options that change the flow or the map
 // equation: the flow models, recorded teleportation, Markov time, two-level,
 // preferred number of modules, entropy correction, regularization, multilayer
-// relaxation, bipartite teleportation and meta data. State, multilayer and
-// bipartite input come from the body's own sections. Each run is one trial on
-// a small network with a capped core loop, so an input stays fast.
+// relaxation, bipartite teleportation, memory of the node types and meta data.
+// State, multilayer and bipartite input come from the body's own sections. Each
+// run is one trial on a small network with a capped core loop, so an input stays
+// fast.
 //
 // The fuzz build defines INFOMAP_CHECK_INVARIANTS, so the run checks the flow
 // invariants after each phase (InfomapBase::checkInvariants). Contract:
@@ -36,7 +37,7 @@
 #include <unistd.h>
 
 #include "Infomap.h"
-#include "io/InfomapError.h"
+#include "utils/InfomapError.h"
 
 namespace {
 
@@ -115,6 +116,8 @@ std::string optionsFromHeader(const uint8_t* h)
     flags += " --multilayer-relax-to-self";
   if ((h[3] & 0x40) != 0)
     flags += " --matchable-multilayer-ids 4";
+  if ((h[3] & 0x80) != 0)
+    flags += " --multilayer-layerwise-start";
 
   // Byte 4: bipartite handling and link filtering.
   if ((h[4] & 0x01) != 0)
@@ -125,6 +128,8 @@ std::string optionsFromHeader(const uint8_t* h)
     flags += " --no-self-links";
   static const std::array<const char*, 3> weightThresholds = { "", " --weight-threshold 0.5", " --weight-threshold 2" };
   flags += pick(weightThresholds, (h[4] >> 3) & 0x3);
+  static const std::array<const char*, 5> flippingRates = { "", " --bipartite-map-equation", " --bipartite-map-equation --node-type-flipping-rate 0.2", " --bipartite-map-equation --node-type-flipping-rate 0.5", " --bipartite-map-equation --node-type-flipping-rate 1" };
+  flags += pick(flippingRates, h[4] >> 5);
 
   // Byte 5: meta data (the categories are added in applyMetaData()).
   if ((h[5] & 0x7) != 0) {

@@ -10,52 +10,85 @@
 #ifndef FLOWDATA_H_
 #define FLOWDATA_H_
 
-#include <ostream>
 #include <utility>
 
 namespace infomap {
 
-struct FlowData {
+// The flow of a node, into it and out of it
+struct NodeFlow {
   double flow = 0.0;
   double enterFlow = 0.0;
   double exitFlow = 0.0;
-  double teleportFlow = 0.0;
-  double teleportWeight = 0.0;
 
-  FlowData() = default;
-  FlowData(double flow) : flow(flow) {}
+  NodeFlow() = default;
+  NodeFlow(double flow) : flow(flow) {}
 
-  FlowData& operator+=(const FlowData& other)
+  NodeFlow& operator+=(const NodeFlow& other)
   {
     flow += other.flow;
     enterFlow += other.enterFlow;
     exitFlow += other.exitFlow;
+    return *this;
+  }
+
+  NodeFlow& operator-=(const NodeFlow& other)
+  {
+    flow -= other.flow;
+    enterFlow -= other.enterFlow;
+    exitFlow -= other.exitFlow;
+    return *this;
+  }
+};
+
+// For recorded teleportation. BipartiteMapEquation, which has none, keeps how the flow divides
+// between the sides of the network here.
+struct TeleportFlow {
+  double teleportFlow = 0.0;
+  double teleportWeight = 0.0;
+
+  TeleportFlow& operator+=(const TeleportFlow& other)
+  {
     teleportFlow += other.teleportFlow;
     teleportWeight += other.teleportWeight;
     return *this;
   }
 
-  FlowData& operator-=(const FlowData& other)
+  TeleportFlow& operator-=(const TeleportFlow& other)
   {
-    flow -= other.flow;
-    enterFlow -= other.enterFlow;
-    exitFlow -= other.exitFlow;
     teleportFlow -= other.teleportFlow;
     teleportWeight -= other.teleportWeight;
     return *this;
   }
+};
 
-  friend std::ostream& operator<<(std::ostream& out, const FlowData& data)
+// Both. The nodes of a tree have them apart, as few searches need the second (see ModuleTree).
+struct FlowData : NodeFlow, TeleportFlow {
+  FlowData() = default;
+  FlowData(double flow) : NodeFlow(flow) {}
+  explicit FlowData(const NodeFlow& node, const TeleportFlow& teleport = {}) : NodeFlow(node), TeleportFlow(teleport) {}
+
+  using NodeFlow::operator+=;
+  using NodeFlow::operator-=;
+  using TeleportFlow::operator+=;
+  using TeleportFlow::operator-=;
+
+  FlowData& operator+=(const FlowData& other)
   {
-    return out << "flow: " << data.flow << ", enter: " << data.enterFlow << ", exit: " << data.exitFlow
-               << ", teleWeight: " << data.teleportWeight << ", teleFlow: " << data.teleportFlow;
+    NodeFlow::operator+=(other);
+    TeleportFlow::operator+=(other);
+    return *this;
+  }
+
+  FlowData& operator-=(const FlowData& other)
+  {
+    NodeFlow::operator-=(other);
+    TeleportFlow::operator-=(other);
+    return *this;
   }
 };
 
 struct DeltaFlow {
-  // module and count grouped so the two 4-byte fields pack into one 8-byte slot
   unsigned int module = 0;
-  unsigned int count = 0;
   double deltaExit = 0.0;
   double deltaEnter = 0.0;
 
@@ -76,7 +109,6 @@ struct DeltaFlow {
     module = other.module;
     deltaExit += other.deltaExit;
     deltaEnter += other.deltaEnter;
-    ++count;
     return *this;
   }
 
@@ -85,20 +117,6 @@ struct DeltaFlow {
     module = 0;
     deltaExit = 0.0;
     deltaEnter = 0.0;
-    count = 0;
-  }
-
-  friend void swap(DeltaFlow& first, DeltaFlow& second) noexcept
-  {
-    std::swap(first.module, second.module);
-    std::swap(first.deltaExit, second.deltaExit);
-    std::swap(first.deltaEnter, second.deltaEnter);
-    std::swap(first.count, second.count);
-  }
-
-  friend std::ostream& operator<<(std::ostream& out, const DeltaFlow& data)
-  {
-    return out << "module: " << data.module << ", deltaEnter: " << data.deltaEnter << ", deltaExit: " << data.deltaExit << ", count: " << data.count;
   }
 };
 
@@ -127,18 +145,6 @@ struct MemDeltaFlow : DeltaFlow {
     sumDeltaPlogpPhysFlow = 0.0;
     sumPlogpPhysFlow = 0.0;
   }
-
-  friend void swap(MemDeltaFlow& first, MemDeltaFlow& second) noexcept
-  {
-    swap(static_cast<DeltaFlow&>(first), static_cast<DeltaFlow&>(second));
-    std::swap(first.sumDeltaPlogpPhysFlow, second.sumDeltaPlogpPhysFlow);
-    std::swap(first.sumPlogpPhysFlow, second.sumPlogpPhysFlow);
-  }
-
-  friend std::ostream& operator<<(std::ostream& out, const MemDeltaFlow& data)
-  {
-    return out << "module: " << data.module << ", deltaEnter: " << data.deltaEnter << ", deltaExit: " << data.deltaExit << ", count: " << data.count << ", sumDeltaPlogpPhysFlow: " << data.sumDeltaPlogpPhysFlow << ", sumPlogpPhysFlow: " << data.sumPlogpPhysFlow;
-  }
 };
 
 struct PhysData {
@@ -147,37 +153,31 @@ struct PhysData {
 
   explicit PhysData(unsigned int physNodeIndex, double sumFlowFromM2Node = 0.0)
       : physNodeIndex(physNodeIndex), sumFlowFromM2Node(sumFlowFromM2Node) {}
-
-  friend std::ostream& operator<<(std::ostream& out, const PhysData& data)
-  {
-    return out << "physNodeIndex: " << data.physNodeIndex << ", sumFlowFromM2Node: " << data.sumFlowFromM2Node;
-  }
 };
 
-#ifndef SWIG
-struct LayerTeleFlowData {
+struct LayerTeleFlowData : TeleportFlow {
   unsigned int layerId = 0;
   unsigned int numNodes = 0;
-  double teleportFlow = 0.0;
-  double teleportWeight = 0.0;
 
   LayerTeleFlowData() = default;
   LayerTeleFlowData(unsigned int layerId, double flow, double weight, unsigned int numNodes = 1)
-      : layerId(layerId), numNodes(numNodes), teleportFlow(flow), teleportWeight(weight) {}
+      : layerId(layerId), numNodes(numNodes)
+  {
+    teleportFlow = flow;
+    teleportWeight = weight;
+  }
 
   LayerTeleFlowData& operator+=(const LayerTeleFlowData& other)
   {
+    TeleportFlow::operator+=(other);
     numNodes += other.numNodes;
-    teleportFlow += other.teleportFlow;
-    teleportWeight += other.teleportWeight;
     return *this;
   }
 
   LayerTeleFlowData& operator-=(const LayerTeleFlowData& other)
   {
+    TeleportFlow::operator-=(other);
     numNodes -= other.numNodes;
-    teleportFlow -= other.teleportFlow;
-    teleportWeight -= other.teleportWeight;
     return *this;
   }
 
@@ -185,13 +185,7 @@ struct LayerTeleFlowData {
   {
     return numNodes == 0;
   }
-
-  friend std::ostream& operator<<(std::ostream& out, const LayerTeleFlowData& data)
-  {
-    return out << "{" << data.layerId << "|" << data.numNodes << "|" << data.teleportFlow << "|" << data.teleportWeight << "}";
-  }
 };
-#endif
 
 } // namespace infomap
 

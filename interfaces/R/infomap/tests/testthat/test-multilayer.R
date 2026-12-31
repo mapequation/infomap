@@ -336,6 +336,7 @@ test_that("cluster_infomap_multilayer matches R6 path on full multilayer data.fr
 
   expect_equal(result$num_links, baseline$num_links)
   expect_equal(result$codelength, baseline$codelength, tolerance = 1e-10)
+  expect_equal(result$model$get_links(), baseline$get_links())
   expect_true("layer_id" %in% names(result$nodes))
 })
 
@@ -370,7 +371,9 @@ test_that("cluster_infomap_multilayer reads weight column by name", {
     layer = c(1, 1, 2, 2),
     node_from = c(1, 2, 1, 2),
     node_to = c(2, 3, 2, 3),
-    weight = c(2, 2, 3, 3)
+    # Varied within each layer: the engine scales intra-layer weights per
+    # layer, so weights equal within a layer would not reach the links.
+    weight = c(2, 5, 3, 7)
   )
 
   baseline <- Infomap(silent = TRUE, num_trials = 1L, two_level = TRUE)
@@ -392,6 +395,7 @@ test_that("cluster_infomap_multilayer reads weight column by name", {
   )
 
   expect_equal(result$codelength, baseline$codelength, tolerance = 1e-10)
+  expect_equal(result$model$get_links(), baseline$get_links())
 })
 
 test_that("cluster_infomap_multilayer can ignore weight column explicitly", {
@@ -399,7 +403,7 @@ test_that("cluster_infomap_multilayer can ignore weight column explicitly", {
     layer = c(1, 1, 2, 2),
     node_from = c(1, 2, 1, 2),
     node_to = c(2, 3, 2, 3),
-    weight = c(100, 100, 1, 1)
+    weight = c(100, 1, 1, 100)
   )
 
   baseline <- Infomap(silent = TRUE, num_trials = 1L, two_level = TRUE)
@@ -423,6 +427,7 @@ test_that("cluster_infomap_multilayer can ignore weight column explicitly", {
 
   expect_equal(result$num_links, baseline$num_links)
   expect_equal(result$codelength, baseline$codelength, tolerance = 1e-10)
+  expect_equal(result$model$get_links(), baseline$get_links())
 })
 
 test_that("cluster_infomap_multilayer accepts matrix input positionally", {

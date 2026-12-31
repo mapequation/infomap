@@ -94,7 +94,7 @@ DOCS_OVERRIDE_CPP_BASELINES = {
 }
 
 # Parameters that exist only in feature-enabled builds (guarded by
-# ``#if INFOMAP_FEATURE_*`` in src/io/ParameterCatalog.cpp). The bindings are
+# ``#if INFOMAP_FEATURE_*`` in src/config/ParameterCatalog.cpp). The bindings are
 # generated from a standard build that omits them, so they are deliberately
 # outside the binding surface and carry no overrides entries -- but the CI
 # 'native' binary may enable the feature, so ``--print-json-parameters`` lists
@@ -103,6 +103,12 @@ DOCS_OVERRIDE_CPP_BASELINES = {
 FEATURE_GATED_PARAMS = {
     "--lossy",
     "--lambda",
+    "--meta-data-encoding",
+    "--meta-data-encoding-prob",
+    "--meta-data-encoding-ratio",
+    "--meta-data-encoding-tolerance",
+    "--meta-data-encoding-exact-limit",
+    "--meta-data-encoding-single-start",
     "--test-feature",
 }
 

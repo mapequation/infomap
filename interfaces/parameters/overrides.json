@@ -67,6 +67,10 @@
       "python": "0.15",
       "r": "0.15"
     },
+    "--node-type-flipping-rate": {
+      "python": "0.0",
+      "r": "0.0"
+    },
     "--num-random-moves": {
       "python": "5",
       "r": "5L"

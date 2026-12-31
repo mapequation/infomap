@@ -64,6 +64,10 @@ def test_find_communities_sets_directed_for_digraph(monkeypatch):
         def _core(self):
             return self
 
+        @property
+        def _input(self):
+            return self
+
         def __init__(self, **options):
             self.options = options
             self.inferred_flow_model = None
@@ -111,6 +115,10 @@ def test_find_communities_accepts_initial_partition_with_original_labels(monkeyp
 
         @property
         def _core(self):
+            return self
+
+        @property
+        def _input(self):
             return self
 
         def __init__(self, **options):
@@ -505,6 +513,10 @@ def test_find_communities_skips_unregistered_state_ids(monkeypatch):
 
         @property
         def _core(self):
+            return self
+
+        @property
+        def _input(self):
             return self
 
         def __init__(self, **options):

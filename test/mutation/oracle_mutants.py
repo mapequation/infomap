@@ -2,20 +2,25 @@
 """Count how many hand-made faults in the map equation and flow code the oracle tests kill.
 
 A one-off measure of oracle strength (#1261). Each mutant is a small textual
-change to MapEquation, MemMapEquation, MetaMapEquation or FlowCalculator: a sign
-flip, an off-by-one, a dropped term or a wrong log base. For each one the script
-applies it, rebuilds the Python extension in place with the flow invariants on
-(INFOMAP_CHECK_INVARIANTS, as in debug builds), runs the oracle tests, and
-restores the source. A mutant is killed when a test fails or the build fails.
+change to an objective, a flow model or the set-up of a search: a sign flip, an
+off-by-one, a dropped term or a wrong log base. For each one the script applies
+it, builds with the invariants on (INFOMAP_CHECK_INVARIANTS, as in debug builds),
+runs the oracle tests, and restores the source. A mutant is killed when a test
+fails or the build fails.
 
-The oracle tests are the reference codelength and flow oracles (#1177, #1181),
-the exhaustive-optimum and metamorphic checks (#1200) and the pairwise sweep
-(#1225), with the invariants (checkInvariants) on inside every run.
+There are two suites. The Python one is the reference codelength and flow oracles
+(#1177, #1181), the exhaustive-optimum and metamorphic checks (#1200) and the
+pairwise sweep (#1225). They judge what a run returns. The C++ one is the search
+oracle (test/cpp/test_search_oracle.cpp), which judges what the search decides by,
+and the flow oracle (test/cpp/test_flow_oracle.cpp). A fault in the search does not
+show in a result, whose codelength is calculated from the tree, so of the S mutants
+only that suite can be expected to kill each.
 
 Run from the repository root in a virtual environment with the test extras:
 
     python test/mutation/oracle_mutants.py              # every mutant
     python test/mutation/oracle_mutants.py M3 F2        # some of them
+    python test/mutation/oracle_mutants.py --suite cpp  # by the C++ oracles alone
     python test/mutation/oracle_mutants.py --slow       # with the slow sweeps
     python test/mutation/oracle_mutants.py --no-invariants  # as release builds
 
@@ -35,7 +40,6 @@ import shutil
 import signal
 import subprocess
 import sys
-import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -62,68 +66,80 @@ class Mutant:
     what: str
 
 
-MAPEQ = "src/core/MapEquation.h"
-MEM = "src/core/MemMapEquation.cpp"
-META = "src/core/MetaMapEquation.cpp"
-FLOW = "src/utils/FlowCalculator.cpp"
+MAPEQ = "src/objective/MapEquation.h"
+MAPEQ_BASE = "src/objective/MapEquationBase.cpp"
+MEM = "src/objective/MemMapEquation.cpp"
+META = "src/objective/MetaMapEquation.cpp"
+ENTROPY = "src/objective/BiasedMapEquation.cpp"
+BASE_H = "src/objective/MapEquationBase.h"
+OPTIMIZER = "src/search/tree/Optimizer.cpp"
+SEARCH = "src/search/PartitionSearch.cpp"
+LEAF_NODES = "src/search/LeafNodes.cpp"
+FLOW = "src/flow/LinkFlow.cpp"
+FLOW_DIRECTED = "src/flow/DirectedFlow.cpp"
+FLOW_OUTPUT = "src/flow/FlowOutput.cpp"
+FLOW_REGULARIZED = "src/flow/RegularizedFlow.cpp"
+FLOW_REGULARIZED_MULTILAYER = "src/flow/RegularizedMultilayerFlow.cpp"
+STATE_NETWORK = "src/network/StateNetwork.h"
+LAYERS = "src/network/MultilayerExpansion.cpp"
 
 MUTANTS = [
     # MapEquation
     Mutant(
         "M1",
-        MAPEQ,
-        "  }\n  indexLength -= infomath::plogp(parentExit / totalParentFlow);\n",
-        "  }\n",
+        MAPEQ_BASE,
+        "(node.data.flow / totalParentFlow); });\n  indexLength -= infomath::plogp(parentExit / totalParentFlow);\n",
+        "(node.data.flow / totalParentFlow); });\n",
         "leaf module codebook: drop the exit codeword",
     ),
     Mutant(
         "M2",
-        MAPEQ,
+        MAPEQ_BASE,
         "return infomath::plogp(totalCodewordUse) - sumEnterLogEnter - infomath::plogp(parentExit);",
         "return infomath::plogp(totalCodewordUse) - sumEnterLogEnter + infomath::plogp(parentExit);",
         "module of modules codebook: flip the sign of the exit term",
     ),
     Mutant(
         "M3",
-        MAPEQ,
+        MAPEQ_BASE,
         "  enterFlow += exitNetworkFlow;\n",
         "",
         "index codebook: drop the network exit flow from its use rate",
     ),
     Mutant(
         "M4",
-        MAPEQ,
-        "  enterFlow_log_enterFlow = infomath::plogp(enterFlow);\n}",
-        "  enterFlow_log_enterFlow = enterFlow * std::log(enterFlow);\n}",
+        MAPEQ_BASE,
+        "  enterFlow += exitNetworkFlow;\n  enterFlow_log_enterFlow = infomath::plogp(enterFlow);\n}",
+        "  enterFlow += exitNetworkFlow;\n  enterFlow_log_enterFlow = enterFlow * std::log(enterFlow);\n}",
         "index codebook use rate: natural log instead of log2",
     ),
     Mutant(
         "M5",
         MAPEQ,
-        "double deltaL = delta_enter - delta_enter_log_enter - delta_exit_log_exit + delta_flow_log_flow;",
-        "double deltaL = delta_enter - delta_enter_log_enter + delta_exit_log_exit + delta_flow_log_flow;",
+        " - (change.exitLogExit + newChange.exitLogExit)",
+        " + (change.exitLogExit + newChange.exitLogExit)",
         "move delta: flip the sign of the exit term",
     ),
     Mutant(
         "M6",
-        MAPEQ,
-        "      nodeFlow_log_nodeFlow += infomath::plogp(node.data.flow);\n",
-        "      nodeFlow_log_nodeFlow += infomath::plogp(node.data.enterFlow);\n",
+        MAPEQ_BASE,
+        "return sum + infomath::plogp(node.data.flow); }",
+        "return sum + infomath::plogp(node.data.enterFlow); }",
         "leaf entropy term: enter flow instead of node flow",
     ),
     Mutant(
         "M7",
         MAPEQ,
-        "  moduleFlowData[newModule].exitFlow -= deltaEnterExitNewModule;\n",
-        "  moduleFlowData[newModule].exitFlow += deltaEnterExitNewModule;\n",
+        "  newModule.exitFlow -= deltaEnterExitNewModule;\n",
+        "  newModule.exitFlow += deltaEnterExitNewModule;\n",
         "move update: flip the sign of the new module's exit flow change",
     ),
     # MemMapEquation
     Mutant(
         "Mem1",
         MEM,
-        "  }\n  indexLength -= infomath::plogp(parentExit / totalParentFlow);\n",
-        "  }\n",
+        "(node.sumFlowFromM2Node / totalParentFlow);\n  indexLength -= infomath::plogp(parentExit / totalParentFlow);\n",
+        "(node.sumFlowFromM2Node / totalParentFlow);\n",
         "leaf module codebook: drop the exit codeword",
     ),
     Mutant(
@@ -143,7 +159,7 @@ MUTANTS = [
     Mutant(
         "Mem4",
         MEM,
-        "  return deltaL - delta_nodeFlow_log_nodeFlow;\n",
+        "  return deltaL - deltaOfPhysicalNodes(oldModuleDelta, newModuleDelta);\n",
         "  return deltaL;\n",
         "move delta: drop the physical-node entropy change",
     ),
@@ -158,73 +174,195 @@ MUTANTS = [
     Mutant(
         "Meta2",
         META,
-        "metaCollection.add(node.metaData()[0], weightByFlow ? node.data.flow : m_unweightedNodeFlow);",
-        "metaCollection.add(node.metaData()[0], m_unweightedNodeFlow);",
-        "leaf module meta entropy: always unweighted",
+        "collection.add(static_cast<unsigned int>(extras.metaData[0]), weightByFlow ? node.data.flow : 1.0 / m_numNodesOfNetwork);",
+        "collection.add(static_cast<unsigned int>(extras.metaData[0]), 1.0 / m_numNodesOfNetwork);",
+        "meta data of a node: always unweighted",
     ),
     Mutant(
         "Meta3",
         META,
-        "  deltaMetaL += getCurrentModuleMetaCodelength(newModuleIndex, current, 1);\n",
-        "  deltaMetaL += getCurrentModuleMetaCodelength(newModuleIndex, current, 0);\n",
+        "return oldModuleCodelengthWithoutNode + calcModuleCodelengthWith(newModule, current, 1)\n",
+        "return oldModuleCodelengthWithoutNode + m_moduleMeta[newModule].codelength\n",
         "move delta: new module's meta entropy without the moved node",
     ),
-    # FlowCalculator
+    # Flow models
     Mutant(
         "F1",
         FLOW,
-        "    if (link.source != link.target) {\n      link.flow *= 2;\n",
-        "    if (link.source != link.target) {\n      link.flow *= 1;\n",
+        "      if (link.source != link.target) {\n        link.flow *= 2;\n",
+        "      if (link.source != link.target) {\n        link.flow *= 1;\n",
         "undirected link flow: count one direction only",
     ),
     Mutant(
         "F2",
-        FLOW,
-        "auto toNode = config.recordedTeleportation ? link.target : link.source;\n      nodeTeleportWeights[toNode] += link.flow / sumLinkWeight;\n    }\n  }\n\n  // Normalize link weights with respect to its source nodes total out-link weight;\n  for (auto& link : flowLinks) {\n    if (sumLinkOutWeight[link.source] > 0) {\n      link.flow /= sumLinkOutWeight[link.source];\n    }\n  }\n\n  std::vector<double> nodeFlowTmp(numNodes, 0.0);\n  double danglingRank;\n\n  // Calculate PageRank",
-        "auto toNode = config.recordedTeleportation ? link.source : link.target;\n      nodeTeleportWeights[toNode] += link.flow / sumLinkWeight;\n    }\n  }\n\n  // Normalize link weights with respect to its source nodes total out-link weight;\n  for (auto& link : flowLinks) {\n    if (sumLinkOutWeight[link.source] > 0) {\n      link.flow /= sumLinkOutWeight[link.source];\n    }\n  }\n\n  std::vector<double> nodeFlowTmp(numNodes, 0.0);\n  double danglingRank;\n\n  // Calculate PageRank",
+        FLOW_DIRECTED,
+        "links.addValues(data.nodeTeleportWeights, config.recordedTeleportation);",
+        "links.addValues(data.nodeTeleportWeights, !config.recordedTeleportation);",
         "directed teleportation to links: swap link source and target",
     ),
     Mutant(
         "F3",
-        FLOW,
-        "    const auto teleportationFlow = alpha + beta * danglingRank;\n    for (unsigned int i = 0; i < numNodes; ++i) {",
-        "    const auto teleportationFlow = alpha + danglingRank;\n    for (unsigned int i = 0; i < numNodes; ++i) {",
+        FLOW_DIRECTED,
+        "        const auto teleportationFlow = alpha + beta * danglingRank;\n",
+        "        const auto teleportationFlow = alpha + danglingRank;\n",
         "directed PageRank: dangling flow teleports without beta",
     ),
     Mutant(
         "F4",
-        FLOW,
-        "    sumNodeRank = 1.0 - danglingRank;\n    nodeFlow.assign(numNodes, 0.0);",
-        "    sumNodeRank = 1.0;\n    nodeFlow.assign(numNodes, 0.0);",
+        FLOW_DIRECTED,
+        "        sumNodeRank = flowOfLastStep(danglingRank);\n        data.nodeFlow.assign(data.numNodes, 0.0);",
+        "        sumNodeRank = 1.0;\n        data.nodeFlow.assign(data.numNodes, 0.0);",
         "unrecorded teleportation: do not renormalize the last step",
     ),
     Mutant(
         "F5",
         FLOW,
-        "link.flow *= nodeFlowSteadyState[link.source] / sumLinkOutWeight[link.source] / sumNodeFlow;",
-        "link.flow *= nodeFlowSteadyState[link.source] / sumLinkOutWeight[link.source];",
+        "link.flow *= nodeFlowSteadyState[link.source] / data.sumLinkOutWeight[link.source] / sumNodeFlow;",
+        "link.flow *= nodeFlowSteadyState[link.source] / data.sumLinkOutWeight[link.source];",
         "undirdir/outdirdir link flow: drop the normalization",
     ),
     Mutant(
         "F6",
-        FLOW,
-        "exitFlow[sourceIndex] += alpha * node.flow * (1.0 - node.weight);",
-        "exitFlow[sourceIndex] += alpha * node.flow;",
+        FLOW_OUTPUT,
+        "data.exitFlow[nodeIndex] = node.teleFlow * (1.0 - node.teleportWeight);",
+        "data.exitFlow[nodeIndex] = node.teleFlow;",
         "recorded teleportation: count self-teleportation as exit flow",
     ),
     Mutant(
         "F7",
-        FLOW,
-        "unsigned int norm = config.isUndirectedFlow() ? 2 : 1;",
-        "unsigned int norm = 1;",
-        "leaf enter/exit flow: remove an undirected self-link twice",
+        FLOW_OUTPUT,
+        "if (srcIdx == targetIdx)",
+        "if (false)",
+        "leaf enter/exit flow: count a self-link",
     ),
     Mutant(
         "F8",
-        FLOW,
-        "enterFlow[sourceIndex] += (sumTeleFlow - node.teleFlow) * node.weight;",
-        "enterFlow[sourceIndex] += sumTeleFlow * node.weight;",
-        "regularized leaf enter flow: count self-teleportation",
+        FLOW_OUTPUT,
+        "data.enterFlow[nodeIndex] = (sumTeleFlow - node.teleFlow) * node.teleportWeight;",
+        "data.enterFlow[nodeIndex] = sumTeleFlow * node.teleportWeight;",
+        "recorded teleportation: count self-teleportation as enter flow",
+    ),
+    Mutant(
+        "F9",
+        FLOW_REGULARIZED,
+        "config.noSelfLinks ? N - 1 : N;",
+        "N;",
+        "regularized: a prior without self-links that counts them",
+    ),
+    Mutant(
+        "F10",
+        FLOW_REGULARIZED,
+        "(static_cast<double>(Np) * Np * Np);",
+        "(static_cast<double>(Np) * Np);",
+        "regularized state network: the prior of too dense a network",
+    ),
+    Mutant(
+        "F11",
+        FLOW_REGULARIZED,
+        "priorRate(network, config) / averageWeight, outLinks.means()",
+        "priorRate(network, config), outLinks.means()",
+        "regularized directed: a prior that depends on the unit of the weights",
+    ),
+    Mutant(
+        "F12",
+        FLOW_REGULARIZED_MULTILAYER,
+        "(static_cast<double>(m_nodes.numLayersOfNode[i]) * m_nodes.numPhysicalNodes);",
+        "m_nodes.numPhysicalNodes;",
+        "regularized multilayer: the prior within a layer is not shared by the layers",
+    ),
+    Mutant(
+        "F13",
+        LAYERS,
+        "/ static_cast<double>(numTargets);",
+        "/ static_cast<double>(numLayers);",
+        "regularized multilayer: a prior between layers that counts the own layer",
+    ),
+    Mutant(
+        "F14",
+        LAYERS,
+        "scale += (1.0 - relaxRate) / layer.links->outWeight(node);",
+        "scale += 1.0 / layer.links->outWeight(node);",
+        "multilayer: relax less often than at the relax rate",
+    ),
+    Mutant(
+        "F15",
+        LAYERS,
+        "weight * outLinks.weight(e) / sumOutWeight);",
+        "weight * outLinks.weight(e));",
+        "links between layers: weigh them by the links that the walk goes on along",
+    ),
+    Mutant(
+        "F16",
+        STATE_NETWORK,
+        "return flow * (m_linksTakeSmallerMarkovTime ? std::min(markovTime, m_nodeMarkovTimes[target]) : markovTime);",
+        "return flow * markovTime;",
+        "variable Markov time: scale a link without direction by one of its ends",
+    ),
+    # What the searches within modules and for modules of modules minimize. S1 to S3 have been in
+    # Infomap (#1789, #1790 and #1791), and so have faults like S4, S5 and S9, which the search
+    # oracle found.
+    Mutant(
+        "S1",
+        OPTIMIZER,
+        "  objectiveConfig.recordedTeleportation = config.recordedTeleportation;\n",
+        "",
+        "super modules: leave out the recorded teleportation",
+    ),
+    Mutant(
+        "S2",
+        SEARCH,
+        "new PartitionSearch(*this, std::move(config), m_nodesAreModules)",
+        "new PartitionSearch(*this, std::move(config), false)",
+        "search within a module of modules: take the modules for leaf nodes",
+    ),
+    Mutant(
+        "S3",
+        OPTIMIZER,
+        "  if (config.isRegularizedMultilayerFlow())\n    return",
+        "  if (false)\n    return",
+        "super modules: teleportation within layers as over the whole network",
+    ),
+    Mutant(
+        "S4",
+        ENTROPY,
+        "static_cast<double>(numModules) + (m_networkCanBeLeft ? 1.0 : 0.0);",
+        "static_cast<double>(numModules);",
+        "entropy correction within a module: no exit codeword in the index codebook",
+    ),
+    Mutant(
+        "S5",
+        LEAF_NODES,
+        "      leafNode.ensurePhysicalNodes() = node.physicalNodes();\n",
+        "",
+        "search within a module of hard modules: lose their physical nodes",
+    ),
+    Mutant(
+        "S9",
+        MEM,
+        "    if (node.physicalNodes().empty())\n      flowByPhysicalId",
+        "    flowByPhysicalId",
+        "one module of hard modules: count them as states of one physical node",
+    ),
+    Mutant(
+        "S6",
+        BASE_H,
+        "    exitNetworkFlow = root.data.exitFlow;\n",
+        "    exitNetworkFlow = 0.0;\n",
+        "search within a module: no exit codeword in the index codebook",
+    ),
+    Mutant(
+        "S7",
+        SEARCH,
+        "  parameters.preferredNumModules = search->m_config.preferredNumberOfModules;\n",
+        "",
+        "search within a module: the preferred number of modules counts there too",
+    ),
+    Mutant(
+        "S8",
+        SEARCH,
+        "  m_tree.objective().setNumNodes(m_tree.numLeafNodes());\n",
+        "",
+        "entropy correction within a module: the nodes of the whole network",
     ),
 ]
 
@@ -256,6 +394,75 @@ def build(invariants: bool = True) -> bool:
         check=False,
     )
     return proc.returncode == 0
+
+
+CPP_BUILD = REPO / "build" / "mutation"
+CPP_TARGETS = ["infomap_cpp_flow_oracle_tests", "infomap_cpp_search_oracle_tests"]
+
+
+def build_cpp() -> bool:
+    configure = ["cmake", "-S", str(REPO), "-B", str(CPP_BUILD)]
+    if shutil.which("ninja"):
+        configure += ["-G", "Ninja"]
+    configure += ["-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TESTING=ON"]
+    configure += ["-DINFOMAP_CHECK_INVARIANTS=ON"]
+    configure += ["-DINFOMAP_FEATURES=lossy-map-equation regularized-multilayer"]
+    make = ["cmake", "--build", str(CPP_BUILD), "--target", *CPP_TARGETS]
+    make += ["--parallel", str(os.cpu_count() or 1)]
+    return all(
+        subprocess.run(cmd, cwd=REPO, capture_output=True, check=False).returncode == 0
+        for cmd in (configure, make)
+    )
+
+
+def run_cpp_tests(timeout: int) -> tuple[str, list[str]]:
+    """As run_tests(), with the failing test cases of the C++ oracles."""
+    failed = set()
+    for target in CPP_TARGETS:
+        try:
+            proc = subprocess.run(
+                [str(CPP_BUILD / target)],
+                cwd=REPO,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return "timeout", sorted(failed)
+        if proc.returncode == 0:
+            continue
+        case = ""
+        failed_before = len(failed)
+        for line in proc.stdout.splitlines():
+            if line.startswith("TEST CASE:"):
+                case = line.split(":", 1)[-1].split(" [")[0].strip()
+            elif "ERROR:" in line:
+                failed.add(case)
+        if len(failed) == failed_before:
+            return f"crash ({proc.returncode})", sorted(failed)
+    return ("fail", sorted(failed)) if failed else ("pass", [])
+
+
+def run_suites(suites: list[str], args: argparse.Namespace) -> tuple[str, str]:
+    """The result of the first suite that kills the mutant, and what each says of it."""
+    results = []
+    for suite in suites:
+        if suite == "cpp":
+            built = build_cpp()
+        else:
+            built = build(not args.no_invariants)
+        if not built:
+            return "build", ""
+        if suite == "cpp":
+            status, failed = run_cpp_tests(args.timeout)
+            by = "; ".join(failed)
+        else:
+            status, failed = run_tests(args.slow, args.timeout)
+            by = summarize(failed)
+        results.append((status, by))
+    killed = [status for status, _ in results if status != "pass"]
+    return killed[0] if killed else "pass", "; ".join(by for _, by in results if by)
 
 
 def run_tests(slow: bool, timeout: int) -> tuple[str, list[str]]:
@@ -309,6 +516,11 @@ def main() -> int:
     signal.signal(signal.SIGTERM, _interrupt)
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("keys", nargs="*", help="mutants to run (default: all)")
+    parser.add_argument(
+        "--suite",
+        choices=("python", "cpp"),
+        help="run only this one (default: both)",
+    )
     parser.add_argument("--slow", action="store_true", help="include the slow tests")
     parser.add_argument(
         "--no-invariants",
@@ -319,39 +531,40 @@ def main() -> int:
     args = parser.parse_args()
     chosen = [m for m in MUTANTS if not args.keys or m.key in args.keys]
 
+    suites = [args.suite] if args.suite else ["cpp", "python"]
+    # A suite that fails without a fault kills every mutant
+    status, by = run_suites(suites, args)
+    if status != "pass":
+        print(f"The unchanged source gives: {status} {by}", file=sys.stderr)
+        return 1
     rows = []
     for mutant in chosen:
         path = REPO / mutant.path
         original = path.read_text()
         count = original.count(mutant.old)
         if count == 0:
-            rows.append((mutant, "stale", "", 0.0))
+            rows.append((mutant, "stale", ""))
             continue
-        start = time.monotonic()
         try:
             path.write_text(original.replace(mutant.old, mutant.new))
-            if not build(not args.no_invariants):
-                status, failed = "build", []
-            else:
-                status, failed = run_tests(args.slow, args.timeout)
+            status, by = run_suites(suites, args)
         finally:
             path.write_text(original)
-        rows.append((mutant, status, summarize(failed), time.monotonic() - start))
-        print(
-            f"{mutant.key}: {status} {summarize(failed)}", file=sys.stderr, flush=True
-        )
+        rows.append((mutant, status, by))
+        print(f"{mutant.key}: {status} {by}", file=sys.stderr, flush=True)
 
-    build(invariants=False)
+    if "python" in suites:
+        build(invariants=False)
 
     print("| Mutant | File | Change | Result | Killed by |")
     print("|---|---|---|---|---|")
-    for mutant, status, by, _ in rows:
+    for mutant, status, by in rows:
         result = "survived" if status == "pass" else status
         print(
             f"| {mutant.key} | `{Path(mutant.path).name}` | {mutant.what} | {result} | {by} |"
         )
-    survived = sum(status == "pass" for _, status, _, _ in rows)
-    stale = sum(status == "stale" for _, status, _, _ in rows)
+    survived = sum(status == "pass" for _, status, _ in rows)
+    stale = sum(status == "stale" for _, status, _ in rows)
     run = len(rows) - stale
     print(f"\n{run - survived} of {run} killed, {survived} survived, {stale} stale.")
     return 0

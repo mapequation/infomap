@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--directed --bipartite-teleportation,codelength partition,"Flow that reaches a feature without links back teleports by the teleportation weights, as from a dangling primary node. It was dropped and the rest renormalized.",1311,1329

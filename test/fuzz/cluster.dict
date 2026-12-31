@@ -1,6 +1,6 @@
 # libFuzzer dictionary for cluster data (--cluster-data): .clu, .tree and
 # .ftree files, as read by ClusterMap::readClu and ClusterMap::readTree in
-# src/io/ClusterMap.cpp.
+# src/network/ClusterMap.cpp.
 # Comment and header lines the writers emit.
 "# "
 "# state_id module flow\x0a"

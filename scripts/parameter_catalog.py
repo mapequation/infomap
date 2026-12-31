@@ -156,7 +156,7 @@ class Parameter:
 
         In library mode (``isCLI=false``, the only mode the Python API uses)
         the engine forces ``noFileOutput`` on when no output directory is
-        given (``src/io/Config.cpp``), and the directory can only arrive via
+        given (``src/config/Config.cpp``), and the directory can only arrive via
         the positional ``args`` argument. Declared as
         ``inertWithoutOutputDir: true`` on the python policy decision.
         """

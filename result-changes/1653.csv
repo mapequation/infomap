@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,error,"JavaScript: initialPartition given together with -c in a group of short options or with its value attached (-2c x.clu, -cx.clu) is an error, as it is for -c x.clu and --cluster-data. One of the two partitions was left out without a word.",,1653

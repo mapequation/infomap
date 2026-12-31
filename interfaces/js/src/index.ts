@@ -1,5 +1,5 @@
 import argumentsToString from "./arguments";
-import { disablesFileOutput } from "./file-output";
+import { disablesFileOutput, optionValue } from "./engine-options";
 import { splitArguments } from "./split-arguments";
 import fileToString from "./filetypes";
 import networkToString from "./network";
@@ -159,10 +159,7 @@ interface Event<Type extends keyof EventCallbacks> {
 }
 
 type EventData =
-  | Event<"data">
-  | Event<"progress">
-  | Event<"error">
-  | Event<"finished">;
+  Event<"data"> | Event<"progress"> | Event<"error"> | Event<"finished">;
 
 function normalizeErrorMessage(message: string) {
   return message.replace(/^(?:Error:\s*)+/i, "");
@@ -208,7 +205,6 @@ class Infomap {
     network = network ?? "";
     filename = filename ?? "network.net";
     args = args ?? "";
-    files = files ?? {};
 
     if (typeof network !== "string") {
       network = networkToString(network);
@@ -218,26 +214,25 @@ class Infomap {
       args = argumentsToString(args);
     }
 
-    for (const key of Object.keys(files)) {
-      const file = files[key];
-      if (typeof file !== "string") {
-        files[key] = fileToString(file);
-      }
-    }
+    // The caller's own object is left as it was, for the next run
+    const fileTexts = Object.fromEntries(
+      Object.entries(files ?? {}).map(([key, file]) => [
+        key,
+        typeof file === "string" ? file : fileToString(file),
+      ]),
+    );
 
+    // A path such as "data/network.net" names the input by its last part, as the
+    // engine names the outputs, since its directory is not in the virtual filesystem.
+    filename = filename.slice(filename.lastIndexOf("/") + 1);
     const index = filename.lastIndexOf(".");
     const networkName = index > 0 ? filename.slice(0, index) : filename;
     // Split the way the engine does, so a quoted value with a blank stays one
     // argument and a run of blanks gives no empty ones.
     const splitArgs = splitArguments(args);
-    // The last occurrence wins, because that is what the engine does: "-N 1 -N 5"
-    // runs five trials. Reading the first one would have the engine write under one
-    // basename while the results are read back under another.
-    const outNameFlagIndex = splitArgs.lastIndexOf("--out-name");
-    const outNameFromArgs =
-      outNameFlagIndex >= 0 ? splitArgs[outNameFlagIndex + 1] : undefined;
-    const outName = outNameFromArgs ? outNameFromArgs : networkName;
-    const input = withInitialPartition(initialPartition, splitArgs, files);
+    // The results are read back under the basename the engine writes.
+    const outName = optionValue(splitArgs, "--out-name") || networkName;
+    const input = withInitialPartition(initialPartition, splitArgs, fileTexts);
     const argv = input.argv;
     // Whether output files are expected at all, so the worker can tell "the engine
     // wrote nothing" from "we looked in the wrong place".

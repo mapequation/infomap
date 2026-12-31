@@ -18,6 +18,12 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
+
 namespace infomap {
 namespace test {
 
@@ -51,8 +57,14 @@ inline std::string fixturePath(const std::string& relativePath)
 }
 
 // A file in the system temporary directory, without <filesystem>: the tests build as C++14.
+// The process id is in the name, so that test runs at the same time do not share files.
 inline std::string tempFilePath(const std::string& filename)
 {
+#ifdef _WIN32
+  const auto uniqueName = std::to_string(_getpid()) + "_" + filename;
+#else
+  const auto uniqueName = std::to_string(getpid()) + "_" + filename;
+#endif
 #ifdef _WIN32
   std::string directory = ".";
 #else
@@ -66,7 +78,7 @@ inline std::string tempFilePath(const std::string& filename)
     }
   }
   const char last = directory.back();
-  return last == '/' || last == '\\' ? directory + filename : directory + "/" + filename;
+  return last == '/' || last == '\\' ? directory + uniqueName : directory + "/" + uniqueName;
 }
 
 inline std::string networkFixturePath(const std::string& filename)
@@ -97,9 +109,23 @@ inline std::vector<std::vector<unsigned int>> canonicalPartition(const std::map<
   return partition;
 }
 
+// The columnar contract (columnar_contract.cmake) reruns tests of the default search with --columnar
+inline std::string withTestEngine(const std::string& flags)
+{
+  const char* engine = std::getenv("INFOMAP_TEST_ENGINE");
+  return engine == nullptr || flags.find("--columnar") != std::string::npos ? flags : flags + " --" + engine;
+}
+
+// For the test files that write their flags out, and not with defaultFlags()
+struct InfomapWithTestEngine : infomap::InfomapWrapper {
+  using infomap::InfomapWrapper::InfomapWrapper;
+  InfomapWithTestEngine() = default;
+  explicit InfomapWithTestEngine(const std::string& flags) : infomap::InfomapWrapper(withTestEngine(flags)) {}
+};
+
 inline std::string defaultFlags(const std::string& extraFlags = "")
 {
-  return extraFlags.empty() ? "--seed 123 --num-trials 1 --silent" : "--seed 123 --num-trials 1 --silent " + extraFlags;
+  return withTestEngine(extraFlags.empty() ? "--seed 123 --num-trials 1 --silent" : "--seed 123 --num-trials 1 --silent " + extraFlags);
 }
 
 inline std::vector<EdgeFixtureLink> readEdgeFixture(const std::string& relativePath)
@@ -143,9 +169,9 @@ inline void addEdgeFixtureLinks(InfomapWrapper& im, const std::string& relativeP
 }
 
 template <typename SetupFn>
-inline std::unique_ptr<InfomapWrapper> makeRunningInfomap(SetupFn&& setup, const std::string& extraFlags = "")
+inline std::unique_ptr<InfomapWithTestEngine> makeRunningInfomap(SetupFn&& setup, const std::string& extraFlags = "")
 {
-  std::unique_ptr<InfomapWrapper> im(new InfomapWrapper(defaultFlags(extraFlags)));
+  auto im = std::make_unique<InfomapWithTestEngine>(defaultFlags(extraFlags));
   setup(*im);
   im->run();
   return im;

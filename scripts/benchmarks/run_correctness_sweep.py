@@ -17,10 +17,14 @@ codelength that differs from the reported one. Timeouts are listed but are not
 findings. The exit status is 1 if there is a finding.
 
 The networks are not in this repository. Fetch them into ``--networks`` (default
-``networks/columnar-benchmark``) with ``columnar_wip/fetch-benchmark-networks.py``
-from the ``columnar-hierarchical-core`` branch; it needs the private
-``mapequation-networks`` package and checks every file against its pinned sha256.
-Pass ``--pins`` with that branch's ``benchmark-networks.sha256`` to check them here.
+``networks/columnar-benchmark``) with ``fetch-benchmark-networks.py``, which is kept
+in the history of the columnar engine's pull request::
+
+    git fetch origin refs/pull/808/head
+    git archive fd31adc8 columnar_wip | tar -x
+
+It needs the private ``netgamut`` package and checks every file against its pinned
+sha256. Pass ``--pins columnar_wip/benchmark-networks.sha256`` to check them here.
 """
 
 from __future__ import annotations
@@ -67,7 +71,7 @@ class Row:
 
 
 def rows() -> list[Row]:
-    """The run flags of ``columnar_wip/benchmark-networks.md``."""
+    """The benchmark networks, each with the flags it is run with."""
     big = {"max_seeds": 1}
     base = [
         Row("ninetriangles.net"),
@@ -210,8 +214,8 @@ def reference(network: Path, flags: list[str], tree: str, max_links: int):
                 path=tuple(node.path),
                 flow=node.flow,
                 physical_id=node.node_id,
-                teleport_flow=node.data.teleportFlow,
-                teleport_weight=node.data.teleportWeight,
+                teleport_flow=node.data.teleport_flow,
+                teleport_weight=node.data.teleport_weight,
             )
             for node in result.tree(states=True)
             if node.is_leaf

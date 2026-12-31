@@ -1,3 +1,4 @@
+import { hasOption } from "./engine-options";
 import { idText } from "./input-values";
 
 /** One row of an initial partition: node `id` starts in module `moduleId`. */
@@ -21,9 +22,7 @@ export interface InitialPartitionRow {
  * warning.
  */
 export type InitialPartition =
-  | { [id: number]: number }
-  | Map<number, number>
-  | InitialPartitionRow[];
+  { [id: number]: number } | Map<number, number> | InitialPartitionRow[];
 
 /** The name the partition's clu is written under, next to the other input files. */
 export const INITIAL_PARTITION_FILENAME = "initial-partition.clu";
@@ -93,7 +92,7 @@ export function withInitialPartition<File>(
   if (partition == null) {
     return { argv, files };
   }
-  if (argv.includes("--cluster-data") || argv.includes("-c")) {
+  if (hasOption(argv, "--cluster-data")) {
     throw new Error(
       "initialPartition and --cluster-data both set an initial partition; give one",
     );

@@ -10,8 +10,10 @@
 #ifndef INFOMAP_H_
 #define INFOMAP_H_
 
-#include "core/InfomapBase.h"
-#include "io/Config.h"
+#include "network/NetworkColumns.h"
+#include "run/InfomapBase.h"
+#include "run/ResultTables.h"
+#include "config/Config.h"
 
 #include <string>
 #include <utility>
@@ -21,408 +23,108 @@
 
 namespace infomap {
 
-#ifndef SWIGPYTHON
-struct LinkResult {
-  LinkResult() = default;
-  LinkResult(unsigned int source, unsigned int target, double weight, double flow)
-      : source(source),
-        target(target),
-        weight(weight),
-        flow(flow) {}
-
-  unsigned int source = 0;
-  unsigned int target = 0;
-  double weight = 0.0;
-  double flow = 0.0;
-};
-#endif
-
-// Single-traversal bulk node data for the bindings. Python wraps the parallel
-// std::vector columns with the vector_uint/vector_double SWIG templates; R
-// converts the whole struct to a named list of vectors (see the SWIGR typemaps
-// in interfaces/swig/Infomap.i). The ragged path is stored CSR-style (flat
-// values + lengths).
-struct NodeData {
-  std::vector<unsigned int> node_id; // physicalId
-  std::vector<unsigned int> state_id; // stateId
-  std::vector<unsigned int> module_id; // moduleId at `level`
-  std::vector<double> flow;
-  std::vector<unsigned int> depth;
-  std::vector<unsigned int> layer_id;
-  std::vector<unsigned int> child_index;
-  std::vector<double> modular_centrality;
-  std::vector<unsigned int> path_flat; // CSR values: all path entries concatenated
-  std::vector<unsigned int> path_len; // CSR lengths: per-node path length
-};
-
 // Wrapper class for the Python API
 struct InfomapWrapper : public InfomapBase {
 public:
   InfomapWrapper() {}
   InfomapWrapper(const std::string& flags) : InfomapBase(flags) {}
   InfomapWrapper(const Config& conf) : InfomapBase(conf) {}
+  InfomapWrapper(const std::string& flags, Network& network) : InfomapBase(flags, network) {}
   ~InfomapWrapper() override = default;
 
   // ===================================================
   // Wrapper methods
   // ===================================================
 
-  void readInputData(std::string filename = "", bool accumulate = true)
-  {
-    // The bindings never set networkFile, so this is the only record of what a
-    // run read (#1026). Recorded after the read, so a failed one leaves no
-    // claim; cleared when accumulate is false, since the network is replaced.
-    // Several accumulated files are a union no single path identifies, so it
-    // gets no identity rather than the last file's.
-    //
-    // The identity is of the bytes just parsed, not of the file at run
-    // start. A file edited or deleted between read_file() and run() would
-    // otherwise be hashed in the name of a partition computed from the old
-    // content.
-    const std::string path = filename;
-    if (!accumulate) {
-      // Before the call, not after: readInputData() clears the network first
-      // (Network.cpp), so the previous sources stop describing it the moment
-      // the read begins, whether or not the parse then succeeds.
-      m_readInputPaths.clear();
-      m_networkHasInMemoryContent = false;
-      m_inputIdentityFromRead = InputIdentity();
-    }
-    try {
-      m_network.readInputData(std::move(filename), accumulate);
-    } catch (...) {
-      // The parser writes straight into the network, so a malformed file can
-      // leave part of itself behind before it throws -- and nothing tells us
-      // how far it got. Node and link counts do not: a bad file whose ids
-      // overlap what is already there moves neither. So a failed read makes the
-      // network unidentifiable, and stays that way until accumulate=false
-      // replaces it. That costs a false negative on a read that failed before
-      // touching anything, such as a mistyped path, which is the safe
-      // direction: an artifact naming no file beats one naming the wrong file.
-      m_readInputPaths.clear();
-      m_networkHasInMemoryContent = true;
-      m_inputIdentityFromRead = InputIdentity();
-      throw;
-    }
-    if (!path.empty())
-      m_readInputPaths.push_back(path);
-    m_inputIdentityFromRead = (m_readInputPaths.size() == 1 && !m_networkHasInMemoryContent)
-        ? m_network.inputIdentity()
-        : InputIdentity();
-  }
+  // Python builds the network itself, with the functions of Network
+  void readInputData(std::string filename = "", bool accumulate = true) { m_network.readInputData(std::move(filename), accumulate); }
 
-  // See provenanceJson() in io/Output.h: everything a caller needs to log or
-  // reproduce this run, as one JSON string the bindings parse (#1026).
-  std::string provenanceJson() const { return infomap::provenanceJson(*this); }
+  bool removeLink(unsigned int sourceId, unsigned int targetId) { return m_network.removeLink(sourceId, targetId); }
 
-#ifndef SWIG
-  // Every in-memory build call below goes through this first: a network the
-  // caller extended after reading a file is a mixture that file alone does not
-  // describe, so the file stops identifying the run (#1026).
-  //
-  // Guarded from SWIG like baseSeed() above: it is bookkeeping the mutators do
-  // for themselves, not an operation to offer the bindings. The generated
-  // wrapper still compiles against the real header, where it is visible.
-  void noteInMemoryMutation()
-  {
-    m_readInputPaths.clear();
-    m_inputIdentityFromRead = InputIdentity();
-    // Sticky until accumulate=false replaces the network: a read that follows
-    // an in-memory build with the default accumulate=true keeps both sources,
-    // so the file does not describe the network then either.
-    m_networkHasInMemoryContent = true;
-  }
-#endif
+  void addMetaData(unsigned int nodeId, int meta) { m_network.addMetaData(nodeId, meta); }
 
-  // Reached from Python's remove_link() and set_meta_data(), which used to call
-  // straight through to the network and so left a file identity standing over a
-  // network the call had changed (#1026).
-  bool removeLink(unsigned int sourceId, unsigned int targetId)
-  {
-    noteInMemoryMutation();
-    return m_network.removeLink(sourceId, targetId);
-  }
+  void addNode(unsigned int id) { m_network.addNode(id); }
+  void addNode(unsigned int id, std::string name) { m_network.addNode(id, std::move(name)); }
+  void addNode(unsigned int id, double weight) { m_network.addNode(id, weight); }
+  void addNode(unsigned int id, std::string name, double weight) { m_network.addNode(id, std::move(name), weight); }
+  // The functions that take columns are in network/NetworkColumns.h
+  void addNodes(const std::vector<unsigned int>& ids) { infomap::addNodes(m_network, ids); }
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names) { infomap::addNodes(m_network, ids, names); }
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<double>& weights) { infomap::addNodes(m_network, ids, weights); }
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names, const std::vector<double>& weights) { infomap::addNodes(m_network, ids, names, weights); }
 
-  void addMetaData(unsigned int nodeId, int meta)
-  {
-    noteInMemoryMutation();
-    m_network.addMetaData(nodeId, meta);
-  }
+  void addName(unsigned int id, const std::string& name) { m_network.addName(id, name); }
+  void addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names) { infomap::addNames(m_network, ids, names); }
+  void addPhysicalNode(unsigned int id, const std::string& name = "") { m_network.addPhysicalNode(id, name); }
+  void addStateNode(unsigned int id, unsigned int physId) { m_network.addStateNode(id, physId); }
+  void addStateNode(unsigned int id, unsigned int physId, std::string name) { m_network.addStateNode(id, physId, std::move(name)); }
+  void addStateNode(unsigned int id, unsigned int physId, double weight) { m_network.addStateNode(id, physId, weight); }
+  void addStateNode(unsigned int id, unsigned int physId, std::string name, double weight) { m_network.addStateNode(id, physId, std::move(name), weight); }
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds) { infomap::addStateNodes(m_network, ids, physIds); }
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names) { infomap::addStateNodes(m_network, ids, physIds, names); }
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<double>& weights) { infomap::addStateNodes(m_network, ids, physIds, weights); }
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names, const std::vector<double>& weights) { infomap::addStateNodes(m_network, ids, physIds, names, weights); }
 
-  void addNode(unsigned int id)
-  {
-    noteInMemoryMutation();
-    m_network.addNode(id);
-  }
-  void addNode(unsigned int id, std::string name)
-  {
-    noteInMemoryMutation();
-    m_network.addNode(id, std::move(name));
-  }
-  void addNode(unsigned int id, double weight)
-  {
-    noteInMemoryMutation();
-    m_network.addNode(id, weight);
-  }
-  void addNode(unsigned int id, std::string name, double weight)
-  {
-    noteInMemoryMutation();
-    m_network.addNode(id, std::move(name), weight);
-  }
-  // The batch setters (addNodes, addNames, addStateNodes) call the scalar
-  // overload with the same columns once per id; see StateNetwork.
-  void addNodes(const std::vector<unsigned int>& ids)
-  {
-    noteInMemoryMutation();
-    m_network.addNodes(ids);
-  }
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names)
-  {
-    noteInMemoryMutation();
-    m_network.addNodes(ids, names);
-  }
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<double>& weights)
-  {
-    noteInMemoryMutation();
-    m_network.addNodes(ids, weights);
-  }
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names, const std::vector<double>& weights)
-  {
-    noteInMemoryMutation();
-    m_network.addNodes(ids, names, weights);
-  }
-
-  void addName(unsigned int id, const std::string& name)
-  {
-    noteInMemoryMutation();
-    m_network.addName(id, name);
-  }
-  void addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names)
-  {
-    noteInMemoryMutation();
-    m_network.addNames(ids, names);
-  }
-  std::string getName(unsigned int id) const
-  {
-    auto& names = m_network.names();
-    auto it = names.find(id);
-    return it != names.end() ? it->second : "";
-  }
-
-  const std::map<unsigned int, std::string>& getNames() const { return m_network.names(); }
-
-  // State-id -> name for higher-order (state/memory) networks. Physical names
-  // live in getNames(), keyed by physical id; state nodes carry their own
-  // optional name parsed from the *States section (StateNode::name). Only
-  // non-empty names are returned, so a first-order network (no per-state names)
-  // yields an empty map and callers fall back to the physical name.
-  std::map<unsigned int, std::string> getStateNames() const
-  {
-    std::map<unsigned int, std::string> stateNames;
-    for (const auto& entry : m_network.nodes()) {
-      if (!entry.second.name.empty())
-        stateNames[entry.first] = entry.second.name;
-    }
-    return stateNames;
-  }
-
-  void addPhysicalNode(unsigned int id, const std::string& name = "")
-  {
-    noteInMemoryMutation();
-    m_network.addPhysicalNode(id, name);
-  }
-  void addStateNode(unsigned int id, unsigned int physId)
-  {
-    noteInMemoryMutation();
-    m_network.addStateNode(id, physId);
-  }
-  void addStateNode(unsigned int id, unsigned int physId, std::string name)
-  {
-    noteInMemoryMutation();
-    m_network.addStateNode(id, physId, std::move(name));
-  }
-  void addStateNode(unsigned int id, unsigned int physId, double weight)
-  {
-    noteInMemoryMutation();
-    m_network.addStateNode(id, physId, weight);
-  }
-  void addStateNode(unsigned int id, unsigned int physId, std::string name, double weight)
-  {
-    noteInMemoryMutation();
-    m_network.addStateNode(id, physId, std::move(name), weight);
-  }
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds)
-  {
-    noteInMemoryMutation();
-    m_network.addStateNodes(ids, physIds);
-  }
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names)
-  {
-    noteInMemoryMutation();
-    m_network.addStateNodes(ids, physIds, names);
-  }
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<double>& weights)
-  {
-    noteInMemoryMutation();
-    m_network.addStateNodes(ids, physIds, weights);
-  }
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names, const std::vector<double>& weights)
-  {
-    noteInMemoryMutation();
-    m_network.addStateNodes(ids, physIds, names, weights);
-  }
-
-  void addLink(unsigned int sourceId, unsigned int targetId, double weight = 1.0)
-  {
-    noteInMemoryMutation();
-    m_network.addLink(sourceId, targetId, weight);
-  }
-  void addLink(unsigned int sourceId, unsigned int targetId, unsigned long weight)
-  {
-    noteInMemoryMutation();
-    m_network.addLink(sourceId, targetId, weight);
-  }
-  void addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights)
-  {
-    noteInMemoryMutation();
-    m_network.addLinks(sourceIds, targetIds, weights);
-  }
-  void addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight = 1.0)
-  {
-    noteInMemoryMutation();
-    m_network.addMultilayerLink(layer1, n1, layer2, n2, weight);
-  }
+  void addLink(unsigned int sourceId, unsigned int targetId, double weight = 1.0) { m_network.addLink(sourceId, targetId, weight); }
+  void addLink(unsigned int sourceId, unsigned int targetId, unsigned long weight) { m_network.addLink(sourceId, targetId, weight); }
+  void addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights) { infomap::addLinks(m_network, sourceIds, targetIds, weights); }
+  void addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight = 1.0) { m_network.addMultilayerLink(layer1, n1, layer2, n2, weight); }
   void addMultilayerLinks(const std::vector<unsigned int>& sourceLayerIds,
                           const std::vector<unsigned int>& sourceNodeIds,
                           const std::vector<unsigned int>& targetLayerIds,
                           const std::vector<unsigned int>& targetNodeIds,
-                          const std::vector<double>& weights)
-  {
-    noteInMemoryMutation();
-    m_network.addMultilayerLinks(sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights);
-  }
-  void addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsigned int n2, double weight)
-  {
-    noteInMemoryMutation();
-    m_network.addMultilayerIntraLink(layer, n1, n2, weight);
-  }
+                          const std::vector<double>& weights) { infomap::addMultilayerLinks(m_network, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights); }
+  void addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsigned int n2, double weight) { m_network.addMultilayerIntraLink(layer, n1, n2, weight); }
   void addMultilayerIntraLinks(const std::vector<unsigned int>& layerIds,
                                const std::vector<unsigned int>& sourceNodeIds,
                                const std::vector<unsigned int>& targetNodeIds,
-                               const std::vector<double>& weights)
-  {
-    noteInMemoryMutation();
-    m_network.addMultilayerIntraLinks(layerIds, sourceNodeIds, targetNodeIds, weights);
-  }
-  void addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight)
-  {
-    noteInMemoryMutation();
-    m_network.addMultilayerInterLink(layer1, n, layer2, interWeight);
-  }
+                               const std::vector<double>& weights) { infomap::addMultilayerIntraLinks(m_network, layerIds, sourceNodeIds, targetNodeIds, weights); }
+  void addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight) { m_network.addMultilayerInterLink(layer1, n, layer2, interWeight); }
   void addMultilayerInterLinks(const std::vector<unsigned int>& sourceLayerIds,
                                const std::vector<unsigned int>& nodeIds,
                                const std::vector<unsigned int>& targetLayerIds,
-                               const std::vector<double>& weights)
+                               const std::vector<double>& weights) { infomap::addMultilayerInterLinks(m_network, sourceLayerIds, nodeIds, targetLayerIds, weights); }
+
+  void setBipartiteStartId(unsigned int startId) { m_network.setBipartiteStartId(startId); }
+
+  // See provenanceJson() in output/Output.h: everything a caller needs to log or
+  // reproduce this run, as one JSON string the bindings parse.
+  std::string provenanceJson() const { return infomap::provenanceJson(getConfig(), m_run); }
+
+  std::string getName(unsigned int id) const
   {
-    noteInMemoryMutation();
-    m_network.addMultilayerInterLinks(sourceLayerIds, nodeIds, targetLayerIds, weights);
+    const std::string* name = m_network.findName(id);
+    return name ? *name : "";
   }
+
+  std::map<unsigned int, std::string> getNames() const { return m_network.names(); }
+
+  std::map<unsigned int, std::string> getStateNames() const { return stateNodeNames(m_network); }
 
   // Resolve a physical (layer_id, node_id) to the internally generated state id.
   // Argument order is layer-first, consistent with MultilayerNode and the
   // add_multilayer_* / setMultilayerInitialPartition APIs. The network must be
   // built first (state nodes are created on the fly). Throws std::out_of_range
-  // if the combination is not present (issue #616).
+  // if the combination is not present.
   unsigned int getMultilayerStateId(unsigned int layerId, unsigned int nodeId) const
   {
-    const auto& map = m_network.layerNodeToStateId();
-    auto layerIt = map.find(layerId);
-    if (layerIt != map.end()) {
-      auto nodeIt = layerIt->second.find(nodeId);
-      if (nodeIt != layerIt->second.end())
-        return nodeIt->second;
-    }
+    if (const auto* stateId = m_network.layerNodes().find(layerId, nodeId))
+      return *stateId;
     throw std::out_of_range("No state id for (layer " + std::to_string(layerId) + ", node " + std::to_string(nodeId) + "); build the multilayer network before requesting it");
   }
 
-  void setBipartiteStartId(unsigned int startId) { m_network.setBipartiteStartId(startId); }
+  std::map<std::pair<unsigned int, unsigned int>, double> getLinks(bool flow) const { return linkValues(m_network, flow); }
 
-  std::map<std::pair<unsigned int, unsigned int>, double> getLinks(bool flow) const
-  {
-    std::map<std::pair<unsigned int, unsigned int>, double> links;
+  std::vector<LinkResult> getLinkResults() const { return linkTable(m_network); }
 
-    m_network.forEachLink([&](unsigned int s, unsigned int t, double weight, double& linkFlow) {
-      links[{ m_network.nodeId(s), m_network.nodeId(t) }] = flow ? linkFlow : weight;
-    });
+  std::map<unsigned int, unsigned int> getModules(int level = 1, bool states = false) { return modulesByNode(result(), level, states); }
 
-    return links;
-  }
+  ResultSummary getSummary() { return resultSummary(result()); }
 
-#ifndef SWIGPYTHON
-  std::vector<LinkResult> getLinkResults() const
-  {
-    std::vector<LinkResult> links;
-    links.reserve(m_network.numLinks());
+  double getEffectiveNumModules(int level = 1) { return effectiveNumModules(result(), level); }
 
-    m_network.forEachLink([&](unsigned int s, unsigned int t, double weight, double& linkFlow) {
-      links.emplace_back(m_network.nodeId(s), m_network.nodeId(t), weight, linkFlow);
-    });
+  NodeData getNodeData(int level = 1, bool states = false) { return nodeTable(result(), level, states); }
 
-    return links;
-  }
-#endif
-
-  std::map<unsigned int, unsigned int> getModules(int level = 1, bool states = false)
-  {
-    if (haveMemory() && !states) {
-      throw std::runtime_error("Cannot get modules on higher-order network without states.");
-    }
-    std::map<unsigned int, unsigned int> modules;
-    for (auto it = iterTree(level); !it.isEnd(); ++it) {
-      auto& node = *it;
-      if (node.isLeaf()) {
-        modules[states ? node.stateId : node.physicalId] = it.moduleId();
-      }
-    }
-    return modules;
-  }
-
-  // Single-traversal bulk node data; NodeData is defined at namespace scope
-  // (above) so SWIG can convert it for each binding.
-  NodeData getNodeData(int level = 1, bool states = false)
-  {
-    // Mirror _results.get_nodes: physical iterator for higher-order networks
-    // unless state-level data is requested.
-    if (haveMemory() && !states) {
-      return collectLeafData(iterTreePhysical(level));
-    }
-    return collectLeafData(iterLeafNodes(level));
-  }
-
-private:
-  template <typename Iter>
-  NodeData collectLeafData(Iter it) const
-  {
-    NodeData d;
-    for (; !it.isEnd(); ++it) {
-      auto& node = *it;
-      if (!node.isLeaf()) continue;
-      d.node_id.push_back(node.physicalId);
-      d.state_id.push_back(node.stateId);
-      d.module_id.push_back(it.moduleId());
-      d.flow.push_back(node.data.flow);
-      d.depth.push_back(it.depth());
-      d.layer_id.push_back(node.layerId);
-      d.child_index.push_back(it.childIndex());
-      d.modular_centrality.push_back(it.modularCentrality());
-      const auto& p = it.path();
-      d.path_len.push_back(static_cast<unsigned int>(p.size()));
-      d.path_flat.insert(d.path_flat.end(), p.begin(), p.end());
-    }
-    return d;
-  }
-
-public:
   using InfomapBase::codelength;
   using InfomapBase::getEntropyRate;
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION

@@ -20,15 +20,19 @@ State-node iterators
 
 .. autoclass:: InfomapLeafModuleIterator
    :members:
+   :inherited-members:
 
 .. autoclass:: InfomapLeafIterator
    :members:
+   :inherited-members:
 
 Physical-node iterators
 -----------------------
 
 .. autoclass:: InfomapIteratorPhysical
    :members:
+   :inherited-members:
 
 .. autoclass:: InfomapLeafIteratorPhysical
    :members:
+   :inherited-members:

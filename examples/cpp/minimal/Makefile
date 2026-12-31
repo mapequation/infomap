@@ -1,32 +1,25 @@
-CXXFLAGS += -Wall -O3 -std=c++14
-LDFLAGS += 
-
 # Set INFOMAP_DIR to your Infomap directory
 INFOMAP_DIR = ../../..
 INFOMAP_LIB = $(INFOMAP_DIR)/lib/libInfomap.a
 
-.PHONY: clean distclean
+CXXFLAGS += -Wall -O3 -std=c++14
 
-example: example.cpp $(INFOMAP_LIB) Makefile
-	$(CXX) $(CXXFLAGS) -DNS_INFOMAP $< -o $@ -I$(INFOMAP_DIR)/include -L$(INFOMAP_DIR)/lib -lInfomap
+EXAMPLES = example file-example mem-example meta-example multi-example
 
-mem-example: mem-example.cpp $(INFOMAP_LIB) Makefile
-	$(CXX) $(CXXFLAGS) -DNS_INFOMAP $< -o $@ -I$(INFOMAP_DIR)/include -L$(INFOMAP_DIR)/lib -lInfomap
+.PHONY: all test clean
 
-multi-example: multi-example.cpp $(INFOMAP_LIB) Makefile
-	$(CXX) $(CXXFLAGS) -DNS_INFOMAP $< -o $@ -I$(INFOMAP_DIR)/include -L$(INFOMAP_DIR)/lib -lInfomap
+all: $(EXAMPLES)
 
-file-example: file-example.cpp $(INFOMAP_LIB) Makefile
-	$(CXX) $(CXXFLAGS) -DNS_INFOMAP $< -o $@ -I$(INFOMAP_DIR)/include -L$(INFOMAP_DIR)/lib -lInfomap
-
-meta-example: meta-example.cpp $(INFOMAP_LIB) Makefile
-	$(CXX) $(CXXFLAGS) -DNS_INFOMAP $< -o $@ -I$(INFOMAP_DIR)/include -L$(INFOMAP_DIR)/lib -lInfomap
+# LDFLAGS carries what the library was linked with, such as OpenMP: `make doctor` in
+# INFOMAP_DIR prints it as NATIVE_LDFLAGS, and `make test-cpp-examples` there passes it.
+%: %.cpp $(INFOMAP_LIB) Makefile
+	$(CXX) $(CXXFLAGS) $< -o $@ -I$(INFOMAP_DIR)/include $(INFOMAP_LIB) $(LDFLAGS)
 
 $(INFOMAP_LIB):
 	$(MAKE) -C $(INFOMAP_DIR) build-lib
 
-clean:
-	$(RM) example
+test: all
+	@set -e; for example in $(EXAMPLES); do echo "Running $$example"; ./$$example > /dev/null; done
 
-distclean:
-	$(MAKE) -C $(INFOMAP_DIR) clean
+clean:
+	$(RM) $(EXAMPLES) *.tree

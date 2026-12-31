@@ -44,7 +44,7 @@ as.data.frame.Infomap <- function(
   level <- .resolve_level(level, depth_level, "as.data.frame")
   raw <- x$get_nodes(
     level = level,
-    states = isTRUE(states)
+    states = states
   )
   df <- data.frame(
     state_id = raw$state_id,

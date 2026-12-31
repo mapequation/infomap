@@ -11,7 +11,7 @@ import multiprocessing
 import sys
 
 import pytest
-from infomap import datasets
+from infomap import Infomap
 
 pytestmark = [
     pytest.mark.skipif(sys.platform != "linux", reason="forks by default only there"),
@@ -20,7 +20,12 @@ pytestmark = [
 
 
 def _codelength(options):
-    return datasets.nine_triangles().run(seed=1, **options).codelength
+    # A ring of triangles, with enough nodes for the search to start threads
+    n = 300
+    im = Infomap(silent=True, seed=1, **options)
+    im.add_links((i, i + 1 if i % 3 < 2 else i - 2) for i in range(n))
+    im.add_links((i, (i + 1) % n) for i in range(2, n, 3))
+    return im.run().codelength
 
 
 def _run_in_child(connection, options):

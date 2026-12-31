@@ -10,6 +10,8 @@ if you have not met them yet, read
   the walker came from.
 - {doc}`Multilayer networks <multilayer>`: a node living in several layers
   (relationship types) at once; the home of the inter-layer relax rate.
+- {doc}`Hypergraphs <hypergraphs>`: interactions among more than two nodes, as a
+  multilayer network with one layer per hyperedge.
 - {doc}`Temporal networks <temporal>`: multilayer networks whose layers are time
   windows.
 - {doc}`Networks with metadata <metadata>`: folding node attributes into the
@@ -23,6 +25,7 @@ if you have not met them yet, read
 
 memory-and-state
 multilayer
+hypergraphs
 temporal
 metadata
 bipartite

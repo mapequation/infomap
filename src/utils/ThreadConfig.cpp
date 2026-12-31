@@ -19,6 +19,14 @@
 
 #if defined(__linux__)
 #include <sched.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#elif defined(__APPLE__)
+#include <pthread.h>
+#endif
+
+#ifdef _OPENMP
+#include <omp.h>
 #endif
 
 // LLVM's OpenMP starts a new pool in a forked process by itself.
@@ -227,6 +235,32 @@ bool threadPoolLostInFork()
 void noteThreadPoolStarted() {}
 
 bool threadPoolLostInFork()
+{
+  return false;
+}
+#endif
+
+#ifdef _OPENMP
+namespace {
+  // False where the system does not tell
+  bool isMainThread()
+  {
+#if defined(__linux__)
+    return syscall(SYS_gettid) == getpid();
+#elif defined(__APPLE__)
+    return pthread_main_np() != 0;
+#else
+    return false;
+#endif
+  }
+} // namespace
+
+bool mayMakeTasks()
+{
+  return omp_get_thread_num() != 0 || isMainThread();
+}
+#else
+bool mayMakeTasks()
 {
   return false;
 }

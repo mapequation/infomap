@@ -609,11 +609,12 @@ def _run(net: Net, opts: Mapping[str, object], *, hard: bool = False):
             # engine. The engine re-parses its options whenever a run passes any,
             # and Infomap.run() always passes some (-vv while the log is captured
             # at DEBUG), which would reset it. So the engine runs with none.
-            im._core._im.clusterDataIsHard = True
+            im._core._setClusterDataIsHard(True)
             with engine_log_routing(), _translate_engine_errors(classify=True):
                 im._core.run("")
-            assert im._core._im.clusterDataIsHard, "the run reset the hard partition"
             result = build_result(im)
+            config = result.provenance()["config"]
+            assert config["cluster_data_is_hard"], "the run reset it"
     finally:
         logger.removeHandler(handler)
         logger.setLevel(old_level)
@@ -686,8 +687,8 @@ def _partition(result, case: Case, exp: Expected) -> Partition:
             flow=node.flow,
             physical_id=node.node_id,
             meta=meta.get(node.node_id, -1),
-            teleport_flow=node.data.teleportFlow if exp.recorded else 0.0,
-            teleport_weight=node.data.teleportWeight if exp.recorded else 0.0,
+            teleport_flow=node.data.teleport_flow if exp.recorded else 0.0,
+            teleport_weight=node.data.teleport_weight if exp.recorded else 0.0,
         )
     undirected = exp.flow_model == "undirected"
     markov = row["markov_time"]

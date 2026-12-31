@@ -12,15 +12,8 @@
 
 namespace infomap {
 
-struct MemoryReport {
-  double rssPeakMb = 0.0;
-  bool haveBytesPerNode = false;
-  bool haveBytesPerLink = false;
-  double bytesPerNode = 0.0;
-  double bytesPerLink = 0.0;
-};
-
-MemoryReport currentMemoryReport(unsigned long long numNodes, unsigned long long numLinks);
+// The most memory that the process has had, in bytes, or 0 if the system does not tell
+unsigned long long peakRssBytes();
 
 } // namespace infomap
 

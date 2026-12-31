@@ -25,31 +25,29 @@
 **********************************************************************************/
 
 #include <iostream>
-#include <sstream>
-#include <string>
-
 #include <Infomap.h>
 
-using std::string;
-
-void printClusters(infomap::HierarchicalNetwork& tree)
+void printClusters(infomap::InfomapWrapper& infomap)
 {
   std::cout << "\nClusters:\n#layer node clusterIndex:\n";
-  for (infomap::LeafIterator leafIt(&tree.getRootNode()); !leafIt.isEnd(); ++leafIt) {
-    std::cout << leafIt->stateIndex << " " << leafIt->physIndex << " " << leafIt.moduleIndex() << '\n';
+
+  for (auto it = infomap.iterTree(); !it.isEnd(); ++it) {
+    if (it->isLeaf())
+      std::cout << it->layerId << " " << it->physicalId << " " << it.moduleIndex() << '\n';
   }
 }
 
 int main(int argc, char** argv)
 {
-  infomap::MemInfomap infomapWrapper("--two-level -N2 --expanded");
+  infomap::InfomapWrapper infomapWrapper("--two-level -N2");
 
   // from (layer physical) to (layer physical) weight
-  infomapWrapper.addMultiplexLink(2, 1, 1, 2, 1.0);
-  infomapWrapper.addMultiplexLink(1, 2, 2, 1, 1.0);
-  infomapWrapper.addMultiplexLink(3, 2, 2, 3, 1.0);
+  auto& network = infomapWrapper.network();
+  network.addMultilayerLink(2, 1, 1, 2, 1.0);
+  network.addMultilayerLink(1, 2, 2, 1, 1.0);
+  network.addMultilayerLink(3, 2, 2, 3, 1.0);
 
   infomapWrapper.run();
 
-  printClusters(infomapWrapper.tree);
+  printClusters(infomapWrapper);
 }

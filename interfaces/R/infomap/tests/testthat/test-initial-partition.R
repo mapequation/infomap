@@ -114,7 +114,6 @@ test_that("run() uses an initial_partition for that run only", {
 
   im$run(no_infomap = TRUE, initial_partition = split)
   expect_lt(im$codelength, one_level)
-  expect_length(im$swig$getInitialPartitionNodeIds(), 0L)
 
   im$run(no_infomap = TRUE)
   expect_equal(im$codelength, one_level)
@@ -161,7 +160,6 @@ test_that("an invalid initial_partition is rejected before the run", {
     im$run(initial_partition = matrix(1, nrow = 2, ncol = 4)),
     "needs columns node_id and module_id"
   )
-  expect_length(im$swig$getInitialPartitionNodeIds(), 0L)
   im$run()
   expect_equal(im$codelength, one_level)
 })

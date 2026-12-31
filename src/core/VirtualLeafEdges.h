@@ -1,0 +1,113 @@
+/*******************************************************************************
+ Infomap software package for multi-level network clustering
+ Copyright (c) 2013, 2014 Daniel Edler, Anton Holmgren, Martin Rosvall
+
+ This file is part of the Infomap software package.
+ See file LICENSE_GPLv3.txt for full license details.
+ For more information, see <http://www.mapequation.org>
+ ******************************************************************************/
+
+#ifndef VIRTUAL_LEAF_EDGES_H_
+#define VIRTUAL_LEAF_EDGES_H_
+
+#include "EdgeScratch.h"
+#include "InfoEdge.h"
+#include "../network/StateNetwork.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <memory>
+#include <vector>
+
+namespace infomap {
+
+/**
+ * The edges between the leaf nodes of a network whose links are in factored form
+ * (StateNetwork::ImplicitLinks), made when asked for instead of stored.
+ *
+ * A multilayer network with relaxation has the number of intra-layer links times the
+ * number of layers as links between its state nodes. Stored as edges they take most of
+ * the memory of a run. Here the leaf nodes have no edges of their own: the edges of one
+ * node are written to scratch space from the factored form, in the order and with the
+ * flow that edges built from StateNetwork::forEachLink() have, so a search reads the
+ * same network either way.
+ *
+ * A search that keeps every module within one layer needs only the edges within the
+ * layers, which are the intra-layer links (EdgeScope::WithinLayer).
+ */
+class VirtualLeafEdges {
+public:
+  using ImplicitLinks = StateNetwork::ImplicitLinks;
+
+  // The leaf nodes have the numbers of the network's nodes. flowScale multiplies the flow
+  // of every link.
+  VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, double flowScale);
+
+  // Without self-links, as the stored edges are
+  unsigned int outDegree(unsigned int leaf, EdgeScope scope) const noexcept { return scope == EdgeScope::All ? m_outDegree[leaf] : m_layerOutDegree[leaf]; }
+  unsigned int inDegree(unsigned int leaf, EdgeScope scope) const noexcept { return scope == EdgeScope::All ? m_inDegree[leaf] : m_layerInDegree[leaf]; }
+
+  // The edges from the node by ascending target, and to it by ascending source
+  EdgeRange outEdges(unsigned int leaf, EdgeScratch& scratch, EdgeScope scope) const;
+  EdgeRange inEdges(unsigned int leaf, EdgeScratch& scratch, EdgeScope scope) const;
+
+private:
+  // The parts of the constructor, in the order they need each other
+  void listRelaxingNodes();
+  void countEdges();
+  void sortLinksBySource();
+
+  // Room for the edges of a node, and the edges written there
+  static InfoEdge* makeRoom(EdgeScratch& scratch, std::size_t numEdges);
+  static EdgeRange wrap(EdgeScratch& scratch, InfoEdge* end, std::size_t numEdges);
+
+  // Write the source and the flow of each link to the node, in the order of the
+  // intra-layer links that carry them, and return their number. An intra-layer link
+  // u -> t carries a link to t from u and from every state node of u's physical node
+  // that relaxes. There is room for one link more than is written.
+  unsigned int gatherLinksTo(unsigned int t, unsigned int* sources, double* flows) const noexcept;
+
+  // Whether the places among this number of links can be written in the type
+  template <typename Position>
+  static bool fitsIn(unsigned int numLinks) noexcept
+  {
+    return numLinks <= std::size_t { std::numeric_limits<Position>::max() } + 1;
+  }
+
+  // Write the gathered links by ascending source, in the given order, as edges
+  template <typename Position>
+  InfoEdge* writeBySource(const Position* order, unsigned int numLinks, unsigned int t, const EdgeScratch& scratch, InfoEdge* edge) const noexcept;
+
+  // What the edges to a node are made from, kept in one place for each state node and
+  // each physical node, so that making them reads few places in memory
+  struct NodeScale {
+    double ownFlow; // of the flow on the node's links to its own layer
+    unsigned int group;
+    bool hasLinks;
+  };
+
+  std::shared_ptr<const ImplicitLinks> m_links;
+  std::vector<NodeScale> m_nodeScale; // by node index
+  // The state nodes of each physical node that relax, by ascending index, each with the
+  // scale of the flow on the links it relaxes to
+  std::vector<unsigned int> m_relaxOffsets;
+  std::vector<unsigned int> m_relaxNodes;
+  std::vector<double> m_relaxFlowScale;
+  // The gathered links to each node by ascending source, as their places among them. The
+  // sources of a node's links are the same each time, so they are sorted once. Those of a
+  // node are kept in the narrowest of the three that holds them, from its offset on.
+  std::vector<std::size_t> m_orderOffsets;
+  std::vector<std::uint8_t> m_order8;
+  std::vector<std::uint16_t> m_order16;
+  std::vector<std::uint32_t> m_order32;
+  std::vector<unsigned int> m_outDegree;
+  std::vector<unsigned int> m_inDegree;
+  std::vector<unsigned int> m_layerOutDegree;
+  std::vector<unsigned int> m_layerInDegree;
+  double m_flowScale = 1.0;
+};
+
+} // namespace infomap
+
+#endif // VIRTUAL_LEAF_EDGES_H_

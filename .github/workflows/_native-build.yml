@@ -13,8 +13,8 @@ on:
         default: false
       full-matrix:
         # When false (ci.yml on pull_request), skip the macOS build: the org gets
-        # 5 macOS runners at a time, and the merge queue builds it before
-        # anything lands on master. Releases keep the default.
+        # 5 macOS runners at a time, and the full tier builds it on master.
+        # Releases keep the default.
         required: false
         type: boolean
         default: true
@@ -91,11 +91,11 @@ jobs:
           brew install libomp
           make ci-export-github-env >> "$GITHUB_ENV"
 
-      # Windows native CI uses MinGW g++ without ccache; the action no-ops there.
       - name: Set up ccache
         uses: ./.github/actions/setup-ccache
         with:
           key-prefix: native-${{ matrix.config.name }}
+          windows: "true"
 
       - name: Install Python test helpers
         run: python -m pip install --upgrade "jsonschema>=4.18" referencing
@@ -103,7 +103,7 @@ jobs:
 
       - name: Build native binary
         run: |
-          make -j build-native OPENMP=1
+          make build-native OPENMP=1
           if command -v ccache >/dev/null 2>&1; then ccache -s || true; fi
         shell: bash
         env:
@@ -125,7 +125,18 @@ jobs:
 
       - name: Run C++ tests with experimental features
         if: matrix.config.name == 'ubuntu'
-        run: make test-native FEATURES="lossy-map-equation regularized-multilayer" CMAKE_TEST_BUILD_DIR=build/cmake-features CMAKE_CXX_COMPILER=${{ matrix.config.compiler }} TEST_CMAKE_ARGS="-DPython3_EXECUTABLE=$(python -c 'from pathlib import Path; import sys; print(Path(sys.executable).as_posix())')" ${{ matrix.config.test_extra_args }}
+        run: make test-native FEATURES="lossy-map-equation regularized-multilayer metadata-encoding" CMAKE_TEST_BUILD_DIR=build/cmake-features CMAKE_CXX_COMPILER=${{ matrix.config.compiler }} TEST_CMAKE_ARGS="-DPython3_EXECUTABLE=$(python -c 'from pathlib import Path; import sys; print(Path(sys.executable).as_posix())')" ${{ matrix.config.test_extra_args }}
+        shell: bash
+        env:
+          CXX: ${{ matrix.config.compiler }}
+          CXXFLAGS: ${{ matrix.config.cxxflags }} ${{ env.CPPFLAGS }}
+          LDFLAGS: ${{ matrix.config.ldflags }} ${{ env.LDFLAGS }}
+
+      # The library and the headers it is used through, as in
+      # examples/cpp/minimal.
+      - name: Run the C++ examples
+        if: matrix.config.name == 'ubuntu'
+        run: make test-cpp-examples
         shell: bash
         env:
           CXX: ${{ matrix.config.compiler }}
@@ -150,8 +161,8 @@ jobs:
           fi
           git fetch --no-tags --depth 1 origin "refs/tags/$reference:refs/tags/$reference"
           git worktree add --detach "$RUNNER_TEMP/reference" "$reference"
-          make -j build-native
-          make -C "$RUNNER_TEMP/reference" -j build-native
+          make build-native
+          make -C "$RUNNER_TEMP/reference" build-native
 
       - name: Compare on the corpus with the last release
         if: inputs.run-differential && matrix.config.name == 'ubuntu'
@@ -179,8 +190,9 @@ jobs:
         # does not hide a broken no-OpenMP build.
         if: ${{ !cancelled() }}
         run: |
-          make -j build-native OPENMP=0
+          make build-native OPENMP=0
           ./${{ matrix.config.binary }} --version
+          if command -v ccache >/dev/null 2>&1; then ccache -s || true; fi
         shell: bash
         env:
           CXX: ${{ matrix.config.compiler }}

@@ -387,8 +387,11 @@ def test_from_options_uses_package_construct_args(monkeypatch):
         captured["kwargs"] = kwargs
         return "--silent"
 
+    init = InfomapWrapper.__init__
+
     def fake_init(self, args):
         captured["rendered_args"] = args
+        init(self, args)
 
     monkeypatch.setattr(infomap_module, "_construct_args", fake_construct_args)
     monkeypatch.setattr(InfomapWrapper, "__init__", fake_init)

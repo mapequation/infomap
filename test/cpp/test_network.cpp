@@ -1,14 +1,20 @@
 #include "vendor/doctest.h"
 
-#include "io/Config.h"
-#include "io/Network.h"
-#include "io/NetworkInputParser.h"
-#include "io/JsonNetworkInputParser.h"
-#include "io/RunMetadata.h"
+#include "config/Config.h"
+#include "network/Network.h"
+#include "network/InputFile.h"
+#include "network/InputNumbers.h"
+#include "network/InputRows.h"
+#include "network/NetworkInputParser.h"
+#include "network/NetworkSink.h"
+#include "network/NetworkSource.h"
+#include "network/JsonNetworkInputParser.h"
+#include "output/RunMetadata.h"
 
 #include "TestUtils.h"
 
 #include <algorithm>
+#include <array>
 #include <clocale>
 #include <cmath>
 #include <cstdio>
@@ -17,6 +23,7 @@
 #include <fstream>
 #include <limits>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <tuple>
@@ -35,12 +42,10 @@ using infomap::Network;
 
 const infomap::input::NetworkInputOptions defaultInputOptions {};
 
-struct FakeInputSink {
+struct FakeInputSink : infomap::input::NetworkSink {
   bool undirectedFlow = true;
   unsigned int matchableIds = 0;
   unsigned int bipartiteStartId = 0;
-  bool fileInput = false;
-  bool parsed = false;
 
   std::vector<infomap::input::ParsedVertex> vertices;
   std::vector<infomap::input::ParsedStateNode> stateNodes;
@@ -67,18 +72,16 @@ struct FakeInputSink {
   unsigned int numMetaDataColumns() const { return metaDataRows.empty() ? 0 : metaDataRows.front().size(); }
   unsigned int numMetaDataRows() const { return metaDataRows.size(); }
 
-  void onFileInput() { fileInput = true; }
-  void onNetworkParsed() { parsed = true; }
-  void onPhysicalNode(const infomap::input::ParsedVertex& vertex) { vertices.push_back(vertex); }
-  void onStateNode(const infomap::input::ParsedStateNode& stateNode) { stateNodes.push_back(stateNode); }
-  void onLink(const infomap::input::ParsedLink& link) { links.push_back(link); }
-  void onMultilayerLink(const infomap::input::ParsedMultilayerLink& link) { multilayerLinks.push_back(link); }
-  void onMultilayerIntraLink(const infomap::input::ParsedMultilayerIntraLink& link) { intraLinks.push_back(link); }
-  void onMultilayerInterLink(const infomap::input::ParsedMultilayerInterLink& link) { interLinks.push_back(link); }
-  void onBipartiteStart(unsigned int startId) { bipartiteStartId = startId; }
-  void onBipartiteLink(const std::string&, const infomap::input::ParsedLink& link) { bipartiteLinks.push_back(link); }
-  void onMetaData(unsigned int, const std::vector<int>& metaData) { metaDataRows.push_back(metaData); }
-  void onInitialPartitionPath(unsigned int id, const std::vector<unsigned int>& path, bool stateLevel) { initialPaths.push_back({ id, path, stateLevel }); }
+  void onPhysicalNode(const infomap::input::ParsedVertex& vertex) override { vertices.push_back(vertex); }
+  void onStateNode(const infomap::input::ParsedStateNode& stateNode) override { stateNodes.push_back(stateNode); }
+  void onLink(const infomap::input::ParsedLink& link) override { links.push_back(link); }
+  void onMultilayerLink(const infomap::input::ParsedMultilayerLink& link) override { multilayerLinks.push_back(link); }
+  void onMultilayerIntraLink(const infomap::input::ParsedMultilayerIntraLink& link) override { intraLinks.push_back(link); }
+  void onMultilayerInterLink(const infomap::input::ParsedMultilayerInterLink& link) override { interLinks.push_back(link); }
+  void onBipartiteStart(unsigned int startId) override { bipartiteStartId = startId; }
+  void onBipartiteLink(const std::string&, const infomap::input::ParsedLink& link) override { bipartiteLinks.push_back(link); }
+  void onMetaData(unsigned int, const std::vector<int>& metaData) override { metaDataRows.push_back(metaData); }
+  void onInitialPartitionPath(unsigned int id, const std::vector<unsigned int>& path, bool stateLevel) override { initialPaths.push_back({ id, path, stateLevel }); }
 
 private:
   unsigned int countExplicitIntraLinks() const
@@ -97,6 +100,40 @@ private:
     return multilayerLinks.size() - countExplicitIntraLinks();
   }
 };
+
+void parseNetworkFile(const std::string& path, FakeInputSink& sink, const infomap::input::NetworkInputOptions& options)
+{
+  infomap::InputFile file(path);
+  infomap::input::parseNetworkInput(file, sink, options);
+}
+
+void parseJsonNetworkFile(const std::string& path, FakeInputSink& sink, const infomap::input::NetworkInputOptions& options)
+{
+  infomap::InputFile file(path);
+  infomap::input::parseJsonNetworkInput(file, sink, options);
+}
+
+// What the parser reads from a file with this text
+std::unique_ptr<FakeInputSink> parseNetworkText(const std::string& text)
+{
+  const auto path = infomap::test::tempFilePath("infomap_network_text.net");
+  std::ofstream(path.c_str()) << text << "\n";
+  auto sink = std::make_unique<FakeInputSink>();
+  try {
+    parseNetworkFile(path, *sink, defaultInputOptions);
+  } catch (const std::runtime_error&) {
+    std::remove(path.c_str());
+    throw;
+  }
+  std::remove(path.c_str());
+  return sink;
+}
+
+void parseMetaDataFile(const std::string& path, FakeInputSink& sink)
+{
+  infomap::InputFile file(path);
+  infomap::input::parseMetaDataInput(file, sink);
+}
 
 TEST_CASE("Network aggregates duplicate links after finalize [fast][core]")
 {
@@ -118,7 +155,7 @@ TEST_CASE("Network aggregates duplicate links after finalize [fast][core]")
   // Aggregated CSR weight read straight from the consumed store (mode A no longer
   // derives outWeights).
   double mergedWeight = -1.0;
-  network.forEachLink([&](unsigned int, unsigned int, double w, double&) { mergedWeight = w; });
+  network.forEachLink([&](unsigned int, unsigned int, double w, double) { mergedWeight = w; });
   CHECK(mergedWeight == doctest::Approx(3.5));
 }
 
@@ -172,20 +209,6 @@ TEST_CASE("Mode-A map APIs work: outWeights / removeLink [fast][core][csr]")
   CHECK(network.outWeights().at(1) == doctest::Approx(2.0)); // 3.0 - 1.0
 }
 
-TEST_CASE("undirectedToDirected expands a mode-A network [fast][core][csr]")
-{
-  Config config("--two-level --silent");
-  Network network(config);
-  network.addLink(1, 2, 1.0);
-  network.addLink(2, 3, 2.0);
-  network.finalizeLinks();
-  CHECK(network.numLinks() == 2);
-
-  REQUIRE(config.isUndirectedFlow());
-  CHECK(network.undirectedToDirected()); // adds the two opposite links
-  CHECK(network.numLinks() == 4);
-}
-
 TEST_CASE("addLink after finalize re-merges via definalize, preserving FP order [fast][core][csr]")
 {
   Config config;
@@ -204,7 +227,7 @@ TEST_CASE("addLink after finalize re-merges via definalize, preserving FP order 
 
   CHECK(network.numLinks() == 2);
   double w12 = -1.0, w13 = -1.0;
-  network.forEachLink([&](unsigned int s, unsigned int t, double w, double&) {
+  network.forEachLink([&](unsigned int s, unsigned int t, double w, double) {
     if (network.nodeId(s) == 1 && network.nodeId(t) == 2) w12 = w;
     if (network.nodeId(s) == 1 && network.nodeId(t) == 3) w13 = w;
   });
@@ -225,8 +248,8 @@ TEST_CASE("clearLinks before finalize leaves no garbage counts [fast][core][csr]
   network.addLink(3, 3, 1.0); // parallel self-link: also merged only on finalize
   network.clearLinks();       // cleared while still unfinalized (mode A)
 
-  // A lazy finalize here must NOT rebuild from cleared buffers and compute
-  // m_numAggregatedLinks = m_rawLinkCount - 0.
+  // A lazy finalize here must NOT rebuild from the cleared buffer or count its links
+  // as aggregated.
   CHECK(network.numLinks() == 0);
   CHECK(network.numAggregatedLinks() == 0);
   // Nor keep the self-link occurrences, which made sumDegree() wrap around.
@@ -262,12 +285,12 @@ TEST_CASE("Isolated/dangling node is in-bounds in mode-A CSR [fast][core][csr]")
   CHECK(network.numNodes() == 3);
   CHECK(network.numLinks() == 1);
   // The largest-id node sits at the last CSR index; outDegree()/isDangling()
-  // read m_linkOffsets[index+1] and must stay in bounds.
+  // read the end of its row and must stay in bounds.
   CHECK(network.isDangling(network.indexOfId(9)));
   CHECK(network.outDegree(network.indexOfId(9)) == 0);
   CHECK_FALSE(network.isDangling(network.indexOfId(1)));
   unsigned int emitted = 0;
-  network.forEachLink([&](unsigned int, unsigned int, double, double&) { ++emitted; });
+  network.forEachLink([&](unsigned int, unsigned int, double, double) { ++emitted; });
   CHECK(emitted == 1); // the isolated node contributes no link
 }
 
@@ -339,8 +362,7 @@ TEST_CASE("multilayer-relax-to-self couples diagonal nodes in the simulated path
 
   network.postProcessInputData();
 
-  const auto& map = network.layerNodeToStateId();
-  auto sid = [&](unsigned layer, unsigned phys) { return map.at(layer).at(phys); };
+  auto sid = [&](unsigned layer, unsigned phys) { return network.layerNodes().at(layer, phys); };
   const unsigned s11 = sid(1, 1);
 
   std::map<unsigned int, double> out; // target state id -> weight
@@ -372,8 +394,7 @@ TEST_CASE("default simulated path still spreads to neighbours [fast][core][multi
 
   network.postProcessInputData();
 
-  const auto& map = network.layerNodeToStateId();
-  auto sid = [&](unsigned layer, unsigned phys) { return map.at(layer).at(phys); };
+  auto sid = [&](unsigned layer, unsigned phys) { return network.layerNodes().at(layer, phys); };
   const unsigned s11 = sid(1, 1);
 
   std::map<unsigned int, double> out;
@@ -401,8 +422,7 @@ TEST_CASE("multilayer-relax-to-self couples diagonal nodes in the explicit *Inte
 
   network.postProcessInputData();
 
-  const auto& map = network.layerNodeToStateId();
-  auto sid = [&](unsigned layer, unsigned phys) { return map.at(layer).at(phys); };
+  auto sid = [&](unsigned layer, unsigned phys) { return network.layerNodes().at(layer, phys); };
   const unsigned s11 = sid(1, 1);
 
   std::map<unsigned int, double> out;
@@ -428,8 +448,7 @@ TEST_CASE("explicit *Inter to-self link is dropped when the node is absent in th
 
   network.postProcessInputData();
 
-  const auto& map = network.layerNodeToStateId();
-  auto sid = [&](unsigned layer, unsigned phys) { return map.at(layer).at(phys); };
+  auto sid = [&](unsigned layer, unsigned phys) { return network.layerNodes().at(layer, phys); };
   const unsigned s11 = sid(1, 1);
 
   std::map<unsigned int, double> out;
@@ -439,7 +458,7 @@ TEST_CASE("explicit *Inter to-self link is dropped when the node is absent in th
 
   // As in the default model: (2,1) has nowhere to relay the coupling's flow, so
   // the link is dropped instead of losing that flow.
-  CHECK(map.at(2).count(1) == 0);
+  CHECK(network.layerNodes().find(2, 1) == nullptr);
   CHECK(out.size() == 1);
   CHECK(out.at(sid(1, 2)) == doctest::Approx(1.0));
 }
@@ -453,8 +472,7 @@ TEST_CASE("multilayer-relax-to-self adds reverse diagonal inter link for undirec
 
   network.postProcessInputData();
 
-  const auto& map = network.layerNodeToStateId();
-  auto sid = [&](unsigned layer, unsigned phys) { return map.at(layer).at(phys); };
+  auto sid = [&](unsigned layer, unsigned phys) { return network.layerNodes().at(layer, phys); };
 
   std::map<unsigned int, std::map<unsigned int, double>> out; // src -> (tgt -> w)
   network.forEachLink([&](unsigned s, unsigned t, double w, double) {
@@ -472,15 +490,19 @@ TEST_CASE("multilayer-relax-to-self adds reverse diagonal inter link for undirec
 
 namespace {
 
+// The layer, node and state id of each node in a layer, in order.
+std::vector<std::array<unsigned int, 3>> listLayerNodes(const Network& network)
+{
+  std::vector<std::array<unsigned int, 3>> nodes;
+  network.layerNodes().forEach([&](unsigned int layerId, unsigned int nodeId, unsigned int stateId) { nodes.push_back({ { layerId, nodeId, stateId } }); });
+  return nodes;
+}
+
 // Number of state links from each layer to each layer.
 std::map<std::pair<unsigned int, unsigned int>, unsigned int> linksPerLayerPair(const Network& network)
 {
   std::map<unsigned int, unsigned int> layerOf;
-  for (const auto& layerIt : network.layerNodeToStateId()) {
-    for (const auto& nodeIt : layerIt.second) {
-      layerOf[nodeIt.second] = layerIt.first;
-    }
-  }
+  network.layerNodes().forEach([&](unsigned int layerId, unsigned int, unsigned int stateId) { layerOf[stateId] = layerId; });
   std::map<std::pair<unsigned int, unsigned int>, unsigned int> counts;
   network.forEachLink([&](unsigned int s, unsigned int t, double, double) {
     ++counts[{ layerOf.at(network.nodeId(s)), layerOf.at(network.nodeId(t)) }];
@@ -630,6 +652,34 @@ TEST_CASE("relax by JSD compares layer ids, gaps included [fast][core][multilaye
   CHECK(jsdLinksPerLayerPair("", farLayers) == expectedJsdLinks(farLayers, [](int, int) { return true; }));
 }
 
+TEST_CASE("relax by JSD at relax rate 1 always leaves the layer [fast][core][multilayer]")
+{
+  // The weights divided by 1 - 1, and the run ended with a link weight of inf
+  const std::vector<unsigned int> layers { 1, 2, 3 };
+  CHECK(jsdLinksPerLayerPair("--multilayer-relax-rate 1", layers) == expectedJsdLinks(layers, [](int a, int b) { return a != b; }));
+  // Without another layer to go to, the walker stays
+  const std::vector<unsigned int> oneLayer { 1 };
+  CHECK(jsdLinksPerLayerPair("--multilayer-relax-rate 1", oneLayer) == expectedJsdLinks(oneLayer, [](int, int) { return true; }));
+
+  // A state node keeps its out-weight, and the network is the one that rates close to 1 approach
+  const auto codelength = [](const std::string& relaxRate) {
+    infomap::InfomapWrapper im("--silent --directed --to-nodes --no-infomap --multilayer-relax-by-jsd --multilayer-relax-rate " + relaxRate);
+    im.addMultilayerIntraLink(1, 1, 2, 2.0);
+    im.addMultilayerIntraLink(1, 1, 3, 1.0);
+    im.addMultilayerIntraLink(1, 2, 1, 1.0);
+    im.addMultilayerIntraLink(1, 3, 1, 3.0);
+    im.addMultilayerIntraLink(2, 1, 2, 1.0);
+    im.addMultilayerIntraLink(2, 2, 1, 1.0);
+    im.addMultilayerIntraLink(2, 2, 3, 1.0);
+    im.addMultilayerIntraLink(2, 3, 2, 1.0);
+    im.addMultilayerIntraLink(3, 1, 2, 1.0);
+    im.addMultilayerIntraLink(3, 2, 1, 4.0);
+    im.run();
+    return im.codelength();
+  };
+  CHECK(codelength("1") == doctest::Approx(codelength("0.99999999")).epsilon(1e-6));
+}
+
 namespace {
 
 struct ListedLink {
@@ -651,6 +701,26 @@ std::vector<ListedLink> listLinks(const Network& network)
     links.push_back({ network.nodeId(s), network.nodeId(t), weight });
   });
   return links;
+}
+
+TEST_CASE("The links of a network keep their flow when the weights are released [fast][core][network]")
+{
+  infomap::InfomapWrapper im("--silent --two-level");
+  im.addLink(0, 1, 2.0);
+  im.addLink(1, 2, 1.0);
+  im.addLink(2, 2, 1.0);
+  im.run();
+
+  Network& network = im.network();
+  std::vector<ListedLink> before;
+  network.forEachLink([&](unsigned int s, unsigned int t, double, double flow) { before.push_back({ s, t, flow }); });
+  network.releaseLinkWeights();
+  std::vector<ListedLink> after;
+  network.forEachLinkFlow([&](unsigned int s, unsigned int t, double flow) { after.push_back({ s, t, flow }); });
+  CHECK(after.size() == 3);
+  CHECK(after == before);
+  CHECK(network.numLinks() == 3);
+  CHECK_THROWS_AS(listLinks(network), std::logic_error);
 }
 
 // Layers 1, 2 and 5 with different links and weights. Node 3 has no links in layer 5,
@@ -696,7 +766,7 @@ TEST_CASE("Simulated multilayer relaxation in factored form lists the links of t
     REQUIRE_FALSE(expanded.haveImplicitLinks());
 
     // The same state ids, and the same links with the same weights in the same order
-    CHECK(factored.layerNodeToStateId() == expanded.layerNodeToStateId());
+    CHECK(listLayerNodes(factored) == listLayerNodes(expanded));
     CHECK(factored.numNodes() == expanded.numNodes());
     const auto links = listLinks(expanded);
     CHECK(listLinks(factored) == links);
@@ -724,6 +794,45 @@ TEST_CASE("Simulated multilayer relaxation in factored form lists the links of t
   }
 }
 
+TEST_CASE("The intra-layer links to a node are kept once in an undirected network [fast][core][multilayer]")
+{
+  struct Case {
+    std::string flags;
+    double weightBack;
+    bool isSymmetric;
+  };
+  // Links of a directed network are the same both ways if they are entered so
+  for (const Case& c : { Case { "", 1.0, true }, Case { "--directed", 1.0, true }, Case { "--directed", 2.0, false }, Case { "--directed", 0.0, false } }) {
+    CAPTURE(c.flags);
+    CAPTURE(c.weightBack);
+    Network network(Config("--silent " + c.flags, false));
+    std::vector<std::array<unsigned int, 3>> entered { { { 1, 1, 2 } }, { { 1, 2, 3 } }, { { 2, 3, 1 } }, { { 2, 4, 1 } } };
+    for (const auto& link : entered) {
+      network.addMultilayerIntraLink(link[0], link[1], link[2], 1.0);
+      if (c.weightBack > 0.0 && !c.flags.empty())
+        network.addMultilayerIntraLink(link[0], link[2], link[1], c.weightBack);
+    }
+    network.postProcessInputData();
+    network.ensureFinalized();
+    REQUIRE(network.haveImplicitLinks());
+    const auto& links = network.implicitLinks();
+    CHECK(links.isSymmetric == c.isSymmetric);
+    CHECK(links.inSources.empty() == c.isSymmetric);
+
+    using Listed = std::vector<std::tuple<unsigned int, unsigned int, double>>; // Source, target and weight
+    Listed fromSources;
+    Listed toTargets;
+    for (unsigned int node = 0; node < links.numNodes(); ++node) {
+      for (unsigned int e = links.offsets[node]; e < links.offsets[node + 1]; ++e)
+        fromSources.emplace_back(node, links.targets[e], links.weights[e]);
+      for (unsigned int e = links.offsetsTo()[node]; e < links.offsetsTo()[node + 1]; ++e)
+        toTargets.emplace_back(links.sourcesTo()[e], node, links.weightsTo()[e]);
+    }
+    std::sort(toTargets.begin(), toTargets.end());
+    CHECK(fromSources == toTargets);
+  }
+}
+
 TEST_CASE("Simulated multilayer relaxation stores the intra-layer links only [fast][core][multilayer]")
 {
   Network network(Config("--silent --directed", false));
@@ -739,17 +848,17 @@ TEST_CASE("Simulated multilayer relaxation stores the intra-layer links only [fa
   CHECK(links.numNodes() == network.numNodes());
 
   // One group for each physical node, with its state node in each layer
-  const auto& stateIds = network.layerNodeToStateId();
+  const auto& stateIds = network.layerNodes();
   std::map<unsigned int, unsigned int> indexOfId;
   for (unsigned int i = 0; i < network.numNodes(); ++i) {
     indexOfId[network.nodeId(i)] = i;
   }
   CHECK(links.numGroups() == 5);
-  const unsigned int node2InLayer1 = indexOfId.at(stateIds.at(1).at(2));
+  const unsigned int node2InLayer1 = indexOfId.at(stateIds.at(1, 2));
   const unsigned int group = links.groupOfNode[node2InLayer1];
   CHECK(links.groupOffsets[group + 1] - links.groupOffsets[group] == 3);
   for (unsigned int layer : { 2u, 5u }) {
-    CHECK(links.groupOfNode[indexOfId.at(stateIds.at(layer).at(2))] == group);
+    CHECK(links.groupOfNode[indexOfId.at(stateIds.at(layer, 2))] == group);
   }
   // Node 2 has out-weight 2 in layer 1 and 2 + 1.25 + 0.75 in all layers
   CHECK(links.relaxScale[node2InLayer1] == doctest::Approx(0.15 / 4.0));
@@ -822,6 +931,21 @@ TEST_CASE("A node added to links in factored form leaves the same links, as link
     CHECK(network.numNodes() == numNodes + 2);
     CHECK(network.numLinks() == links.size());
   }
+}
+
+TEST_CASE("A node added to links in factored form is returned as the one in the network [fast][core][multilayer]")
+{
+  Network network(Config("--silent --directed", false));
+  addRelaxLayers(network);
+  network.postProcessInputData();
+  REQUIRE(network.haveImplicitLinks());
+
+  const unsigned int newId = network.nodes().maxId() + 1;
+  const auto added = network.addNode(newId, 3.5);
+  CHECK(added.second);
+  CHECK(added.first->first == newId);
+  CHECK(&added.first->second == &network.nodes().find(newId)->second);
+  CHECK(network.nodes().find(newId)->second.weight == 3.5);
 }
 
 TEST_CASE("A node added after the links are built leaves the links between the nodes they join [fast][core]")
@@ -908,9 +1032,9 @@ TEST_CASE("Adding a link to a network in factored form keeps the links it stands
   auto links = listLinks(network);
   const unsigned int numLinks = network.numLinks();
 
-  const auto& stateIds = network.layerNodeToStateId();
-  const unsigned int source = stateIds.at(5).at(4);
-  const unsigned int target = stateIds.at(1).at(6);
+  const auto& stateIds = network.layerNodes();
+  const unsigned int source = stateIds.at(5, 4);
+  const unsigned int target = stateIds.at(1, 6);
   network.addLink(source, target, 2.5);
 
   CHECK_FALSE(network.haveImplicitLinks());
@@ -989,10 +1113,8 @@ TEST_CASE("NetworkInputParser emits events for link-list input [fast][core][pars
 {
   FakeInputSink sink;
 
-  infomap::input::parseNetworkInput(infomap::test::repoPath("test/fixtures/graphs/twotriangles_unweighted.edges"), sink, defaultInputOptions);
+  parseNetworkFile(infomap::test::repoPath("test/fixtures/graphs/twotriangles_unweighted.edges"), sink, defaultInputOptions);
 
-  CHECK_FALSE(sink.fileInput);
-  CHECK_FALSE(sink.parsed);
   CHECK(sink.links.size() == 7);
   CHECK(sink.links.front().source == 1);
   CHECK(sink.links.front().target == 2);
@@ -1004,7 +1126,7 @@ TEST_CASE("NetworkInputParser accepts explicit parser options without querying s
   FakeInputSink sink;
   const infomap::input::NetworkInputOptions options { false, 3 };
 
-  infomap::input::parseNetworkInput(infomap::test::repoPath("examples/networks/multilayer.net"), sink, options);
+  parseNetworkFile(infomap::test::repoPath("examples/networks/multilayer.net"), sink, options);
 
   CHECK(sink.multilayerLinks.size() == 16);
   CHECK(sink.matchableIds == 0);
@@ -1014,7 +1136,7 @@ TEST_CASE("NetworkInputParser emits vertex and bipartite events [fast][core][par
 {
   FakeInputSink sink;
 
-  infomap::input::parseNetworkInput(infomap::test::repoPath("examples/networks/bipartite.net"), sink, defaultInputOptions);
+  parseNetworkFile(infomap::test::repoPath("examples/networks/bipartite.net"), sink, defaultInputOptions);
 
   CHECK(sink.vertices.size() == 5);
   CHECK(sink.vertices.front().id == 1);
@@ -1027,7 +1149,7 @@ TEST_CASE("NetworkInputParser emits state-network events [fast][core][parser]")
 {
   FakeInputSink sink;
 
-  infomap::input::parseNetworkInput(infomap::test::repoPath("examples/networks/states.net"), sink, defaultInputOptions);
+  parseNetworkFile(infomap::test::repoPath("examples/networks/states.net"), sink, defaultInputOptions);
 
   CHECK(sink.vertices.size() == 5);
   CHECK(sink.stateNodes.size() == 6);
@@ -1040,7 +1162,7 @@ TEST_CASE("NetworkInputParser emits explicit multilayer events [fast][core][pars
 {
   FakeInputSink sink;
 
-  infomap::input::parseNetworkInput(infomap::test::repoPath("examples/networks/multilayer.net"), sink, defaultInputOptions);
+  parseNetworkFile(infomap::test::repoPath("examples/networks/multilayer.net"), sink, defaultInputOptions);
 
   CHECK(sink.vertices.size() == 5);
   CHECK(sink.multilayerLinks.size() == 16);
@@ -1052,7 +1174,7 @@ TEST_CASE("NetworkInputParser emits intra and inter events [fast][core][parser]"
 {
   FakeInputSink sink;
 
-  infomap::input::parseNetworkInput(infomap::test::repoPath("test/fixtures/networks/intra_inter.net"), sink, defaultInputOptions);
+  parseNetworkFile(infomap::test::repoPath("test/fixtures/networks/intra_inter.net"), sink, defaultInputOptions);
 
   CHECK(sink.intraLinks.size() == 2);
   CHECK(sink.interLinks.size() == 2);
@@ -1065,7 +1187,7 @@ TEST_CASE("NetworkInputParser emits metadata events [fast][core][parser]")
 {
   FakeInputSink sink;
 
-  infomap::input::parseMetaDataInput(infomap::test::repoPath("test/fixtures/meta/states.meta"), sink);
+  parseMetaDataFile(infomap::test::repoPath("test/fixtures/meta/states.meta"), sink);
 
   CHECK(sink.metaDataRows.size() == 6);
   CHECK(sink.metaDataRows.front().size() == 1);
@@ -1141,19 +1263,19 @@ TEST_CASE("NetworkInputParser skips whitespace-only lines, also with CRLF line e
   }
 
   FakeInputSink sink;
-  infomap::input::parseNetworkInput(network, sink, defaultInputOptions);
+  parseNetworkFile(network, sink, defaultInputOptions);
   CHECK(sink.vertices.size() == 3);
   CHECK(sink.vertices.back().name == "c");
   REQUIRE(sink.links.size() == 3);
   CHECK(sink.links[1].weight == doctest::Approx(0.5));
 
   FakeInputSink stateSink;
-  infomap::input::parseNetworkInput(states, stateSink, defaultInputOptions);
+  parseNetworkFile(states, stateSink, defaultInputOptions);
   CHECK(stateSink.stateNodes.size() == 2);
   CHECK(stateSink.links.size() == 2);
 
   FakeInputSink metaSink;
-  infomap::input::parseMetaDataInput(meta, metaSink);
+  parseMetaDataFile(meta, metaSink);
   CHECK(metaSink.metaDataRows.size() == 2);
 
   std::remove(network.c_str());
@@ -1178,7 +1300,7 @@ TEST_CASE("NetworkInputParser says what a link line must look like [fast][core][
 
     FakeInputSink sink;
     CHECK_THROWS_WITH_AS(
-        infomap::input::parseNetworkInput(path, sink, defaultInputOptions),
+        parseNetworkFile(path, sink, defaultInputOptions),
         ("Can't parse link data from line '" + line + "'" + expected).c_str(),
         std::runtime_error);
     std::remove(path.c_str());
@@ -1190,7 +1312,7 @@ TEST_CASE("NetworkInputParser preserves malformed multilayer errors [fast][core]
   FakeInputSink sink;
 
   CHECK_THROWS_WITH_AS(
-      infomap::input::parseNetworkInput(infomap::test::repoPath("test/fixtures/networks/invalid_multilayer.net"), sink, defaultInputOptions),
+      parseNetworkFile(infomap::test::repoPath("test/fixtures/networks/invalid_multilayer.net"), sink, defaultInputOptions),
       "Can't parse multilayer link data from line '1 1 broken'",
       std::runtime_error);
 }
@@ -1211,7 +1333,7 @@ TEST_CASE("StateNetwork builds CSR link storage after finalize [fast][core][csr]
   CHECK(network.nodeId(0) == 1);                         // sorted ids {1,2,3}
 
   std::vector<std::tuple<unsigned int, unsigned int, double>> seen;
-  network.forEachLink([&](unsigned int s, unsigned int t, double w, double&) {
+  network.forEachLink([&](unsigned int s, unsigned int t, double w, double) {
     seen.emplace_back(network.nodeId(s), network.nodeId(t), w);
   });
   REQUIRE(seen.size() == 3);
@@ -1247,7 +1369,7 @@ TEST_CASE("CSR build matches a map reference with dense, sparse and huge ids [fa
     CHECK(network.numNodes() == ids.size());
     CHECK(network.numLinks() == reference.size());
     std::map<std::pair<unsigned int, unsigned int>, double> seen;
-    network.forEachLink([&](unsigned int s, unsigned int t, double w, double&) {
+    network.forEachLink([&](unsigned int s, unsigned int t, double w, double) {
       seen[std::make_pair(network.nodeId(s), network.nodeId(t))] = w;
     });
     CHECK(seen == reference); // exact: duplicates are summed in arrival order
@@ -1279,7 +1401,7 @@ TEST_CASE("JSON parser emits link events for a standard network [fast][core][par
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/standard_minimal.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/standard_minimal.json"), sink, defaultInputOptions);
 
   CHECK(sink.vertices.empty());
   CHECK(sink.links.size() == 3);
@@ -1292,7 +1414,7 @@ TEST_CASE("JSON parser emits vertex events with names and weights [fast][core][p
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/standard.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/standard.json"), sink, defaultInputOptions);
 
   CHECK(sink.vertices.size() == 2);
   CHECK(sink.vertices.front().id == 1);
@@ -1308,7 +1430,7 @@ TEST_CASE("JSON parser is emitter-independent (edges before discriminators) [fas
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/standard_keys_sorted.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/standard_keys_sorted.json"), sink, defaultInputOptions);
 
   CHECK(sink.links.size() == 1);
   CHECK(sink.links.front().source == 1);
@@ -1326,7 +1448,7 @@ TEST_CASE("JSON fields after an array are found whatever the array holds [fast][
                       << R"("bipartiteStartId":4001,"type":"bipartite","version":"1.0","format":"infomap-network"})";
 
   FakeInputSink sink;
-  infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  parseJsonNetworkFile(path, sink, defaultInputOptions);
   std::remove(path.c_str());
 
   REQUIRE(sink.vertices.size() == 5000);
@@ -1348,7 +1470,7 @@ TEST_CASE("A JSON syntax error is refused with its position [fast][core][parser]
   FakeInputSink sink;
   std::string message;
   try {
-    infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+    parseJsonNetworkFile(path, sink, defaultInputOptions);
   } catch (const std::runtime_error& error) {
     message = error.what();
   }
@@ -1360,11 +1482,49 @@ TEST_CASE("A JSON syntax error is refused with its position [fast][core][parser]
   CHECK(std::stoul(message.substr(start.size())) > header.size());
 }
 
+TEST_CASE("A JSON syntax error is reported rather than a fault it hides or follows [fast][core][parser][json]")
+{
+  std::string document;
+  std::size_t faultPosition = 0;
+  const std::string start = R"({"format":"infomap-network","version":"1.0",)";
+  SUBCASE("mismatched brackets that hide the edges")
+  {
+    document = start + R"("nodes":[{"id":1,{"id":2}],"edges":[{"source":1,"target":2}}]})";
+    faultPosition = document.find(R"({"id":2})");
+  }
+  SUBCASE("an unknown version before it")
+  {
+    document = R"({"format":"infomap-network","version":"9.0","edges":[{"source":1 "target":2}]})";
+    faultPosition = document.find(R"("target")");
+  }
+  SUBCASE("a link without a target before it")
+  {
+    document = start + R"("edges":[{"source":1},{"source":1 "target":2}]})";
+    faultPosition = document.find(R"("target")");
+  }
+  const std::string path = "json_syntax_error_first_test.json";
+  std::ofstream(path) << document;
+
+  FakeInputSink sink;
+  std::string message;
+  try {
+    parseJsonNetworkFile(path, sink, defaultInputOptions);
+  } catch (const std::runtime_error& error) {
+    message = error.what();
+  }
+  std::remove(path.c_str());
+
+  CAPTURE(message);
+  const std::string prefix = "JSON parse error at byte ";
+  REQUIRE(message.compare(0, prefix.size(), prefix) == 0);
+  CHECK(std::stoul(message.substr(prefix.size())) > faultPosition);
+}
+
 TEST_CASE("JSON parser accepts integral-valued doubles as ids [fast][core][parser][json]")
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/coercion_integral_double.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/coercion_integral_double.json"), sink, defaultInputOptions);
 
   CHECK(sink.vertices.size() == 1);
   CHECK(sink.vertices.front().id == 10);
@@ -1378,7 +1538,7 @@ TEST_CASE("JSON parser rejects non-integral ids [fast][core][parser][json]")
   FakeInputSink sink;
 
   CHECK_THROWS_AS(
-      infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/invalid/noninteger_id.json"), sink, defaultInputOptions),
+      parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/invalid/noninteger_id.json"), sink, defaultInputOptions),
       std::runtime_error);
 }
 
@@ -1406,7 +1566,7 @@ TEST_CASE("JSON parser tolerates unknown fields [fast][core][parser][json]")
   }
 
   FakeInputSink sink;
-  infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  parseJsonNetworkFile(path, sink, defaultInputOptions);
 
   CHECK(sink.links.size() == 1);
   CHECK(sink.links.front().weight == doctest::Approx(1.0)); // typo'd weight ignored, default used
@@ -1419,7 +1579,7 @@ TEST_CASE("JSON parser emits bipartite events [fast][core][parser][json]")
   FakeInputSink sink;
   sink.onBipartiteStart(0);
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/bipartite.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/bipartite.json"), sink, defaultInputOptions);
 
   CHECK(sink.bipartiteStartId == 4);
   CHECK(sink.bipartiteLinks.size() == 1);
@@ -1433,7 +1593,7 @@ TEST_CASE("JSON parser rejects bipartite without start id [fast][core][parser][j
   FakeInputSink sink;
 
   CHECK_THROWS_AS(
-      infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/invalid/bipartite_no_start.json"), sink, defaultInputOptions),
+      parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/invalid/bipartite_no_start.json"), sink, defaultInputOptions),
       std::runtime_error);
 }
 
@@ -1441,7 +1601,7 @@ TEST_CASE("JSON parser emits explicit state events [fast][core][parser][json]")
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/state.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/state.json"), sink, defaultInputOptions);
 
   CHECK(sink.vertices.size() == 2);
   CHECK(sink.stateNodes.size() == 2);
@@ -1462,7 +1622,7 @@ TEST_CASE("JSON parser infers identity states when states[] omitted [fast][core]
   }
 
   FakeInputSink sink;
-  infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  parseJsonNetworkFile(path, sink, defaultInputOptions);
 
   CHECK(sink.stateNodes.size() == 3); // 1, 2, 3 inferred once each
   CHECK(sink.stateNodes.front().node.id == sink.stateNodes.front().node.physicalId);
@@ -1475,7 +1635,7 @@ TEST_CASE("JSON parser emits full multilayer events [fast][core][parser][json]")
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/multilayer_full.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/multilayer_full.json"), sink, defaultInputOptions);
 
   REQUIRE(sink.multilayerLinks.size() == 1);
   CHECK(sink.multilayerLinks.front().sourceLayer == 1);
@@ -1488,7 +1648,7 @@ TEST_CASE("JSON parser emits intra-layer multilayer events [fast][core][parser][
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/multilayer_intra.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/multilayer_intra.json"), sink, defaultInputOptions);
 
   REQUIRE(sink.intraLinks.size() == 1);
   CHECK(sink.intraLinks.front().layer == 1);
@@ -1500,7 +1660,7 @@ TEST_CASE("JSON parser emits intra-inter multilayer events [fast][core][parser][
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/multilayer_intra_inter.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/multilayer_intra_inter.json"), sink, defaultInputOptions);
 
   REQUIRE(sink.intraLinks.size() == 1);
   REQUIRE(sink.interLinks.size() == 1);
@@ -1515,7 +1675,7 @@ TEST_CASE("JSON parser rejects full multilayer edge with one layer [fast][core][
   FakeInputSink sink;
 
   CHECK_THROWS_AS(
-      infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/invalid/multilayer_full_one_layer.json"), sink, defaultInputOptions),
+      parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/invalid/multilayer_full_one_layer.json"), sink, defaultInputOptions),
       std::runtime_error);
 }
 
@@ -1529,7 +1689,7 @@ TEST_CASE("JSON parser rejects intra-inter inter-layer edge with source != targe
   }
 
   FakeInputSink sink;
-  CHECK_THROWS_AS(infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions), std::runtime_error);
+  CHECK_THROWS_AS(parseJsonNetworkFile(path, sink, defaultInputOptions), std::runtime_error);
 
   std::remove(path.c_str());
 }
@@ -1576,7 +1736,7 @@ TEST_CASE("JSON parser emits embedded meta events [fast][core][parser][json]")
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/standard.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/standard.json"), sink, defaultInputOptions);
 
   REQUIRE(sink.metaDataRows.size() == 2);
   CHECK(sink.metaDataRows.front().size() == 1);
@@ -1598,11 +1758,21 @@ TEST_CASE("Network loads embedded meta from JSON (presence enables, like set_met
   CHECK(network.metaData().at(2).front() == 20);
 }
 
+TEST_CASE("Meta data with another number of dimensions is refused without being stored [fast][core][parser]")
+{
+  Network network(Config("--silent", false));
+  network.addMetaData(1, std::vector<int> { 1, 2 });
+  CHECK_THROWS_AS(network.addMetaData(1, std::vector<int> { 3 }), std::runtime_error);
+  CHECK_THROWS_AS(network.addMetaData(2, std::vector<int> { 3 }), std::runtime_error);
+  CHECK(network.metaData().size() == 1);
+  CHECK(network.metaData().at(1) == std::vector<int> { 1, 2 });
+}
+
 TEST_CASE("JSON parser emits node initial-partition paths [fast][core][parser][json]")
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/standard.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/standard.json"), sink, defaultInputOptions);
 
   REQUIRE(sink.initialPaths.size() == 2);
   CHECK(sink.initialPaths.front().id == 1);
@@ -1615,7 +1785,7 @@ TEST_CASE("JSON parser emits state-level initial-partition paths [fast][core][pa
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/state.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/state.json"), sink, defaultInputOptions);
 
   REQUIRE(sink.initialPaths.size() == 2);
   CHECK(sink.initialPaths.front().stateLevel);
@@ -1628,7 +1798,7 @@ TEST_CASE("JSON parser rejects path on a multilayer node [fast][core][parser][js
   FakeInputSink sink;
 
   CHECK_THROWS_AS(
-      infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/invalid/multilayer_node_path.json"), sink, defaultInputOptions),
+      parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/invalid/multilayer_node_path.json"), sink, defaultInputOptions),
       std::runtime_error);
 }
 
@@ -1685,10 +1855,10 @@ TEST_CASE("Negative node ids are rejected rather than wrapped [fast][core][parse
   }
 
   FakeInputSink sink;
-  CHECK_THROWS_AS(infomap::input::parseNetworkInput(path, sink, defaultInputOptions), std::runtime_error);
+  CHECK_THROWS_AS(parseNetworkFile(path, sink, defaultInputOptions), std::runtime_error);
   try {
     FakeInputSink retry;
-    infomap::input::parseNetworkInput(path, retry, defaultInputOptions);
+    parseNetworkFile(path, retry, defaultInputOptions);
   } catch (const std::runtime_error& e) {
     const std::string message = e.what();
     // The message has to name the token, or the reader cannot find the bad line.
@@ -1709,7 +1879,7 @@ TEST_CASE("Node id tokens must be exactly a non-negative integer [fast][core][pa
     FakeInputSink sink;
     bool ok = true;
     try {
-      infomap::input::parseNetworkInput(path, sink, defaultInputOptions);
+      parseNetworkFile(path, sink, defaultInputOptions);
     } catch (const std::runtime_error&) {
       ok = false;
     }
@@ -1717,7 +1887,7 @@ TEST_CASE("Node id tokens must be exactly a non-negative integer [fast][core][pa
     return ok;
   };
 
-  // The reference is what the link rows accept: detail::parseUnsigned is the reader
+  // The reference is what the link rows accept: parseUnsigned in InputRows.h is the reader
   // that was already right, so the *Vertices reader has to agree with it token for
   // token. Verified against the link rows for every case here -- "+1" is accepted
   // because they accept it, and "1x"/"1.5" are refused because they refuse those.
@@ -1757,7 +1927,7 @@ TEST_CASE("JSON fields inside nested objects do not reach the node or edge (#145
   }
 
   FakeInputSink sink;
-  infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  parseJsonNetworkFile(path, sink, defaultInputOptions);
   std::remove(path.c_str());
 
   REQUIRE(sink.vertices.size() == 3);
@@ -1794,7 +1964,7 @@ TEST_CASE("Text node and state weights must be finite and non-negative (#1437) [
     FakeInputSink sink;
     bool ok = true;
     try {
-      infomap::input::parseNetworkInput(path, sink, defaultInputOptions);
+      parseNetworkFile(path, sink, defaultInputOptions);
     } catch (const std::runtime_error& e) {
       ok = false;
       message = e.what();
@@ -1842,7 +2012,7 @@ TEST_CASE("JSON node and state weights must be finite and non-negative [fast][co
     FakeInputSink sink;
     bool ok = true;
     try {
-      infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+      parseJsonNetworkFile(path, sink, defaultInputOptions);
     } catch (const std::runtime_error&) {
       ok = false;
     }
@@ -1866,9 +2036,9 @@ TEST_CASE("A JSON value of the wrong type is refused and named [fast][core][pars
       std::ofstream out(path.c_str());
       out << R"({"format":"infomap-network","version":"1.0",)" << fields << "}";
     }
-    FakeInputSink sink;
+    auto sink = std::make_unique<FakeInputSink>();
     try {
-      infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+      parseJsonNetworkFile(path, *sink, defaultInputOptions);
     } catch (const std::runtime_error&) {
       std::remove(path.c_str());
       throw;
@@ -1903,9 +2073,9 @@ TEST_CASE("A JSON value of the wrong type is refused and named [fast][core][pars
   }
 
   // An integral double is an integer here too, as it is for the ids.
-  CHECK(parse(R"("type":"bipartite","bipartiteStartId":2.0,)" + edges).bipartiteStartId == 2);
+  CHECK(parse(R"("type":"bipartite","bipartiteStartId":2.0,)" + edges)->bipartiteStartId == 2);
   // The type of an unknown field does not matter.
-  CHECK(parse(R"("comment":null,"edges":[{"source":1,"target":2,"tags":["a",null]}])").links.size() == 1);
+  CHECK(parse(R"("comment":null,"edges":[{"source":1,"target":2,"tags":["a",null]}])")->links.size() == 1);
 }
 
 TEST_CASE("A JSON node without a name keeps its id as name [fast][core][parser][json]")
@@ -1935,7 +2105,7 @@ TEST_CASE("addMultilayerNode records the state node name it is given [fast][core
   Network network(config);
 
   CHECK(network.addMultilayerNode(7u, 1u, 3u, 1.0, "alpha in layer 1") == 7u);
-  CHECK(network.nodes().at(7u).name == "alpha in layer 1");
+  CHECK(network.nodes().at(7u).name.str() == "alpha in layer 1");
   CHECK(network.nodes().at(7u).layerId == 1u);
   CHECK(network.nodes().at(7u).physicalId == 3u);
 
@@ -1943,7 +2113,7 @@ TEST_CASE("addMultilayerNode records the state node name it is given [fast][core
   // for the same (layer, physical node) returns the existing state node and
   // keeps its name.
   CHECK(network.addMultilayerNode(7u, 1u, 3u, 1.0, "renamed") == 7u);
-  CHECK(network.nodes().at(7u).name == "alpha in layer 1");
+  CHECK(network.nodes().at(7u).name.str() == "alpha in layer 1");
 
   // The unnamed overload behaves as before.
   CHECK(network.addMultilayerNode(8u, 2u, 3u, 1.0) == 8u);
@@ -1990,7 +2160,7 @@ TEST_CASE("Meta categories must be non-negative and fit an int [fast][core][pars
     FakeInputSink sink;
     bool ok = true;
     try {
-      infomap::input::parseMetaDataInput(meta, sink);
+      parseMetaDataFile(meta, sink);
     } catch (const std::runtime_error&) {
       ok = false;
     }
@@ -2119,7 +2289,7 @@ ReadNumber readNumber(const std::string& text)
 {
   ReadNumber result;
   const char* p = text.c_str();
-  result.read = infomap::input::detail::parseOptionalDouble(p, result.value);
+  result.read = infomap::input::parseOptionalDouble(p, result.value);
   result.length = static_cast<std::size_t>(p - text.c_str());
   return result;
 }
@@ -2193,6 +2363,78 @@ TEST_CASE("The number reader takes no text that is not a number")
   CHECK_THROWS_AS(readNumber("-0X1p3"), std::runtime_error);
 }
 
+TEST_CASE("A compacted IdMap keeps its entries and takes new ones [fast][core][network]")
+{
+  infomap::IdMap<int> entries;
+  for (unsigned int id : { 5u, 1u, 9u, 3u })
+    entries.emplace(id, static_cast<int>(10 * id));
+  const int* five = &entries.at(5);
+  entries.emplace(4u, 40); // builds the index again after the sort
+  entries.compact();
+
+  CHECK(five == &entries.at(5));
+  CHECK_FALSE(entries.emplace(3u, 0).second);
+  CHECK(entries.emplace(2u, 20).second);
+  std::vector<unsigned int> ids;
+  for (const auto& entry : entries) {
+    ids.push_back(entry.first);
+    CHECK(entry.second == static_cast<int>(10 * entry.first));
+  }
+  CHECK(ids == std::vector<unsigned int> { 1, 2, 3, 4, 5, 9 });
+}
+
+TEST_CASE("The nodes of the layers are found by layer and node, and listed in order [fast][core][network][multilayer]")
+{
+  infomap::LayerNodes nodes;
+  CHECK(nodes.empty());
+  CHECK(nodes.findIndexed(1, 2) == nullptr);
+  // Ids that share their low or high half, up to the largest
+  const unsigned int max = std::numeric_limits<unsigned int>::max();
+  const std::vector<std::array<unsigned int, 2>> added { { { 2, 1 } }, { { 1, 2 } }, { { max, 0 } }, { { 0, max } }, { { 1, 1 } }, { { max, max } } };
+  unsigned int stateId = 10;
+  for (const auto& node : added) {
+    CHECK(nodes.findIndexed(node[0], node[1]) == nullptr);
+    nodes.add(node[0], node[1], stateId++);
+    REQUIRE(nodes.findIndexed(node[0], node[1]) != nullptr);
+  }
+  nodes.compact();
+  CHECK(nodes.size() == added.size());
+  for (unsigned int i = 0; i < added.size(); ++i)
+    CHECK(nodes.at(added[i][0], added[i][1]) == 10 + i);
+  CHECK(nodes.find(2, 2) == nullptr);
+  CHECK_THROWS_AS(nodes.at(0, 0), std::out_of_range);
+
+  auto sorted = added;
+  std::sort(sorted.begin(), sorted.end());
+  std::vector<std::array<unsigned int, 2>> listed;
+  nodes.forEach([&](unsigned int layerId, unsigned int nodeId, unsigned int) { listed.push_back({ { layerId, nodeId } }); });
+  CHECK(listed == sorted);
+
+  // And it takes more after that
+  nodes.add(1, 3, 99);
+  CHECK(nodes.at(1, 3) == 99);
+  CHECK(nodes.at(2, 1) == 10);
+}
+
+TEST_CASE("The name of a state node is copied, moved and replaced as a string [fast][core][network]")
+{
+  using NodeName = infomap::StateNetwork::NodeName;
+  NodeName none;
+  CHECK(none.empty());
+  CHECK(none.str() == "");
+  CHECK(NodeName(std::string()).empty());
+
+  NodeName name(std::string("a"));
+  NodeName copy(name);
+  name = std::string("b");
+  CHECK(copy.str() == "a");
+  CHECK(name.str() == "b");
+  const NodeName moved(std::move(name));
+  CHECK(moved.str() == "b");
+  copy = none;
+  CHECK(copy.empty());
+}
+
 TEST_CASE("The number reader does not follow the locale of the process")
 {
   const std::string saved = std::setlocale(LC_ALL, nullptr);
@@ -2223,7 +2465,7 @@ TEST_CASE("The number reader does not follow the locale of the process")
 
 TEST_CASE("A link line with a weight that cannot be read is refused")
 {
-  using infomap::input::detail::parseLink;
+  const auto parseLink = [](const std::string& line) { return parseNetworkText(line)->links.at(0); };
 
   CHECK(parseLink("1 2").weight == 1.0);
   CHECK(parseLink("1 2  ").weight == 1.0);
@@ -2247,9 +2489,9 @@ TEST_CASE("A link line with a weight that cannot be read is refused")
 
 TEST_CASE("A multilayer link line with a weight that cannot be read is refused")
 {
-  using infomap::input::detail::parseMultilayerInterLink;
-  using infomap::input::detail::parseMultilayerIntraLink;
-  using infomap::input::detail::parseMultilayerLink;
+  const auto parseMultilayerLink = [](const std::string& line) { return parseNetworkText("*Multilayer\n" + line)->multilayerLinks.at(0); };
+  const auto parseMultilayerIntraLink = [](const std::string& line) { return parseNetworkText("*Intra\n" + line)->intraLinks.at(0); };
+  const auto parseMultilayerInterLink = [](const std::string& line) { return parseNetworkText("*Inter\n" + line)->interLinks.at(0); };
 
   CHECK(parseMultilayerLink("1 2 2 3").weight == 1.0);
   CHECK(parseMultilayerLink("1 2 2 3 0.5").weight == 0.5);
@@ -2260,21 +2502,54 @@ TEST_CASE("A multilayer link line with a weight that cannot be read is refused")
   CHECK_THROWS_AS(parseMultilayerInterLink("1 2 3 0.5x"), std::runtime_error);
 }
 
+TEST_CASE("The row reader skips blank lines and comments and stops at a heading [fast][core][parser]")
+{
+  using infomap::input::RowReader;
+  using Rows = std::vector<std::pair<unsigned int, std::string>>;
+  const std::string text = "# c\n\n1 2\r\n \t\r\n 3 4\n*Links 5\n6 7\n#\n*Edges";
+
+  const auto readAll = [](RowReader& rows) {
+    Rows found;
+    while (rows.next())
+      found.emplace_back(rows.lineNumber(), rows.line());
+    return found;
+  };
+
+  SUBCASE("a heading ends the rows, and the next reader starts after it")
+  {
+    std::istringstream file(text);
+    RowReader first(file);
+    CHECK(readAll(first) == Rows { { 3, "1 2\r" }, { 5, " 3 4" } });
+    CHECK(first.heading() == "*Links 5");
+    RowReader second(file);
+    CHECK(readAll(second) == Rows { { 1, "6 7" } });
+    CHECK(second.heading() == "*Edges");
+    RowReader third(file);
+    CHECK_FALSE(third.next());
+    CHECK(third.heading().empty());
+  }
+  SUBCASE("headings are skipped on request")
+  {
+    std::istringstream file(text);
+    RowReader rows(file, RowReader::Headings::skip);
+    CHECK(readAll(rows) == Rows { { 3, "1 2\r" }, { 5, " 3 4" }, { 7, "6 7" } });
+    CHECK(rows.heading().empty());
+  }
+  SUBCASE("the last row is no heading, with or without a line break after it")
+  {
+    for (const std::string end : { "", "\n" }) {
+      std::istringstream file("1 2" + end);
+      RowReader rows(file);
+      CHECK(readAll(rows) == Rows { { 1, "1 2" } });
+      CHECK(rows.heading().empty());
+    }
+  }
+}
+
 TEST_CASE("A node row with a weight that cannot be read is refused [fast][core][parser]")
 {
-  struct Vertices {
-    std::vector<infomap::input::ParsedVertex> rows;
-    void onPhysicalNode(const infomap::input::ParsedVertex& vertex) { rows.push_back(vertex); }
-  };
-  const auto parseVertex = [](const std::string& line) {
-    std::istringstream file(line + "\n");
-    Vertices sink;
-    infomap::input::detail::ParseProgress progress;
-    infomap::input::detail::parseVertices(file, "*Vertices", sink, progress);
-    REQUIRE(sink.rows.size() == 1);
-    return sink.rows.front();
-  };
-  const auto parseState = infomap::input::detail::parseStateNode;
+  const auto parseVertex = [](const std::string& line) { return parseNetworkText("*Vertices\n" + line)->vertices.at(0); };
+  const auto parseState = [](const std::string& line) { return parseNetworkText("*States\n" + line)->stateNodes.at(0); };
 
   for (const char* line : { "1 \"a b\"", "1 \"a b\"  ", "1 \"a b\" # comment", "1 a", "1 a # comment" }) {
     CAPTURE(line);
@@ -2314,17 +2589,7 @@ TEST_CASE("A node row with a weight that cannot be read is refused [fast][core][
 
 TEST_CASE("A bipartite start id that is not a non-negative integer is refused [fast][core][parser]")
 {
-  struct Bipartite {
-    unsigned int startId = 0;
-    void onBipartiteStart(unsigned int id) { startId = id; }
-    void onBipartiteLink(const std::string&, const infomap::input::ParsedLink&) {}
-  };
-  const auto startId = [](const std::string& heading) {
-    std::istringstream file("");
-    Bipartite sink;
-    infomap::input::detail::parseBipartiteLinks(file, heading, sink);
-    return sink.startId;
-  };
+  const auto startId = [](const std::string& heading) { return parseNetworkText(heading)->bipartiteStartId; };
 
   for (const char* heading : { "*Bipartite 5", "*bipartite\t5 ", "*Bipartite 5 # comment", "*Bipartite 5\r" }) {
     CAPTURE(heading);
@@ -2334,4 +2599,131 @@ TEST_CASE("A bipartite start id that is not a non-negative integer is refused [f
     CAPTURE(heading);
     CHECK_THROWS_WITH_AS(startId(heading), doctest::Contains("Can't parse bipartite start id"), std::runtime_error);
   }
+}
+
+TEST_CASE("A negative link weight is refused in every kind of input [fast][core][network][parser]")
+{
+  const std::string vertices = "*Vertices 3\n1 \"a\"\n2 \"b\"\n3 \"c\"\n";
+  for (const std::string threshold : { "", " --weight-threshold 0.5" }) {
+    for (const std::string links : {
+             "*Links\n1 2 1\n2 3 -1\n",
+             "*Multilayer\n1 1 1 2 1\n1 2 2 3 -1\n",
+             "*Intra\n1 1 2 1\n1 2 3 -1\n",
+             "*Intra\n1 1 2 1\n2 1 2 1\n*Inter\n1 2 2 -1\n",
+         }) {
+      CAPTURE(threshold);
+      CAPTURE(links);
+      const auto path = infomap::test::tempFilePath("infomap_negative_weight.net");
+      {
+        std::ofstream out(path);
+        out << vertices << links;
+      }
+      infomap::InfomapWrapper im(infomap::test::defaultFlags("--no-infomap" + threshold));
+      CHECK_THROWS_WITH_AS([&] { im.readInputData(path); im.run(); }(), doctest::Contains("Link weight must be finite and non-negative, got -1"), std::exception);
+      std::remove(path.c_str());
+    }
+  }
+
+  infomap::InfomapWrapper im(infomap::test::defaultFlags());
+  CHECK_THROWS_AS(im.addMultilayerLink(1, 1, 1, 2, -1.0), std::invalid_argument);
+}
+
+TEST_CASE("Only a network that is all from one file is identified by it [fast][core]")
+{
+  infomap::InputIdentity first;
+  first.hash = "first";
+  infomap::InputIdentity second;
+  second.hash = "second";
+
+  infomap::NetworkSource source;
+  CHECK_FALSE(source.identity().known());
+
+  source.addFile(first);
+  CHECK(source.identity().hash == "first");
+
+  SUBCASE("a second file")
+  {
+    source.addFile(second);
+    CHECK_FALSE(source.identity().known());
+  }
+
+  SUBCASE("a build call after the file, and another file after that")
+  {
+    source.addOther();
+    CHECK_FALSE(source.identity().known());
+    source.addFile(second);
+    CHECK_FALSE(source.identity().known());
+  }
+
+  SUBCASE("an emptied network")
+  {
+    source.addOther();
+    source.clear();
+    source.addFile(second);
+    CHECK(source.identity().hash == "second");
+  }
+}
+
+TEST_CASE("A network knows the file it is from until it is changed [fast][core]")
+{
+  const std::string path = infomap::test::repoPath("examples/networks/twotriangles.net");
+  infomap::Network network;
+  network.readInputData(path);
+  REQUIRE(network.source().identity().path == path);
+
+  SUBCASE("what a run does to it is no change")
+  {
+    network.postProcessInputData();
+    CHECK(network.source().identity().path == path);
+  }
+
+  SUBCASE("read again on its own")
+  {
+    network.addLink(1, 9);
+    network.readInputData(path, false);
+    CHECK(network.source().identity().path == path);
+  }
+
+  SUBCASE("changed")
+  {
+    SUBCASE("node") { network.addNode(9); }
+    SUBCASE("state node") { network.addStateNode(9, 1); }
+    SUBCASE("physical node") { network.addPhysicalNode(9); }
+    SUBCASE("name") { network.addName(1, "a"); }
+    SUBCASE("link") { network.addLink(1, 9); }
+    SUBCASE("removed link") { network.removeLink(1, 2); }
+    SUBCASE("multilayer node") { network.addMultilayerNode(1, 9); }
+    SUBCASE("multilayer link") { network.addMultilayerLink(1, 1, 2, 1, 1.0); }
+    SUBCASE("link within a layer") { network.addMultilayerIntraLink(1, 1, 2, 1.0); }
+    SUBCASE("link between layers") { network.addMultilayerInterLink(1, 1, 2, 1.0); }
+    SUBCASE("meta data") { network.addMetaData(1, 1); }
+    SUBCASE("the same file once more") { network.readInputData(path); }
+    CHECK_FALSE(network.source().identity().known());
+  }
+
+  SUBCASE("a file that cannot be read")
+  {
+    CHECK_THROWS(network.readInputData(path + ".missing"));
+    CHECK_FALSE(network.source().identity().known());
+  }
+}
+
+TEST_CASE("Expanding the layers of a file and reading meta data leave the file as the source [fast][core]")
+{
+  const std::string path = infomap::test::repoPath("examples/networks/multilayer_intra.net");
+  infomap::Network network;
+  network.readInputData(path);
+  network.postProcessInputData();
+  REQUIRE(network.numLinks() > 0);
+  CHECK(network.source().identity().path == path);
+
+  const std::string metaDataPath = infomap::test::tempFilePath("source_meta.txt");
+  {
+    std::ofstream out(metaDataPath);
+    out << "1 1\n2 2\n";
+  }
+  network.readMetaData(metaDataPath);
+  std::remove(metaDataPath.c_str());
+  CHECK(network.metaData().size() == 2);
+  CHECK(network.source().identity().path == path);
 }

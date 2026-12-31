@@ -44,6 +44,16 @@
 // first). <cstdlib> is insufficient: it only guarantees the names in std::.
 #include <stdlib.h> // NOLINT(modernize-deprecated-headers) -- need global ::malloc
 
+// The functions of fmt are inline, so a program that has its own copy of the same major version
+// would share one definition of each with Infomap, from either copy. In an inline namespace of our
+// own they are apart, and are still used as fmt::.
+#define FMT_BEGIN_NAMESPACE \
+  namespace fmt {           \
+  inline namespace infomap_vendored {
+#define FMT_END_NAMESPACE \
+  }                       \
+  }
+
 #include <fmt/base.h> // IWYU pragma: export
 
 #endif // INFOMAP_FORMAT_CORE_H_

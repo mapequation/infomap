@@ -64,6 +64,23 @@ describe("Infomap", () => {
     );
   });
 
+  test("names the input by the last part of a path, as the Node.js run() does", () => {
+    // The worker has no such directory to write the network in. A dot in the
+    // directory is not the start of the extension either.
+    const infomap = new Infomap();
+    for (const [filename, inputName] of [
+      ["data/network.net", "network.net"],
+      ["/data.v1/network", "network"],
+    ]) {
+      infomap.run({ network: "1 2\n", filename });
+
+      expect(postMessage.mock.lastCall?.[0]).toMatchObject({
+        filename: inputName,
+        outName: "network",
+      });
+    }
+  });
+
   test("takes the last out name, the way the engine does", () => {
     // Infomap uses the last occurrence of an option, so reading the first would have
     // the engine write under one basename while the results are read under another --
@@ -126,6 +143,15 @@ describe("Infomap", () => {
       expect(message.arguments).not.toContain("");
       expect(message.arguments.every((arg) => arg.length > 0)).toBe(true);
     }
+  });
+
+  test("leaves the caller's files as they were", () => {
+    const infomap = new Infomap();
+    const meta = [{ id: 1, meta: 1 }];
+    const files = Object.freeze({ "meta.clu": meta });
+    infomap.run({ network: "1 2\n", args: "--meta-data meta.clu", files });
+    expect(files["meta.clu"]).toBe(meta);
+    expect(postMessage.mock.lastCall?.[0].files["meta.clu"]).toContain("1 1");
   });
 
   test("tells the worker whether to expect output files", () => {

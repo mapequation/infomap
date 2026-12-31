@@ -8,13 +8,14 @@
 # package never warns about itself.
 #' @noRd
 .resolve_level <- function(level, depth_level, method) {
+  level <- .as_level(level, "level")
   if (is.null(depth_level)) {
-    return(as.integer(level))
+    return(level)
   }
   # Every caller defaults `level` to 1, so a level away from the default means
   # the user typed both spellings. Picking one silently would hide a migration
   # mistake, so refuse.
-  if (!identical(as.integer(level), 1L)) {
+  if (!identical(level, 1L)) {
     stop(
       "Both `level` and `depth_level` were passed to ",
       method,
@@ -34,7 +35,21 @@
       " instead."
     )
   )
-  as.integer(depth_level)
+  .as_level(depth_level, "depth_level")
+}
+
+# The options of one call: `opts`, or the defaults, with the named arguments in
+# `overrides` on top.
+.resolve_options <- function(opts, overrides) {
+  if (is.null(opts)) {
+    return(do.call(infomap_options, overrides))
+  }
+  # Refuses a name that is not an option, as without `opts`.
+  do.call(infomap_options, overrides)
+  for (name in names(overrides)) {
+    opts[[name]] <- overrides[[name]]
+  }
+  opts
 }
 
 # The value `by_id` (a vector named by id) holds for each of `ids`, NA where it
@@ -77,7 +92,7 @@ perplexity <- function(p) {
 #' tgt <- multilayer_node(1L, 3L)
 #' @export
 multilayer_node <- function(layer_id, node_id) {
-  out <- c(as.integer(layer_id), as.integer(node_id))
+  out <- c(.as_id(layer_id, "layer id"), .as_id(node_id, "node id"))
   names(out) <- c("layer_id", "node_id")
   class(out) <- c("multilayer_node", class(out))
   out

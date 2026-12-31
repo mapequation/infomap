@@ -541,8 +541,8 @@ def _with_reported_teleportation(result, partition):
     for node in result.tree(states=True):
         if node.is_leaf:
             leaf = partition.leaves[node.state_id]
-            leaf.teleport_flow = node.data.teleportFlow
-            leaf.teleport_weight = node.data.teleportWeight
+            leaf.teleport_flow = node.data.teleport_flow
+            leaf.teleport_weight = node.data.teleport_weight
     return partition
 
 
