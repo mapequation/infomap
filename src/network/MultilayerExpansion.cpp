@@ -416,7 +416,7 @@ double MultilayerExpansion::meanLinkWeight() const
     const auto& rows = layer.links->rows();
     for (unsigned int node = 0; node < layer.links->numNodes(); ++node) {
       for (const auto e : rows.row(node)) {
-        if (rows.weight(e) < minExpandedWeight)
+        if (rows.weight(e) < minExpandedWeight || (m_config.noSelfLinks && rows.target(e) == node))
           continue;
         sumWeight += rows.weight(e);
         ++numLinks;
