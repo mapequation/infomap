@@ -1,2 +1,0 @@
-version,flags,changes,description,issue,pr
-unreleased,--lossy,codelength partition,"Networks with self-links: the entropy of the next step from a node counts the step to the node itself, as in Eq. 13 of arXiv:2612.04634. It was left out, while the flow of the node counted it. On ten real networks with self-links at --lambda 2, seven change: the codelength is 0.2 to 2 % longer, as it now counts more, and there are fewer noise modules in six of them. Networks without self-links do not change.",,1806
