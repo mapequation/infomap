@@ -1329,10 +1329,10 @@ TEST_CASE("Regularized multilayer ego flow matches analytic prior-strength sampl
 
 TEST_CASE("Regularized multilayer flow with links between the layers matches the transition matrix [fast][core][flow]")
 {
-  // Links within the layers, among them a node without out-links and one that is in the last layer
-  // only
+  // Links within the layers, among them a self-link (#1471), a node without out-links and one that
+  // is in the last layer only
   const std::vector<LayerLink> within {
-    { 1, 1, 1, 2, 2.0 }, { 1, 2, 1, 3, 1.0 }, { 1, 3, 1, 1, 0.5 },
+    { 1, 1, 1, 2, 2.0 }, { 1, 2, 1, 3, 1.0 }, { 1, 3, 1, 1, 0.5 }, { 1, 1, 1, 1, 5.0 },
     { 2, 1, 2, 3, 1.0 }, { 2, 3, 2, 2, 3.0 }, { 2, 2, 2, 1, 1.0 }, { 2, 2, 2, 3, 0.5 },
     { 3, 4, 3, 1, 0.25 }, { 3, 2, 3, 4, 6.0 }, { 3, 1, 3, 2, 1.0 },
   };

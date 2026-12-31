@@ -154,26 +154,17 @@ namespace flow {
       }
 
     private:
-      // A self-link counts as one, so that its step goes on within the layer (see #1471)
-      bool isInterLayer(std::size_t k) const
-      {
-        const auto& link = m_links[k];
-        return link.source == link.target || m_nodes.layer[link.source] != m_nodes.layer[link.target];
-      }
+      bool isInterLayer(std::size_t k) const { return m_nodes.layer[m_links[k].source] != m_nodes.layer[m_links[k].target]; }
 
       // The part of the weight of a link between the layers that is from the prior. The rest is given.
       double priorWeightOf(const FlowLink& link) const
       {
-        if (link.source == link.target)
-          return link.flow;
         return m_nodes.physicalId[link.source] == m_nodes.physicalId[link.target] ? std::min(link.flow, m_nodes.interLayerPrior[link.source]) : 0.0;
       }
 
       // The same as a share of all flow of the source
       double priorRate(const FlowLink& link) const
       {
-        if (link.source == link.target)
-          return link.flow;
         return m_nodes.physicalId[link.source] == m_nodes.physicalId[link.target] ? std::min(link.flow, m_priorRate[link.source]) : 0.0;
       }
 
