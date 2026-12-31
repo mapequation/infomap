@@ -45,6 +45,8 @@ extensions = [
     # Local, in _ext/: keeps an unreachable external inventory from ending a -W
     # build. See the module docstring for why suppress_warnings cannot.
     "intersphinx_offline",
+    # Local, in _ext/: writes RESULT_CHANGES.csv into the result changes page.
+    "result_changes",
 ]
 
 # Consolidated bibliography (see references.bib and the References page).

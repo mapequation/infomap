@@ -333,7 +333,7 @@ def line_findings(added: dict[str, list[tuple[int, str]]]) -> Iterator[Finding]:
                     where,
                     "result-changes-file",
                     "an unreleased row in RESULT_CHANGES.csv; parallel PRs conflict there.",
-                    "move the row to result-changes/<pr-number>.csv with the header of "
+                    "move the row to result-changes/<topic>.csv with the header of "
                     "RESULT_CHANGES.csv. scripts/release_result_changes.py folds it in at release.",
                 )
 

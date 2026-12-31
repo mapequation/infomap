@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,--meta-data-unweighted with a starting tree,--meta-data-unweighted --cluster-data,codelength partition,"The search paid too much for metadata inside modules. On 150 random networks, codes are 12 % shorter on average.",,1745
