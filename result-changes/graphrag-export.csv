@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,Python: the GraphRAG export,,count,"A module in a shallow part of the tree was written once for each level below it, as several communities with the same content.",1472,1491

@@ -1,2 +1,0 @@
-version,flags,changes,description,issue,pr
-unreleased,--multilayer-relax-to-self,codelength partition,"Multilayer networks with self-links within a layer: the flow that relaxes to another layer goes on along the self-links there too. It took only the other links, so the modules had too much exit flow. On 24 generated networks the codelength differed from that of the default expansion by +0.09 % (undirected) and +0.21 % (directed) on average, and now by 0.00 % and +0.03 %. Networks without self-links do not change.",,1800

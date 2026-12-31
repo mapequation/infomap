@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,"A sparse network that gave one module, or very many small ones, where you expect a few large groups",,codelength partition levels,"The search could miss such groups and finds them more often now. On a test network with six groups of 800 nodes, the code goes from 10.92 bits in 82 modules to 10.74 bits in the six groups.",1527 1550,1552 1555 1769

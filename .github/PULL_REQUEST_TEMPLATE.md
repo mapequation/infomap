@@ -4,11 +4,18 @@
 
 ## Result changes
 
-<!-- Does this change a codelength, partition, module ids, warning or error on
-purpose? Then add a file of its own to result-changes/, with the header of
-RESULT_CHANGES.csv and a row with version `unreleased`, and an
-`Output-change: <reason>` line here if the perf gate flags it. Otherwise write
-"None". -->
+<!-- Usually "None". A change gets a row only if a researcher may have to rerun an
+analysis because of it, that is, if all three are true:
+1. it concerns a number one publishes: codelength, modules, levels, flow, or a
+   count of modules;
+2. the old number could be wrong although the run looked normal;
+3. the fault is in a released version, in the default build.
+Not for new errors, warnings, output formats, rounding or ties. A search that
+finds other partitions goes in the one row for the release,
+result-changes/search.csv. If a row for the same symptom is there already, extend
+it. Otherwise add result-changes/<topic>.csv with the header of
+RESULT_CHANGES.csv and version `unreleased`.
+Add an `Output-change: <reason>` line here if the perf gate flags the change. -->
 
 ## Verification
 

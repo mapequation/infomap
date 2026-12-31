@@ -126,7 +126,7 @@ External resources
 - `GitHub repository <https://github.com/mapequation/infomap>`_ for
   source, issues, and discussions.
 - `CHANGELOG <https://github.com/mapequation/infomap/blob/master/CHANGELOG.md>`_,
-  and :doc:`result-changes` for the fixes that change results on purpose.
+  and :doc:`result-changes`, which says when to rerun an older analysis.
 
 .. toctree::
    :hidden:
