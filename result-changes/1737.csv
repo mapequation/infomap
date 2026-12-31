@@ -1,3 +1,0 @@
-version,flags,changes,description,issue,pr
-unreleased,,codelength partition,"A multilayer network that is run again with other multilayer settings, or with more links within or between its layers, gives the result of a new network with that input. It kept the links between the layers from the first run.",,1737
-unreleased,,codelength,"The one-level codelength of a higher-order network that is run again follows the flow of that run. It stayed that of the first run.",,1737

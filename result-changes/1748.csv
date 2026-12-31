@@ -1,5 +1,0 @@
-version,flags,changes,description,issue,pr
-unreleased,--print-all-trials,output,"The files of each trial have the modules in order of flow, as the final output and as with --parallel-trials. The same partition could have other module ids and another order of rows.",,1748
-unreleased,,error,"JSON input that gives a state more than one path, of its own or from its node, is refused if a path is deeper than one module. The run crashed.",,1748
-unreleased,--parallel-trials,error,"An input error in a trial ends the run with exit code 2, not 7.",,1748
-unreleased,,warning,"The command line warns about an argument after the output directory, which is not read.",,1748

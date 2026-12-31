@@ -1,3 +1,0 @@
-version,flags,changes,description,issue,pr
-unreleased,--meta-data-unweighted --cluster-data,codelength partition,"A search that starts from a tree weighs each node's metadata by the number of nodes in the whole network. The search within a module used the number of nodes in the module, so it paid too much for the metadata. On 150 random networks started from a three-level tree, the codelength fell by 12 % on average.",,1745
-unreleased,--regularized --flow-model,codelength partition warning,"Multilayer input with the outdirdir or rawdir flow model, FEATURES=regularized-multilayer build only: the prior still sets the links between layers, but no teleportation is charged, as these models have none. The run warns about it.",,1745

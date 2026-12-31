@@ -115,6 +115,11 @@ private:
   // objective. A wrong delta steers the search without breaking any bookkeeping, so neither the
   // flow invariants nor a recomputed codelength can see it.
   void checkMoveDelta(double predictedDelta, double codelengthBefore, const char* where) const;
+
+  // Tell the observer, if there is one, of a move that is weighed and of the partition that the
+  // nodes are in (see SearchObserver.h)
+  void observeMove(const InfoNode& node, unsigned int newModule, double deltaCodelength) const;
+  void observePartition() const;
 #endif
 
   // ----------------------------------- Sweep -----------------------------------

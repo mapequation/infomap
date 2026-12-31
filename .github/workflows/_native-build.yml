@@ -145,7 +145,7 @@ jobs:
 
       # The current CLI against the last release on the corpus in
       # test/differential, with the same seed and options. Every difference must
-      # be listed with the RESULT_CHANGES.csv rows that explain it. One platform
+      # be listed with the issues or PRs that explain it. One platform
       # only: the default RNG maps draws through the standard library (#342).
       # Here rather than in a job of its own, which spent most of its minute on
       # setup and took one of the free plan's 20 concurrent runners.

@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,"R: add_link() with fractional weights, remove_links() with a data frame, an edge attribute that the graph lacks as weight, or a value other than TRUE or FALSE for an option",,codelength partition,"The argument was read as something else without a warning: weight 2.5 as 2, the attribute as weight 1, and directed = 1 as FALSE.",1441 1454 1474 1475,1503 1504 1505 1512 1651

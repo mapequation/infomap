@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,"Python, R or C++: a network or instance that was changed and run again, or run again with other options",,codelength partition flow,"Links between layers, options, metadata or removed links from the first run could remain in the next, and links could move to other nodes when a node was added. A single run is not affected.",1570 1571,1564 1572 1737 1743 1744 1763

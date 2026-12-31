@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,Any run,,codelength partition levels,"The search finds other partitions for most seeds. Codelengths are the same on average: +0.00 %, and -0.04 % with --two-level, over 14 networks with 20 seeds each. The largest average increase on one of them was 0.31 %. No need to rerun an analysis for this.",1527 1542 1543,1479 1532 1549 1553 1555 1559 1569 1642 1725 1769 1789 1790 1795 1798

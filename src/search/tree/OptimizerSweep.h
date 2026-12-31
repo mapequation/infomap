@@ -14,6 +14,7 @@
 #include "../../utils/Log.h"
 #include "../../utils/infomath.h"
 #if INFOMAP_CHECK_INVARIANTS
+#include "../SearchObserver.h"
 #include "../../utils/InfomapError.h"
 #include "../../utils/format.h"
 #endif
@@ -270,7 +271,11 @@ INFOMAP_ALWAYS_INLINE inline double OptimizerFor<Objective>::deltaCodelengthUnle
 {
   if (m_objective.boundsDeltaCodelength())
     return deltaCodelengthUnlessWorse(m_objective.lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers), bestDeltaCodelength, current, oldModuleDelta, oldSide, newModuleDelta);
-  return m_objective.getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
+  const double deltaCodelength = m_objective.getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
+#if INFOMAP_CHECK_INVARIANTS
+  observeMove(current, newModuleDelta.module, deltaCodelength);
+#endif
+  return deltaCodelength;
 }
 
 template <typename Objective>
@@ -282,6 +287,7 @@ INFOMAP_ALWAYS_INLINE inline double OptimizerFor<Objective>::deltaCodelengthUnle
   const double deltaCodelength = m_objective.getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
   if (bound > deltaCodelength + 0.1 * roundingMargin)
     throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("A move changes the codelength by {:.17g}, below its lower bound {:.17g}"), deltaCodelength, bound));
+  observeMove(current, newModuleDelta.module, deltaCodelength);
 #endif
   if (bound > bestDeltaCodelength + config().minimumSingleNodeCodelengthImprovement + roundingMargin)
     return std::numeric_limits<double>::infinity();
@@ -296,6 +302,9 @@ INFOMAP_ALWAYS_INLINE inline void OptimizerFor<Objective>::makeMove(InfoNode& cu
   m_moduleMembers[newModuleDelta.module] += 1;
   current.index = newModuleDelta.module;
   m_nodes.module[current.number] = newModuleDelta.module;
+#if INFOMAP_CHECK_INVARIANTS
+  observePartition();
+#endif
 }
 
 template <typename Objective>
@@ -491,6 +500,20 @@ bool OptimizerFor<Objective>::startNoiseModule()
 }
 
 #if INFOMAP_CHECK_INVARIANTS
+template <typename Objective>
+void OptimizerFor<Objective>::observeMove(const InfoNode& node, unsigned int newModule, double deltaCodelength) const
+{
+  if (SearchObserver* observer = SearchObserver::current())
+    observer->pricedMove(m_tree, m_search.activeNetwork(), node, newModule, deltaCodelength);
+}
+
+template <typename Objective>
+void OptimizerFor<Objective>::observePartition() const
+{
+  if (SearchObserver* observer = SearchObserver::current())
+    observer->pricedPartition(m_tree, m_search.activeNetwork());
+}
+
 template <typename Objective>
 void OptimizerFor<Objective>::checkMoveDelta(double predictedDelta, double codelengthBefore, const char* where) const
 {

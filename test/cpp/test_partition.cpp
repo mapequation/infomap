@@ -3683,3 +3683,72 @@ TEST_CASE("A meta-data search ending at singleton modules falls back to one modu
     }
   }
 }
+
+namespace {
+
+using Edges = std::vector<std::pair<unsigned int, double>>;
+
+Edges listEdges(infomap::EdgeRange edges)
+{
+  Edges list;
+  for (const auto& edge : edges)
+    list.emplace_back(edge.neighbour, edge.flow());
+  return list;
+}
+
+// The out-edges and then the in-edges of each node, in their order
+template <typename Nodes>
+std::vector<std::pair<Edges, Edges>> listEdgesOf(Nodes&& nodes)
+{
+  std::vector<std::pair<Edges, Edges>> list;
+  for (InfoNode& node : nodes)
+    list.emplace_back(listEdges(node.outEdges()), listEdges(node.inEdges()));
+  return list;
+}
+
+} // namespace
+
+TEST_CASE("Search above the first pass: reads the edges of the modules as a copy of them has them [fast][core][partition]")
+{
+  // Modules of ten nodes, with the first one unlinked. The nodes come in the opposite order to
+  // the indices of their modules, so the in-edges have to change order.
+  const unsigned int numModules = 60;
+  const unsigned int moduleSize = 10;
+  for (const char* flags : { "--two-level", "--two-level --directed" }) {
+    CAPTURE(flags);
+    InfomapWrapper im(infomap::test::defaultFlags(flags));
+    im.addLink(0, 1);
+    std::mt19937 rng(1);
+    for (unsigned int link = 0; link < 4000; ++link) {
+      const unsigned int source = moduleSize + rng() % ((numModules - 1) * moduleSize);
+      const unsigned int target = moduleSize + rng() % ((numModules - 1) * moduleSize);
+      im.addLink(source, target, 1.0 + rng() % 7);
+    }
+    im.run();
+
+    infomap::PartitionSearch& search = im.m_search;
+    std::vector<unsigned int> modules;
+    for (unsigned int leaf = 0; leaf < search.tree().numLeafNodes(); ++leaf)
+      modules.push_back(numModules - 1 - search.tree().leafIds().stateId(leaf) / moduleSize);
+    search.initPartition(modules);
+    REQUIRE(search.tree().numTopModules() == numModules);
+    const auto ofModules = listEdgesOf(search.tree().root());
+
+    const auto copying = search.makeSuperSearch();
+    copying->initSuperNetwork(search.tree(), true);
+    const auto ofCopies = listEdgesOf(copying->tree().root());
+    REQUIRE(ofCopies.size() == numModules - 1);
+    search.initPartition(modules); // The copies have taken the indices of the modules
+    {
+      const infomap::ModuleTree::LentModuleEdges lentEdges(search.tree().moduleTree());
+      const auto reading = search.makeSuperSearch();
+      reading->initSuperNetwork(search.tree(), true);
+
+      CHECK(listEdgesOf(reading->tree().root()) == ofCopies);
+      CHECK(reading->tree().leafNodes().front()->outEdges().begin() == search.tree().root().firstChild()->next()->outEdges().begin());
+    }
+
+    search.setActiveNetworkFromChildrenOfRoot();
+    CHECK(listEdgesOf(search.tree().root()) == ofModules);
+  }
+}
