@@ -1,8 +1,8 @@
-"""Shape checks on the list of intended result changes.
+"""Shape checks on the list of changes that can call for rerunning an analysis.
 
-RESULT_CHANGES.csv holds the released rows. A pull request adds its rows, with
-version ``unreleased``, in a file of its own in result-changes/, so that two
-pull requests never edit the same lines (#1515);
+RESULT_CHANGES.csv holds the released rows. The rows for the next release, with
+version ``unreleased``, are in one file per topic in result-changes/, so that two
+pull requests rarely edit the same lines (#1515);
 scripts/release_result_changes.py moves them into RESULT_CHANGES.csv at a
 release. Harnesses that compare Infomap versions read these files, so a row
 that a plain CSV reader cannot use, or a flag the CLI does not have, is caught
@@ -25,17 +25,10 @@ RESULT_CHANGES = REPO_ROOT / "RESULT_CHANGES.csv"
 UNRELEASED_DIR = REPO_ROOT / "result-changes"
 CATALOG = REPO_ROOT / "src" / "config" / "ParameterCatalog.cpp"
 
-COLUMNS = ["version", "flags", "changes", "description", "issue", "pr"]
-CHANGES = {
-    "codelength",
-    "partition",
-    "module-ids",
-    "levels",
-    "output",
-    "warning",
-    "error",
-    "runs",
-}
+COLUMNS = ["version", "affects", "flags", "changes", "description", "issue", "pr"]
+# Only what one publishes. A change that is just a new error, warning or output
+# format has no word here and gets no row.
+CHANGES = {"codelength", "partition", "levels", "flow", "count"}
 VERSION = re.compile(r"^(unreleased|\d+\.\d+\.\d+)$")
 NUMBERS = re.compile(r"^\d+( \d+)*$")
 
@@ -59,6 +52,7 @@ def _check(name: str, line: int, row: dict[str, str], long_names: set[str]) -> N
     changes = row["changes"].split()
     assert changes, f"{where}: changes is empty"
     assert set(changes) <= CHANGES, f"{where}: changes {changes}"
+    assert row["affects"].strip(), f"{where}: affects is empty"
     assert row["description"].strip(), f"{where}: description is empty"
     assert "\n" not in row["description"], f"{where}: description spans lines"
     assert row["issue"] == "" or NUMBERS.match(row["issue"]), f"{where}: issue"
@@ -95,22 +89,43 @@ def test_release_moves_the_unreleased_rows(tmp_path: Path) -> None:
         sys.path.pop(0)
     header = ",".join(COLUMNS) + "\n"
     table = tmp_path / "RESULT_CHANGES.csv"
-    table.write_text(header + "1.0.0,,output,Old.,,1\n", encoding="utf-8")
+    table.write_text(header + "1.0.0,A,,flow,Old.,,1\n", encoding="utf-8")
     unreleased = tmp_path / "result-changes"
     unreleased.mkdir()
-    (unreleased / "b.csv").write_text(
-        header + 'unreleased,,codelength,"Later, quoted.",,30\n', encoding="utf-8"
-    )
     (unreleased / "a.csv").write_text(
-        header + "unreleased,--two-level,levels,Earlier.,7,20\n", encoding="utf-8"
+        header + 'unreleased,B,,codelength,"Later, quoted.",,20\n', encoding="utf-8"
+    )
+    (unreleased / "search.csv").write_text(
+        header + "unreleased,Any run,--two-level,levels,Search.,7,30\n",
+        encoding="utf-8",
     )
 
     assert release_result_changes.release("1.1.0", table, unreleased) == 2
 
     assert table.read_text(encoding="utf-8") == (
         header
-        + "1.0.0,,output,Old.,,1\n"
-        + "1.1.0,--two-level,levels,Earlier.,7,20\n"
-        + '1.1.0,,codelength,"Later, quoted.",,30\n'
+        + "1.0.0,A,,flow,Old.,,1\n"
+        + "1.1.0,Any run,--two-level,levels,Search.,7,30\n"
+        + '1.1.0,B,,codelength,"Later, quoted.",,20\n'
     )
     assert list(unreleased.iterdir()) == []
+
+
+def test_docs_page_has_a_section_per_release_newest_first() -> None:
+    sys.path.insert(0, str(REPO_ROOT / "interfaces" / "python" / "source" / "_ext"))
+    try:
+        import result_changes
+    finally:
+        sys.path.pop(0)
+    row = dict.fromkeys(COLUMNS, "") | {"description": "Wrong.", "pr": "1 2"}
+
+    page = result_changes.render(
+        [
+            row | {"version": "2.9.0", "affects": "--directed on *Multilayer input"},
+            row | {"version": "2.10.0", "affects": "Any run"},
+        ]
+    )
+
+    assert page.index("## 2.10.0") < page.index("**Any run.** Wrong.")
+    assert page.index("**Any run.**") < page.index("## 2.9.0")
+    assert r"| `--directed` on \*Multilayer input | Wrong. | [1](https" in page

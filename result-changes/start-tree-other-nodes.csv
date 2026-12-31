@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,--cluster-data with a .tree file that has rows for nodes outside the network,--cluster-data,codelength partition,"If only those rows were deeper than two levels, the search compared the wrong codelengths and could report 0 bits.",1627,1738

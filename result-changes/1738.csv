@@ -1,2 +1,0 @@
-version,flags,changes,description,issue,pr
-unreleased,--cluster-data,codelength partition,"Only for a .tree file where no node of the network is deeper than two levels but a row for a node outside the network is. The search compares the right codelengths, and a run that ends in one module no longer reports a codelength of 0.",1627,1738

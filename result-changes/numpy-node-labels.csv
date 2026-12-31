@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,Python: a NetworkX graph with NumPy integers as node labels,,partition,"The nodes were renumbered 0, 1, 2, ... so that the modules were listed under the wrong ids.",,1494
