@@ -1,2 +1,0 @@
-version,flags,changes,description,issue,pr
-unreleased,--regularized --cluster-data,codelength partition,"FEATURES=regularized-multilayer build only: a search on a multilayer network that starts from a tree with three or more levels, as with --cluster-data, reports the codelength of the tree it writes, and picks its partition by it. It was reported up to 1.2 bits too high on small networks. Other state and multilayer networks got this in #1241.",1209,1656
