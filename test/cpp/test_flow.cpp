@@ -1772,6 +1772,32 @@ TEST_CASE("Regularized multilayer flow does not depend on the unit of the weight
   }
 }
 
+TEST_CASE("Regularized multilayer flow without self-links is that of the network without them [fast][core][flow]")
+{
+  // The self-links weigh more than the others, so they show if they count in the mean link weight
+  const std::vector<MultilayerIntraLink> intraLinks {
+    { 1, 1, 2, 2.0 }, { 1, 2, 3, 1.0 }, { 1, 3, 1, 0.5 }, { 1, 2, 2, 20.0 }, { 2, 1, 3, 1.0 }, { 2, 3, 2, 3.0 }, { 2, 2, 1, 1.5 }, { 2, 3, 3, 40.0 }
+  };
+  for (const std::string flags : { "--directed", "--flow-model undirected" }) {
+    CAPTURE(flags);
+    std::vector<std::map<unsigned int, double>> flows;
+    for (const bool haveSelfLinks : { true, false }) {
+      InfomapWrapper im(infomap::test::defaultFlags("--regularized --no-self-links --no-infomap --two-level " + flags));
+      for (const auto& link : intraLinks) {
+        if (haveSelfLinks || link.source != link.target)
+          im.addMultilayerIntraLink(link.layer, link.source, link.target, link.weight);
+      }
+      im.run();
+      flows.emplace_back();
+      for (const auto& node : im.network().nodes())
+        flows.back()[node.first] = node.second.flow;
+    }
+    REQUIRE(flows[0].size() == flows[1].size());
+    for (const auto& node : flows[1])
+      CHECK(flows[0].at(node.first) == doctest::Approx(node.second).epsilon(1e-9));
+  }
+}
+
 TEST_CASE("Regularized multilayer matchable state-id flow matches analytic prior-strength sample [fast][core][flow]")
 {
   const std::vector<MultilayerIntraLink> intraLinks = {
@@ -2275,6 +2301,34 @@ TEST_CASE("multilayer-relax-to-self reproduces spread's codelength bit-exactly [
   CHECK(toself.first == spread.first);
   // The two-step relax flow reconstructs spread's flow, so the same partition
   // has bit-identical codelength on the compact network.
+  infomap::test::checkApproxCodelength(toself.second, spread.second, 1e-9);
+}
+
+TEST_CASE("multilayer-relax-to-self spreads relaxed flow over self-links too [fast][core][flow][multilayer]")
+{
+  // As above, with links from the bridge nodes to themselves in the second layer. A walker that
+  // relaxes to that layer can follow them, which leaves less of its flow for the bridge.
+  std::vector<MultilayerIntraLink> intraLinks { { 2, 3, 3, 2.0 }, { 2, 4, 4, 5.0 } };
+  for (unsigned int layer = 1; layer <= 2; ++layer) {
+    for (const auto& link : std::vector<std::pair<unsigned int, unsigned int>> { { 1, 2 }, { 2, 3 }, { 1, 3 }, { 4, 5 }, { 5, 6 }, { 4, 6 }, { 3, 4 } }) {
+      intraLinks.push_back({ layer, link.first, link.second, 1.0 });
+      intraLinks.push_back({ layer, link.second, link.first, 1.0 });
+    }
+  }
+
+  const auto run = [&](const std::string& extra) {
+    InfomapWrapper im(infomap::test::defaultFlags("--directed --two-level -N 5 " + extra));
+    addMultilayerIntraLinks(im, intraLinks);
+    im.run();
+    return std::make_pair(im.numTopModules(), im.codelength());
+  };
+
+  const auto spread = run("");
+  const auto toself = run("--multilayer-relax-to-self");
+
+  // No state node is in another module than the others of its physical node, where the two agree
+  CHECK(spread.first == 2);
+  CHECK(toself.first == spread.first);
   infomap::test::checkApproxCodelength(toself.second, spread.second, 1e-9);
 }
 

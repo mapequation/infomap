@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,"Input files with decimal commas, text in number columns, extra fields in JSON, or old Mac line endings, or a network read from a pipe",,codelength partition,"Values were cut short, replaced or left out without a warning: 1 2 1,5 became a link of weight 1. Such input is now read right or refused.",1451 1563,1492 1565 1576 1577 1581 1582 1583 1584 1585 1652

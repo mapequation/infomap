@@ -879,7 +879,7 @@ TEST_CASE("Flow invariants accept a link-free run on an instance that ran a link
 // from t = 1e7 on (#1192).
 TEST_CASE("The negative module flow guard accepts the boundary rates of a large Markov time (#1192) [fast][core][mapeq]")
 {
-  for (const std::string flags : { "--directed --markov-time 1e7", "--flow-model rawdir --markov-time 3e7", "--flow-model rawdir --markov-time 1e8", "--flow-model undirdir --markov-time 1e8" }) {
+  for (const std::string flags : { "--directed --markov-time 1e7", "--flow-model rawdir --markov-time 3e7", "--flow-model rawdir --markov-time 1e8", "--flow-model undirdir --markov-time 1e8", "--seed 5 --flow-model undirdir --markov-time 1e8" }) {
     CAPTURE(flags);
     InfomapWrapper im(defaultFlags("-N 1 --seed 1 " + flags));
     im.readInputData(repoPath("examples/networks/modular_wd.net"));

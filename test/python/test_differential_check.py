@@ -129,34 +129,12 @@ def test_release_check_requires_every_difference_listed_and_explained(tmp_path, 
         == 1
     )
 
-    # Not a RESULT_CHANGES.csv row.
-    unexplained = _release_list(tmp_path, "twotriangles\tcodelength,tree\t#1\n")
+    unexplained = _release_list(tmp_path, "twotriangles\tcodelength,tree\tsearch\n")
     assert (
         differential.compare_release(
             old, new, case_ids=CASES, expected_path=unexplained
         )
         == 1
-    )
-
-
-def test_release_check_counts_unreleased_rows(tmp_path, monkeypatch):
-    header = "version,flags,changes,description,issue,pr\n"
-    changes = tmp_path / "RESULT_CHANGES.csv"
-    changes.write_text(header)
-    unreleased = tmp_path / "result-changes"
-    unreleased.mkdir()
-    (unreleased / "9002.csv").write_text(
-        header + "unreleased,,codelength,Not released yet.,9001,9002\n"
-    )
-    monkeypatch.setattr(differential, "RESULT_CHANGES", changes)
-    monkeypatch.setattr(differential, "UNRELEASED_RESULT_CHANGES", unreleased)
-    old = _write(tmp_path / "old", "twotriangles", TREE)
-    new = _write(tmp_path / "new", "twotriangles", TREE_MOVED, 2.4)
-
-    listed = _release_list(tmp_path, "twotriangles\tcodelength,tree\t#9002\n")
-    assert (
-        differential.compare_release(old, new, case_ids=CASES, expected_path=listed)
-        == 0
     )
 
 

@@ -12,6 +12,7 @@
 
 namespace infomap {
 
+class InfoNode;
 class PartitionTree;
 
 // Checks in debug, sanitizer and fuzz builds, where INFOMAP_CHECK_INVARIANTS is set. Each throws
@@ -28,9 +29,19 @@ void checkCodelength(const PartitionTree& tree, double tracked, double priced, c
 // The same for the two-level partition that the search ended on
 void checkPartitionCodelength(const PartitionTree& tree);
 
+// Tell the observer, if there is one (see SearchObserver.h)
+void observeStart(const PartitionTree& tree);
+void observeStartWithin(const PartitionTree& tree, const InfoNode& parent, bool nodesAreModules, bool onlyLinked);
+void observeTree(const PartitionTree& tree, double codelength, const char* phase);
+void observeCodebook(const PartitionTree& tree, const InfoNode& module, double codelength, const char* phase);
+
 #else
 
 inline void checkInvariants(const PartitionTree& /*tree*/, const char* /*phase*/) {}
+inline void observeStart(const PartitionTree& /*tree*/) {}
+inline void observeStartWithin(const PartitionTree& /*tree*/, const InfoNode& /*parent*/, bool /*nodesAreModules*/, bool /*onlyLinked*/) {}
+inline void observeTree(const PartitionTree& /*tree*/, double /*codelength*/, const char* /*phase*/) {}
+inline void observeCodebook(const PartitionTree& /*tree*/, const InfoNode& /*module*/, double /*codelength*/, const char* /*phase*/) {}
 
 #endif
 

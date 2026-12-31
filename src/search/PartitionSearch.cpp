@@ -9,6 +9,7 @@
 
 #include "PartitionSearch.h"
 #include "tree/HierarchicalSearch.h"
+#include "SearchInvariants.h"
 #include "SearchLog.h"
 #include "TreeFlow.h"
 #include "tree/TwoLevelSearch.h"
@@ -114,12 +115,14 @@ void PartitionSearch::scoreNetwork(const Network& network)
     m_tree.objective().setNetworkProperties(network);
 
   m_tree.scoreLeafNodes();
+  observeStart(m_tree);
 }
 
 void PartitionSearch::initSubNetwork(const PartitionTree& source, InfoNode& module)
 {
   m_tree.makeLeafNodes(source, module, false);
   scoreSubNetwork();
+  observeStartWithin(m_tree, module, m_nodesAreModules, false);
 }
 
 void PartitionSearch::initSuperNetwork(PartitionTree& source, bool onlyLinkedModules)
@@ -127,6 +130,7 @@ void PartitionSearch::initSuperNetwork(PartitionTree& source, bool onlyLinkedMod
   m_tree.makeLeafNodes(source, source.root(), onlyLinkedModules);
   m_tree.objective().useModulesAsNodes(m_tree.root());
   scoreSubNetwork();
+  observeStartWithin(m_tree, source.root(), m_nodesAreModules, onlyLinkedModules);
 }
 
 void PartitionSearch::scoreSubNetwork()
