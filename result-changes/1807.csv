@@ -1,2 +1,0 @@
-version,flags,changes,description,issue,pr
-unreleased,,error,"A run that would write an output over its own input file through a path spelled with .. or through a symbolically linked directory, such as Infomap net.net ../dir -o network run in dir, stops with exit code 3 and keeps the input. It replaced the input and exited 0. POSIX only.",,1807
