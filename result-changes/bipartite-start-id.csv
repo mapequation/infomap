@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,Bipartite input whose start id is not the id of a node,,codelength partition flow,"The features were coded in place of the primary nodes, which got no flow.",1438,1487

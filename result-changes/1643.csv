@@ -1,2 +1,0 @@
-version,flags,changes,description,issue,pr
-unreleased,,error,"JavaScript: run() from @mapequation/infomap/node accepts a filename with a directory, such as data/network.net, and names the input and the outputs by its last part. It threw a filesystem error whose message was [object Object].",,1643

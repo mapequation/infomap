@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,--regularized on a state network with 1626 or more physical nodes,--regularized,codelength partition flow,"The prior was far too strong, about 1000 times at 1626 nodes.",,1645
