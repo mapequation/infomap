@@ -11,6 +11,7 @@
 #include "PartitionSearch.h"
 #include "TreeFlow.h"
 #include "../core/ColumnarStack.h"
+#include "../core/IdVector.h"
 #include "../core/InfoNode.h"
 #include "../utils/InfomapError.h"
 #include "../utils/Console.h"
@@ -173,9 +174,9 @@ namespace {
 
   void placeLeafNodesInStack(PartitionTree& tree, std::vector<NodePtr>& leafNodes, const ColumnarStack& stack)
   {
-    std::vector<std::vector<InfoNode*>> modules(static_cast<std::size_t>(stack.numLevels()));
+    IdVector<IdVector<InfoNode*>> modules(stack.numLevels());
     for (int level = 1; level <= stack.topLevel(); ++level)
-      modules[level].assign(static_cast<std::size_t>(stack.size(level)), nullptr);
+      modules[level] = IdVector<InfoNode*>(stack.size(level), nullptr);
 
     // The modules are made in the order that the leaf nodes come to them, each after its parent
     const std::function<InfoNode&(int, int)> moduleAt = [&](int level, int unit) -> InfoNode& {
