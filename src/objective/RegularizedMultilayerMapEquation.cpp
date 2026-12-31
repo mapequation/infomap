@@ -16,6 +16,67 @@
 
 namespace infomap {
 
+namespace {
+
+  /**
+   * The teleportation of a node by layer, zero in the layers that the node is not in.
+   *
+   * A state of a memory network can be in hundreds of layers, and to find each of them in every
+   * module that it may move to is most of the search. With this the layers of the module are read in
+   * order instead. It lasts as long as the visit to the node, and a thread has one at a time.
+   */
+  class TeleportationByLayer {
+  public:
+    explicit TeleportationByLayer(const std::vector<LayerTeleFlowData>& layers) : m_layers(layers), m_byLayer(storage())
+    {
+      if (!m_layers.empty() && m_byLayer.size() <= m_layers.back().layerId)
+        m_byLayer.resize(m_layers.back().layerId + 1);
+      for (const auto& layer : m_layers)
+        m_byLayer[layer.layerId] = layer;
+    }
+
+    ~TeleportationByLayer()
+    {
+      for (const auto& layer : m_layers)
+        m_byLayer[layer.layerId] = TeleportFlow();
+    }
+
+    TeleportationByLayer(const TeleportationByLayer&) = delete;
+    TeleportationByLayer& operator=(const TeleportationByLayer&) = delete;
+    TeleportationByLayer(TeleportationByLayer&&) = delete;
+    TeleportationByLayer& operator=(TeleportationByLayer&&) = delete;
+
+    // As addTeleportationWithinLayers(), and the sums are the same to the last bit
+    template <bool IsOld>
+    void addTo(const std::vector<LayerTeleFlowData>& moduleLayers, double& deltaEnter, double& deltaExit) const
+    {
+      const std::size_t numLayers = m_byLayer.size();
+      for (const LayerTeleFlowData& module : moduleLayers) {
+        if (module.layerId >= numLayers)
+          return;
+        const TeleportFlow& node = m_byLayer[module.layerId];
+        deltaEnter += (IsOld ? module.teleportFlow - node.teleportFlow : module.teleportFlow) * node.teleportWeight;
+        deltaExit += node.teleportFlow * (IsOld ? module.teleportWeight - node.teleportWeight : module.teleportWeight);
+      }
+    }
+
+  private:
+    // Kept between the nodes, as all layers would else be cleared for each
+    static std::vector<TeleportFlow>& storage()
+    {
+      static thread_local std::vector<TeleportFlow> byLayer;
+      return byLayer;
+    }
+
+    const std::vector<LayerTeleFlowData>& m_layers;
+    std::vector<TeleportFlow>& m_byLayer;
+  };
+
+  // To search for a layer in a long list takes about as long as to read this many
+  constexpr std::size_t kLayersPerSearch = 8;
+
+} // namespace
+
 // ===================================================
 // Init
 // ===================================================
@@ -57,15 +118,40 @@ void RegularizedMultilayerMapEquation<BaseEquation, Delta>::addTeleportationFlow
 {
   BaseEquation::addTeleportationFlow(current, moduleFlowData, moduleDeltaFlow);
 
+  const Layers& nodeLayers = this->tree().extras(current).layerTeleFlowData;
+  // The leaf nodes of a multilayer network are in one layer, which is found at once
+  if (nodeLayers.size() <= 4) {
+    for (const Delta& moduleDelta : moduleDeltaFlow) {
+      const unsigned int moduleIndex = moduleDelta.module;
+      double deltaEnter = 0;
+      double deltaExit = 0;
+      if (moduleIndex == current.index)
+        addTeleportationWithinLayers<true>(current, moduleIndex, deltaEnter, deltaExit);
+      else
+        addTeleportationWithinLayers<false>(current, moduleIndex, deltaEnter, deltaExit);
+      moduleDeltaFlow.add(moduleIndex, Delta(moduleIndex, deltaExit, deltaEnter));
+    }
+    return;
+  }
+
+  const TeleportationByLayer node(nodeLayers);
   for (const Delta& moduleDelta : moduleDeltaFlow) {
     const unsigned int moduleIndex = moduleDelta.module;
+    const Layers& moduleLayers = m_moduleLayerTeleFlowData[moduleIndex];
+    const bool isFewer = moduleLayers.size() < kLayersPerSearch * nodeLayers.size();
     double deltaEnter = 0;
     double deltaExit = 0;
-
-    if (moduleIndex == current.index)
-      addTeleportationWithinLayers<true>(current, moduleIndex, deltaEnter, deltaExit);
-    else
-      addTeleportationWithinLayers<false>(current, moduleIndex, deltaEnter, deltaExit);
+    if (moduleIndex == current.index) {
+      if (isFewer)
+        node.addTo<true>(moduleLayers, deltaEnter, deltaExit);
+      else
+        addTeleportationWithinLayers<true>(current, moduleIndex, deltaEnter, deltaExit);
+    } else {
+      if (isFewer)
+        node.addTo<false>(moduleLayers, deltaEnter, deltaExit);
+      else
+        addTeleportationWithinLayers<false>(current, moduleIndex, deltaEnter, deltaExit);
+    }
     moduleDeltaFlow.add(moduleIndex, Delta(moduleIndex, deltaExit, deltaEnter));
   }
 }
