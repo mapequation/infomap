@@ -2,6 +2,7 @@
 #include "config/Config.h"
 #include "utils/InfomapError.h"
 
+#include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
@@ -334,6 +335,58 @@ TEST_CASE("Lossy: reported codelength equals rate plus lambda times distortion [
     im.run();
     const double lambda = im.getConfig().lossyLambda;
     CHECK(im.codelength() == doctest::Approx(im.getLossyRate() + lambda * im.getLossyDistortion()).epsilon(1e-9));
+  }
+}
+
+TEST_CASE("Lossy: a step to the node itself counts in the transition entropy [fast][core][lossy]")
+{
+  // With everything in one noise module, the distortion is the sum over the nodes of their flow
+  // times the entropy of the next step, h = -sum P log2 P, where P(a, a) = w(a, a) / s(a).
+  struct Link {
+    unsigned int source;
+    unsigned int target;
+    double weight;
+  };
+  const std::vector<Link> links { { 1, 1, 3 }, { 1, 2, 1 }, { 2, 3, 1 }, { 3, 1, 2 }, { 3, 4, 1 }, { 4, 4, 0.5 }, { 4, 5, 2 } };
+
+  auto entropyOfStepFrom = [&](unsigned int node) {
+    double strength = 0.0;
+    double sum = 0.0;
+    for (const auto& link : links) {
+      if (link.source == node || link.target == node) {
+        strength += link.weight;
+        sum += link.weight * std::log2(link.weight);
+      }
+    }
+    return std::log2(strength) - sum / strength;
+  };
+  auto distortionWith = [&](const std::string& flags, const std::vector<double>& nodeWeights) {
+    InfomapWrapper im(defaultFlags("--lossy --lambda 1e-9 " + flags));
+    for (unsigned int node = 1; node <= nodeWeights.size(); ++node)
+      im.addNode(node, nodeWeights[node - 1]);
+    for (const auto& link : links)
+      im.addLink(link.source, link.target, link.weight);
+    im.run();
+    REQUIRE(im.numTopModules() == 1);
+    return im.getLossyDistortion();
+  };
+  auto expectedWith = [&](const std::vector<double>& nodeFlow) {
+    double sumFlow = 0.0;
+    double sum = 0.0;
+    for (unsigned int node = 1; node <= nodeFlow.size(); ++node) {
+      sumFlow += nodeFlow[node - 1];
+      sum += nodeFlow[node - 1] * entropyOfStepFrom(node);
+    }
+    return sum / sumFlow;
+  };
+
+  const std::vector<double> strengths { 6, 2, 4, 3.5, 2 };
+  const std::vector<double> otherFlow { 1, 5, 2, 4, 3 };
+  for (const std::string engine : { "", "--columnar" }) {
+    CAPTURE(engine);
+    CHECK(distortionWith(engine, strengths) == doctest::Approx(expectedWith(strengths)).epsilon(1e-9));
+    // The steps follow the links, also when the flow of the nodes is given
+    CHECK(distortionWith(engine + " --use-node-weights-as-flow", otherFlow) == doctest::Approx(expectedWith(otherFlow)).epsilon(1e-9));
   }
 }
 

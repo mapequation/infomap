@@ -12,6 +12,7 @@
 #include "LossyMapEquation.h"
 #include "../core/InfoEdge.h"
 #include "../core/InfoNode.h"
+#include "../network/StateNetwork.h"
 #include "../utils/InfomapError.h"
 #include "../utils/Log.h"
 
@@ -73,6 +74,18 @@ bool LossyMapEquation::isNoiseModule(const InfoNode& module) const
   return loss > m_lambda * module.objectiveData.lossyEntropy + 1e-12;
 }
 
+void LossyMapEquation::initLeafNodes(InfoNode& /*root*/, const StateNetwork& network)
+{
+  m_selfLinkFlow.clear();
+  network.forEachCodedLink([&](unsigned int source, unsigned int target, double flow) {
+    if (source != target)
+      return;
+    m_selfLinkFlow.resize(network.numNodes(), 0.0);
+    // The flow of a link between two nodes is that of the steps both ways, and a self-link has only one
+    m_selfLinkFlow[source] += 2 * flow;
+  });
+}
+
 void LossyMapEquation::initNetwork(InfoNode& root)
 {
   Base::initNetwork(root);
@@ -88,7 +101,8 @@ void LossyMapEquation::initNetwork(InfoNode& root)
 
   // Compute each leaf node's share of the Markov entropy rate, p_alpha * h_alpha,
   // and its plogp(p_alpha), from edge weights. h_alpha is the entropy of the walk's
-  // transition over the node's distinct neighbours, so aggregate edge weights per
+  // transition over the node itself, if it has a self-link, and its distinct
+  // neighbours, so aggregate edge weights per
   // neighbour first: an undirected edge may reach the node as both an out- and an
   // in-edge (when the input lists the link in both directions) and genuine parallel
   // edges may repeat a neighbour; summing per neighbour makes h_alpha independent of
@@ -115,6 +129,8 @@ void LossyMapEquation::initNetwork(InfoNode& root)
       addWeight(e);
     for (const InfoEdge& e : node.inEdges())
       addWeight(e);
+    if (!m_selfLinkFlow.empty() && node.isLeaf())
+      neighborWeight.push_back(m_selfLinkFlow[node.number]);
     double sumWLogW = 0.0;
     double strength = 0.0;
     for (double weight : neighborWeight) {
