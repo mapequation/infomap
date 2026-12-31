@@ -271,8 +271,6 @@ void RunSession::calculateFlow()
   // The flow calculation reads the weights from the links as they are stored after this, and
   // writes the flow beside them.
   m_network.finalizeLinks();
-  if (m_config.isRegularizedMemoryFlow())
-    m_network.addUnobservedStates();
   // The undirected coding reads a link a b and its opposite link b a as one link. The multilayer
   // expansion lists undirected links in both directions itself, so its links are read as entered.
   m_network.useUndirectedLinkView(m_config.flowModel == FlowModel::undirected && !m_config.isMultilayerNetwork());

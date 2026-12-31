@@ -34,7 +34,6 @@ namespace flow {
 
   void calcDirectedRegularizedFlow(FlowWorkspace&, const StateNetwork&, const Config&) noexcept;
   void calcUndirectedRegularizedFlow(FlowWorkspace&, const StateNetwork&, const Config&) noexcept;
-  // For a memory network with a state for what the input does not have, see addUnobservedStates()
   void calcDirectedRegularizedMemoryFlow(FlowWorkspace&, const StateNetwork&, const Config&);
   // Throws if this build is without the feature
   void calcDirectedRegularizedMultilayerFlow(FlowWorkspace&, const StateNetwork&, const Config&);

@@ -246,9 +246,12 @@ namespace reference {
         if (metaData != network.metaData().end())
           leaf.category = metaData->second.at(0);
         leaf.isOnRightSide = network.isBipartite() && node.physicalId >= network.bipartiteStartId();
-        leaf.teleportFlow = node.teleFlow;
-        leaf.teleportWeight = node.teleportWeight;
-        coding.teleportsWithinLayers = coding.teleportsWithinLayers || node.teleportsWithinLayer;
+        if (network.teleportGroups().empty()) {
+          leaf.teleportation.push_back({ node.teleportsInGroups ? node.layerId : 0, node.teleFlow, node.teleportWeight });
+        } else {
+          for (const auto& inGroup : network.teleportGroups().of(static_cast<unsigned int>(leaves.size())))
+            leaf.teleportation.push_back({ inGroup.group, inGroup.flow, inGroup.weight });
+        }
         leaves.push_back(leaf);
       }
 

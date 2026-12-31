@@ -16,8 +16,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <functional>
-#include <limits>
 #include <map>
 #include <numeric>
 #include <tuple>
@@ -29,219 +27,213 @@ namespace flow {
 
   namespace {
 
-    constexpr unsigned int notFound = std::numeric_limits<unsigned int>::max();
-
-    // The physical nodes of a memory network, and what its state nodes remember. All by position
-    // in the vectors of the flow workspace.
-    struct MemoryStates {
-      MemoryStates(const FlowWorkspace& data, const StateNetwork& network)
-          : physicalNode(data.numNodes)
+    /**
+     * The Bayesian prior of a memory network: a weak link from each state of a physical node j to each
+     * physical node k. For N physical nodes it has the weight ln(N) / N^2 for each of the N states that
+     * j can have, relative to the mean weight of the links out of j and into k.
+     *
+     * It leads to the state of k that remembers j, as an observed link does. A state remembers the node
+     * that its in-links come from. If several states of k have links from j, as in a network with longer
+     * memory, they share the prior link in proportion to the weight from there. If the network has no
+     * such state, the memory is broken: the prior is as likely to lead to any state that k has. The walk
+     * can then go on along observed links, which it could not from a state that is not in the data.
+     */
+    class MemoryPrior {
+    public:
+      MemoryPrior(const FlowWorkspace& data, const StateNetwork& network, const Config& config)
+          : m_physicalNode(data.numNodes)
       {
         std::map<unsigned int, unsigned int> indexOf;
         for (const unsigned int id : data.physicalIds(network))
           indexOf.emplace(id, 0);
         for (auto& index : indexOf)
-          index.second = numPhysicalNodes++;
-
-        std::vector<bool> hasLinks(data.numNodes, false);
-        std::vector<bool> hasInLinks(data.numNodes, false);
-        for (const auto& link : data.flowLinks) {
-          hasLinks[link.source] = hasLinks[link.target] = true;
-          hasInLinks[link.target] = true;
-        }
-        network.forEachMemoryLink([&](unsigned int source, unsigned int target) {
-          memoryLinks.push_back({ data.nodeIndices[source], data.nodeIndices[target], 0.0 });
-          hasLinks[memoryLinks.back().target] = true;
-          hasInLinks[memoryLinks.back().target] = true;
-        });
-
-        unobserved.assign(numPhysicalNodes, notFound);
-        numWithoutMemory.assign(numPhysicalNodes, 0);
-        withoutMemory.assign(data.numNodes, false);
+          index.second = m_numPhysicalNodes++;
+        m_numStates.assign(m_numPhysicalNodes, 0);
         data.forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int state) {
-          const unsigned int physical = physicalNode[state] = indexOf.at(node.physicalId);
-          if (!hasLinks[state] && unobserved[physical] == notFound) {
-            unobserved[physical] = state;
-          } else if (!hasInLinks[state]) {
-            withoutMemory[state] = true;
-            ++numWithoutMemory[physical];
-          }
+          m_physicalNode[state] = indexOf.at(node.physicalId);
+          ++m_numStates[m_physicalNode[state]];
         });
-      }
 
-      bool isUnobserved(unsigned int state) const { return unobserved[physicalNode[state]] == state; }
-
-      unsigned int numPhysicalNodes = 0;
-      std::vector<unsigned int> physicalNode; // of each state
-      // The state of each physical node that stands for all its states that the input does not have
-      std::vector<unsigned int> unobserved;
-      // The other states that no link leads to, so that nothing tells which node they remember
-      std::vector<bool> withoutMemory;
-      std::vector<unsigned int> numWithoutMemory; // of each physical node
-      std::vector<FlowLink> memoryLinks; // of weight 0, that only say what the target remembers
-    };
-
-    /**
-     * The Bayesian prior of a memory network: a weak link from each state of a physical node j to the
-     * state of each physical node k that remembers j. For N physical nodes it has the weight ln(N) / N^2,
-     * relative to the mean weight of the links out of j and into k. So a walk can take any step, but
-     * never lands in a state that remembers another node than the one it came from.
-     *
-     * Most of the N^2 states are not in the input. Those of a physical node have the links of the prior
-     * only, the same for all of them, so they are one state here and the flow is still exact.
-     *
-     * A state remembers the node that its in-links come from. If several states of k have links from
-     * j, as in a network with longer memory, they share the prior link from j in proportion to the weight
-     * from there. What a state without in-links remembers is not known, unless a link of weight 0 tells,
-     * and then all nodes are as likely.
-     */
-    class MemoryPrior {
-    public:
-      MemoryPrior(const MemoryStates& states, const std::vector<FlowLink>& links, const Config& config)
-          : m_states(states)
-      {
-        const unsigned int N = states.numPhysicalNodes;
-        LinkWeightPerNode outLinks(N);
-        LinkWeightPerNode inLinks(N);
-        double sumWeight = 0.0;
-        m_linkWeight.assign(states.physicalNode.size(), 0.0);
-        for (const auto& link : links) {
-          outLinks.add(states.physicalNode[link.source], link.flow);
-          inLinks.add(states.physicalNode[link.target], link.flow);
-          m_linkWeight[link.source] += link.flow;
-          sumWeight += link.flow;
-        }
-
-        std::vector<double> landing = inLinks.means();
-        const double sumMeanInWeight = std::accumulate(landing.cbegin(), landing.cend(), 0.0);
-        const double averageWeight = links.empty() ? 1.0 : sumWeight / static_cast<double>(links.size());
-        const double strength = config.regularizationStrength * std::log(N) / (static_cast<double>(N) * N);
-        m_priorWeight = outLinks.means();
-        for (auto& weight : m_priorWeight)
-          weight *= strength / averageWeight * sumMeanInWeight;
-        for (auto& weight : landing)
-          weight /= sumMeanInWeight;
-
-        divideLanding(landing, links);
+        setWeights(data.flowLinks, config);
+        setMemory(data.flowLinks);
         setRates(config.noSelfLinks);
       }
 
       double linkRate(unsigned int state) const { return m_linkRate[state]; }
       double teleportationRate(unsigned int state) const { return m_alpha[state]; }
-      const std::vector<double>& weightFromAnyNode() const { return m_weightFromAnyNode; }
+      // The share of what the prior takes from a node that the state does not remember
+      double weightWithoutMemory(unsigned int state) const { return m_landing[m_physicalNode[state]] / m_numStates[m_physicalNode[state]]; }
 
       // The flow that the prior takes to each state in a step
       void step(const std::vector<double>& flow, std::vector<double>& nextFlow)
       {
         const auto numStates = static_cast<unsigned int>(flow.size());
-        m_flowFrom.assign(m_states.numPhysicalNodes, 0.0);
+        m_flowFrom.assign(m_numPhysicalNodes, 0.0);
         double sumFlow = 0.0;
         for (unsigned int s = 0; s < numStates; ++s) {
           const double teleportation = m_alpha[s] * flow[s];
-          m_flowFrom[m_states.physicalNode[s]] += teleportation;
+          m_flowFrom[m_physicalNode[s]] += teleportation;
           sumFlow += teleportation;
         }
+        m_flowWithoutMemory.assign(m_numPhysicalNodes, sumFlow);
+        for (const auto& pair : m_pairs)
+          m_flowWithoutMemory[pair.target] -= m_flowFrom[pair.source];
         for (unsigned int s = 0; s < numStates; ++s)
-          nextFlow[s] = m_weightFromAnyNode[s] * sumFlow - m_weightFromItself[s] * m_alpha[s] * flow[s];
-        for (const auto& landing : m_landings)
-          nextFlow[landing.state] += landing.weight * m_flowFrom[landing.source];
-        // What the observed states take from the unobserved one is all of it if there are no others
-        for (const unsigned int s : m_states.unobserved) {
-          if (s != notFound)
-            nextFlow[s] = std::max(0.0, nextFlow[s]);
-        }
+          nextFlow[s] = weightWithoutMemory(s) * std::max(0.0, m_flowWithoutMemory[m_physicalNode[s]]) - m_weightFromItself[s] * m_alpha[s] * flow[s];
+        for (const auto& memory : m_memories)
+          nextFlow[memory.state] += memory.weight * m_flowFrom[memory.source];
+        for (double& next : nextFlow)
+          next = std::max(0.0, next);
       }
 
-      // Group 0 has the weights for flow from any node, and each physical node has a group with what
-      // is different for flow from there
+      /**
+       * All flow lands without memory in group 0. For each two nodes j and k where a state of k remembers
+       * j, that is taken back from the states of k, and given to those that remember. It is taken back in
+       * the group of what j sends, with an entry for each state of k, or in the group of what k gets, with
+       * one for each state of j, whichever has fewer. For a node k that most nodes are remembered in, it
+       * takes fewer entries to list those that are not, and leave k out of group 0.
+       */
       TeleportGroups groups(const std::vector<double>& teleportFlow, const std::vector<unsigned int>& stateOfNode) const
       {
-        std::vector<unsigned int> firstLanding(teleportFlow.size() + 1, 0);
-        for (const auto& landing : m_landings)
-          ++firstLanding[landing.state + 1];
-        std::partial_sum(firstLanding.begin(), firstLanding.end(), firstLanding.begin());
+        const auto numStates = static_cast<unsigned int>(teleportFlow.size());
+        const auto sentFrom = [](unsigned int node) { return 1 + node; };
+        const auto takenBackIn = [&](unsigned int node) { return 1 + m_numPhysicalNodes + node; };
+
+        // What the states of each physical node have in common, by node and then group
+        struct Common {
+          bool sends;
+          bool gets;
+        };
+        std::vector<std::map<unsigned int, Common>> common(m_numPhysicalNodes);
+        const std::vector<bool> listsOthers = whereMostAreRemembered();
+        for (unsigned int node = 0; node < m_numPhysicalNodes; ++node) {
+          common[node][sentFrom(node)].sends = true;
+          if (listsOthers[node]) {
+            for (unsigned int source = 0; source < m_numPhysicalNodes; ++source)
+              common[node][sentFrom(source)].gets = true;
+          }
+        }
+        for (const auto& pair : m_pairs) {
+          if (listsOthers[pair.target])
+            common[pair.target][sentFrom(pair.source)].gets = false;
+          else if (m_numStates[pair.target] <= m_numStates[pair.source]) {
+            common[pair.target][sentFrom(pair.source)].gets = true;
+          } else {
+            common[pair.source][takenBackIn(pair.target)].sends = true;
+            common[pair.target][takenBackIn(pair.target)].gets = true;
+          }
+        }
+        std::vector<unsigned int> firstMemory(numStates + 1, 0);
+        for (const auto& memory : m_memories)
+          ++firstMemory[memory.state + 1];
+        std::partial_sum(firstMemory.begin(), firstMemory.end(), firstMemory.begin());
 
         TeleportGroups groups;
-        groups.start.reserve(teleportFlow.size() + 1);
-        groups.entries.reserve(m_landings.size() + 2 * teleportFlow.size());
+        groups.start.reserve(numStates + 1);
         groups.start.push_back(0);
+        std::map<unsigned int, TeleportGroups::Entry> entries;
         for (const unsigned int s : stateOfNode) {
-          const unsigned int own = m_states.physicalNode[s];
-          double weightFromOwn = 0.0;
-          groups.entries.push_back({ 0, teleportFlow[s], m_weightFromAnyNode[s] });
-          for (unsigned int i = firstLanding[s]; i < firstLanding[s + 1]; ++i) {
-            const auto& landing = m_landings[i];
-            if (landing.source == own)
-              weightFromOwn = landing.weight;
-            else
-              groups.entries.push_back({ 1 + landing.source, 0.0, landing.weight });
+          const double weight = weightWithoutMemory(s);
+          const bool isInGroup0 = !listsOthers[m_physicalNode[s]];
+          entries.clear();
+          for (const auto& group : common[m_physicalNode[s]])
+            entries[group.first] = { group.first, group.second.sends ? teleportFlow[s] : 0.0, group.second.gets ? (isInGroup0 ? -weight : weight) : 0.0 };
+          for (unsigned int i = firstMemory[s]; i < firstMemory[s + 1]; ++i) {
+            const unsigned int group = sentFrom(m_memories[i].source);
+            auto& entry = entries.emplace(group, TeleportGroups::Entry { group, 0.0, 0.0 }).first->second;
+            entry.weight += m_memories[i].weight;
           }
-          groups.entries.push_back({ 1 + own, teleportFlow[s], weightFromOwn });
+          groups.entries.push_back({ 0, teleportFlow[s], isInGroup0 ? weight : 0.0 });
+          for (const auto& entry : entries) {
+            if (entry.second.flow != 0.0 || entry.second.weight != 0.0)
+              groups.entries.push_back(entry.second);
+          }
           groups.start.push_back(static_cast<unsigned int>(groups.entries.size()));
         }
         return groups;
       }
 
     private:
-      // How much more, or less, of the prior's flow from the source than from any node lands on a state
-      struct Landing {
-        unsigned int source; // Physical node
+      // Two physical nodes where a state of the target remembers the source
+      struct Pair {
+        unsigned int source;
+        unsigned int target;
+      };
+
+      // The share of the prior's flow from a physical node that lands on a state that remembers it
+      struct Memory {
+        unsigned int source;
         unsigned int state;
         double weight;
       };
 
-      // Divide what the prior takes to each physical node between its states
-      void divideLanding(const std::vector<double>& landing, const std::vector<FlowLink>& links)
+      std::vector<bool> whereMostAreRemembered() const
       {
-        const auto& physicalNode = m_states.physicalNode;
-        std::vector<double> restOfNode(landing); // What is left for the states with a known memory
-        m_weightFromAnyNode.assign(physicalNode.size(), 0.0);
-        for (unsigned int s = 0; s < physicalNode.size(); ++s) {
-          if (!m_states.withoutMemory[s])
-            continue;
-          const unsigned int k = physicalNode[s];
-          m_weightFromAnyNode[s] = landing[k] / std::max(m_states.numPhysicalNodes, m_states.numWithoutMemory[k]);
-          restOfNode[k] -= m_weightFromAnyNode[s];
+        std::vector<std::size_t> numToTakeBack(m_numPhysicalNodes, 0);
+        std::vector<std::size_t> numOthers(m_numPhysicalNodes, m_numPhysicalNodes);
+        for (const auto& pair : m_pairs) {
+          numToTakeBack[pair.target] += std::min(m_numStates[pair.source], m_numStates[pair.target]);
+          --numOthers[pair.target];
         }
-        for (unsigned int k = 0; k < m_states.numPhysicalNodes; ++k) {
-          restOfNode[k] = std::max(0.0, restOfNode[k]);
-          if (m_states.unobserved[k] != notFound)
-            m_weightFromAnyNode[m_states.unobserved[k]] = restOfNode[k];
+        std::vector<bool> isMost(m_numPhysicalNodes);
+        for (unsigned int node = 0; node < m_numPhysicalNodes; ++node)
+          isMost[node] = numOthers[node] * m_numStates[node] < numToTakeBack[node];
+        return isMost;
+      }
+
+      void setWeights(const std::vector<FlowLink>& links, const Config& config)
+      {
+        const auto N = static_cast<double>(m_numPhysicalNodes);
+        LinkWeightPerNode outLinks(m_numPhysicalNodes);
+        LinkWeightPerNode inLinks(m_numPhysicalNodes);
+        double sumWeight = 0.0;
+        m_linkWeight.assign(m_physicalNode.size(), 0.0);
+        for (const auto& link : links) {
+          outLinks.add(m_physicalNode[link.source], link.flow);
+          inLinks.add(m_physicalNode[link.target], link.flow);
+          m_linkWeight[link.source] += link.flow;
+          sumWeight += link.flow;
         }
 
-        // The weight of the links from each physical node to each state
-        m_landings.reserve(links.size() + m_states.memoryLinks.size());
+        m_landing = inLinks.means();
+        const double sumMeanInWeight = std::accumulate(m_landing.cbegin(), m_landing.cend(), 0.0);
+        const double averageWeight = links.empty() ? 1.0 : sumWeight / static_cast<double>(links.size());
+        const double strength = config.regularizationStrength * std::log(N) / (N * N);
+        m_priorWeight = outLinks.means();
+        for (auto& weight : m_priorWeight)
+          weight *= strength / averageWeight * sumMeanInWeight;
+        for (auto& weight : m_landing)
+          weight /= sumMeanInWeight;
+      }
+
+      void setMemory(const std::vector<FlowLink>& links)
+      {
+        m_memories.reserve(links.size());
         for (const auto& link : links)
-          m_landings.push_back({ physicalNode[link.source], link.target, link.flow });
-        for (const auto& link : m_states.memoryLinks)
-          m_landings.push_back({ physicalNode[link.source], link.target, 0.0 });
-        std::sort(m_landings.begin(), m_landings.end(), [&](const Landing& a, const Landing& b) {
-          return std::tie(physicalNode[a.state], a.source, a.state) < std::tie(physicalNode[b.state], b.source, b.state);
+          m_memories.push_back({ m_physicalNode[link.source], link.target, link.flow });
+        std::sort(m_memories.begin(), m_memories.end(), [&](const Memory& a, const Memory& b) {
+          return std::tie(m_physicalNode[a.state], a.source, a.state) < std::tie(m_physicalNode[b.state], b.source, b.state);
         });
-        std::size_t numMerged = 0;
-        for (const auto& landingOfLink : m_landings) {
-          if (numMerged > 0 && m_landings[numMerged - 1].source == landingOfLink.source && m_landings[numMerged - 1].state == landingOfLink.state)
-            m_landings[numMerged - 1].weight += landingOfLink.weight;
+        std::size_t numMemories = 0;
+        for (const auto& memory : m_memories) {
+          if (numMemories > 0 && m_memories[numMemories - 1].source == memory.source && m_memories[numMemories - 1].state == memory.state)
+            m_memories[numMemories - 1].weight += memory.weight;
           else
-            m_landings[numMerged++] = landingOfLink;
+            m_memories[numMemories++] = memory;
         }
-        m_landings.resize(numMerged);
+        m_memories.resize(numMemories);
 
-        // Those states share what else would go to the unobserved state
-        for (std::size_t i = 0; i < numMerged;) {
-          const unsigned int source = m_landings[i].source;
-          const unsigned int k = physicalNode[m_landings[i].state];
+        for (std::size_t i = 0; i < numMemories;) {
+          const Pair pair { m_memories[i].source, m_physicalNode[m_memories[i].state] };
           std::size_t end = i;
           double sumWeight = 0.0;
-          for (; end < numMerged && m_landings[end].source == source && physicalNode[m_landings[end].state] == k; ++end)
-            sumWeight += m_landings[end].weight;
-          const auto numStates = static_cast<double>(end - i);
+          for (; end < numMemories && m_memories[end].source == pair.source && m_physicalNode[m_memories[end].state] == pair.target; ++end)
+            sumWeight += m_memories[end].weight;
           for (; i < end; ++i)
-            m_landings[i].weight = restOfNode[k] * (sumWeight > 0 ? m_landings[i].weight / sumWeight : 1 / numStates);
-          if (m_states.unobserved[k] != notFound)
-            m_landings.push_back({ source, m_states.unobserved[k], -restOfNode[k] });
+            m_memories[i].weight *= m_landing[pair.target] / sumWeight;
+          m_pairs.push_back(pair);
         }
-        std::sort(m_landings.begin(), m_landings.end(), [](const Landing& a, const Landing& b) {
+        std::sort(m_memories.begin(), m_memories.end(), [](const Memory& a, const Memory& b) {
           return std::tie(a.state, a.source) < std::tie(b.state, b.source);
         });
       }
@@ -249,18 +241,21 @@ namespace flow {
       void setRates(bool noSelfLinks)
       {
         const auto numStates = static_cast<unsigned int>(m_linkWeight.size());
-        // Without self-links a state has no prior link to itself. That is no such link for an
-        // unobserved state, which stands for states that remember different nodes.
+        // Without self-links a state has no prior link to itself
         m_weightFromItself.assign(numStates, 0.0);
         if (noSelfLinks) {
-          m_weightFromItself = m_weightFromAnyNode;
-          for (const auto& landing : m_landings) {
-            if (landing.source == m_states.physicalNode[landing.state])
-              m_weightFromItself[landing.state] += landing.weight;
+          std::vector<bool> isRemembered(m_numPhysicalNodes, false); // By a state of the node itself
+          for (const auto& pair : m_pairs) {
+            if (pair.source == pair.target)
+              isRemembered[pair.source] = true;
           }
-          for (const unsigned int s : m_states.unobserved) {
-            if (s != notFound)
-              m_weightFromItself[s] = 0.0;
+          for (unsigned int s = 0; s < numStates; ++s) {
+            if (!isRemembered[m_physicalNode[s]])
+              m_weightFromItself[s] = weightWithoutMemory(s);
+          }
+          for (const auto& memory : m_memories) {
+            if (memory.source == m_physicalNode[memory.state])
+              m_weightFromItself[memory.state] = memory.weight;
           }
         }
 
@@ -268,7 +263,7 @@ namespace flow {
         m_linkRate.resize(numStates);
         for (unsigned int s = 0; s < numStates; ++s) {
           const double toOthers = 1 - m_weightFromItself[s];
-          const double priorWeight = m_priorWeight[m_states.physicalNode[s]] * toOthers;
+          const double priorWeight = m_priorWeight[m_physicalNode[s]] * toOthers;
           // 1 for a state without links, also at strength 0 where the prior has no weight either
           const double rate = m_linkWeight[s] > 0 ? priorWeight / (m_linkWeight[s] + priorWeight) : 1.0;
           m_linkRate[s] = 1 - rate;
@@ -278,15 +273,20 @@ namespace flow {
         }
       }
 
-      const MemoryStates& m_states;
+      // By position in the vectors of the flow workspace, as all states here
+      std::vector<unsigned int> m_physicalNode; // of each state, numbered from 0
+      unsigned int m_numPhysicalNodes = 0;
+      std::vector<unsigned int> m_numStates; // of each physical node
       std::vector<double> m_linkWeight; // out of each state
       std::vector<double> m_priorWeight; // out of each state of each physical node
-      std::vector<double> m_weightFromAnyNode;
+      std::vector<double> m_landing; // The share of the prior's flow that lands on each physical node
+      std::vector<Memory> m_memories;
+      std::vector<Pair> m_pairs;
       std::vector<double> m_weightFromItself; // that is no step
-      std::vector<Landing> m_landings;
       std::vector<double> m_alpha;
       std::vector<double> m_linkRate;
       std::vector<double> m_flowFrom; // each physical node in the last step
+      std::vector<double> m_flowWithoutMemory; // to each physical node in the last step
     };
 
     // The teleportation in and out of each state as a module of its own
@@ -324,8 +324,7 @@ namespace flow {
     data.method = "directed regularized flow with memory";
     data.teleportation = "recorded, Bayesian prior to the states that remember the last node";
 
-    const MemoryStates states(data, network);
-    MemoryPrior prior(states, data.flowLinks, config);
+    MemoryPrior prior(data, network, config);
 
     ListedLinks { data.flowLinks }.divideBySource(data.sumLinkOutWeight);
     const StepsByTarget steps(data.flowLinks, data.numNodes);
@@ -342,10 +341,12 @@ namespace flow {
 
     for (auto& link : data.flowLinks)
       link.flow *= prior.linkRate(link.source) * data.nodeFlow[link.source];
-    data.nodeTeleportWeights = prior.weightFromAnyNode();
+    data.nodeTeleportWeights.resize(data.numNodes);
     data.nodeTeleportFlow.resize(data.numNodes);
-    for (unsigned int i = 0; i < data.numNodes; ++i)
+    for (unsigned int i = 0; i < data.numNodes; ++i) {
+      data.nodeTeleportWeights[i] = prior.weightWithoutMemory(i);
       data.nodeTeleportFlow[i] = prior.teleportationRate(i) * data.nodeFlow[i];
+    }
     data.teleportGroups = prior.groups(data.nodeTeleportFlow, data.nodeIndices);
     setTeleportedEnterExitFlow(data);
   }

@@ -13,7 +13,7 @@
 #include "MapEquation.h"
 #include "MemMapEquation.h"
 
-#include <map>
+#include <algorithm>
 #include <vector>
 
 namespace infomap {
@@ -49,6 +49,14 @@ public:
   void consolidateModules(std::vector<InfoNode*>& modules) override;
 
 private:
+  using Layers = std::vector<LayerTeleFlowData>; // By ascending layer, as those of a node are
+
+  template <typename Iterator>
+  static Iterator positionOf(Iterator begin, Iterator end, unsigned int layerId)
+  {
+    return std::lower_bound(begin, end, layerId, [](const LayerTeleFlowData& layer, unsigned int id) { return layer.layerId < id; });
+  }
+
   void initPartitionLayerTeleFlowData(std::vector<InfoNode*>& nodes);
 
   // Add what the teleportation within layers between a node and a module brings to a delta. The old
@@ -57,13 +65,16 @@ private:
   template <bool IsOld>
   void addTeleportationWithinLayers(const InfoNode& current, unsigned int moduleIndex, double& deltaEnter, double& deltaExit) const
   {
-    const LayerTeleFlowMap& moduleLayers = m_moduleLayerTeleFlowData[moduleIndex];
+    const Layers& moduleLayers = m_moduleLayerTeleFlowData[moduleIndex];
+    auto moduleLayer = moduleLayers.begin();
     // The node has several layers if it is a module, as in coarse-tuning
     for (const LayerTeleFlowData& node : this->tree().extras(current).layerTeleFlowData) {
-      const auto moduleLayer = moduleLayers.find(node.layerId);
+      moduleLayer = positionOf(moduleLayer, moduleLayers.end(), node.layerId);
       if (moduleLayer == moduleLayers.end())
+        return;
+      if (moduleLayer->layerId != node.layerId)
         continue;
-      const TeleportFlow& module = moduleLayer->second;
+      const TeleportFlow& module = *moduleLayer;
       deltaEnter += (IsOld ? module.teleportFlow - node.teleportFlow : module.teleportFlow) * node.teleportWeight;
       deltaExit += node.teleportFlow * (IsOld ? module.teleportWeight - node.teleportWeight : module.teleportWeight);
     }
@@ -72,9 +83,7 @@ private:
   void addLayerTeleFlow(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& layerTeleFlowData);
   void removeLayerTeleFlow(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& layerTeleFlowData);
 
-  using LayerTeleFlowMap = std::map<unsigned int, LayerTeleFlowData>;
-
-  std::vector<LayerTeleFlowMap> m_moduleLayerTeleFlowData; // vector[moduleID] map<layerID, layer teleport flow>
+  std::vector<Layers> m_moduleLayerTeleFlowData; // By module
 };
 
 // For state nodes, where those of a physical node that are in the same module share a codeword

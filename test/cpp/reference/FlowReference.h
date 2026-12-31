@@ -170,6 +170,9 @@ namespace reference {
     // that lands on each node: of all in the network, or of that within its layer
     Vector teleports;
     Vector landings;
+    // How often it teleports from one node to another, if where it lands depends on where it starts.
+    // Empty otherwise.
+    Matrix teleportSteps;
   };
 
   // Each step is taken in proportion to the weights
@@ -366,6 +369,68 @@ namespace reference {
     const PriorLinks priorLinks(network, std::vector<unsigned int>(n, 0), Vector(n, prior.strength * connectivity), prior.haveSelfLinks);
     const Vector visits = stationaryFlow(stepProbabilities(sumOf(network.weight, priorLinks.weight)));
     return walkWithPrior(visits, network.weight, priorLinks, prior.haveSelfLinks);
+  }
+
+  /**
+   * The same for a memory network, where a state node also tells which physical node the walk came
+   * from. That is the node that the links to it come from.
+   *
+   * The prior is a link from each state node to each physical node. One from node j to node k has the
+   * connectivity ln(N) / N^2, as each node has N states if each can be remembered, and the mean weights
+   * are those of the links of the physical nodes. It leads to the state nodes of k that remember j. If
+   * several do, they divide it by the weight of the links to them from j, and if none does, all state
+   * nodes of k divide it equally.
+   */
+  inline Flow regularizedMemoryFlow(const WalkedNetwork& network, const std::vector<unsigned int>& physicalIds, const Prior& prior)
+  {
+    const std::size_t n = network.weight.size();
+    const std::size_t numIds = *std::max_element(physicalIds.begin(), physicalIds.end()) + 1;
+    std::vector<unsigned int> numStates(numIds, 0), numOutLinks(numIds, 0), numInLinks(numIds, 0);
+    Vector outWeights(numIds, 0.0), inWeights(numIds, 0.0);
+    Matrix fromNode(std::max(n, numIds)); // The weight to each state node from each physical node
+    for (std::size_t a = 0; a < n; ++a) {
+      const unsigned int j = physicalIds[a];
+      ++numStates[j];
+      numOutLinks[j] += network.numOutLinks[a];
+      numInLinks[j] += network.numInLinks[a];
+      outWeights[j] += network.weight.rowSum(a);
+      inWeights[j] += network.weight.columnSum(a);
+      for (std::size_t b = 0; b < n; ++b)
+        fromNode(j, b) += network.weight(a, b);
+    }
+    const double physical = static_cast<double>(numIds - std::count(numStates.begin(), numStates.end(), 0u));
+    const double connectivity = prior.strength * std::log(physical) / (physical * physical);
+    const double meanWeight = network.weight.sum() / sumOf(numOutLinks);
+    const std::vector<unsigned int> oneGroup(numIds, 0);
+    const Vector meanOut = meanWeights(outWeights, numOutLinks, oneGroup);
+    const Vector meanIn = meanWeights(inWeights, numInLinks, oneGroup);
+
+    Matrix priorLinks(n);
+    for (std::size_t a = 0; a < n; ++a) {
+      const unsigned int j = physicalIds[a];
+      for (std::size_t b = 0; b < n; ++b) {
+        const unsigned int k = physicalIds[b];
+        double fromJToK = 0.0;
+        for (std::size_t other = 0; other < n; ++other)
+          fromJToK += physicalIds[other] == k ? fromNode(j, other) : 0.0;
+        const double share = fromJToK > 0.0 ? fromNode(j, b) / fromJToK : 1.0 / numStates[k];
+        if (prior.haveSelfLinks || a != b)
+          priorLinks(a, b) = connectivity * meanOut[j] * meanIn[k] / meanWeight * share;
+      }
+    }
+    const Matrix all = stepProbabilities(sumOf(network.weight, priorLinks));
+    Flow flow;
+    flow.visits = stationaryFlow(all);
+    flow.steps = Matrix(n);
+    flow.teleportSteps = Matrix(n);
+    for (std::size_t a = 0; a < n; ++a) {
+      const double sum = network.weight.rowSum(a) + priorLinks.rowSum(a);
+      for (std::size_t b = 0; b < n; ++b) {
+        flow.steps(a, b) = flow.visits[a] * network.weight(a, b) / sum;
+        flow.teleportSteps(a, b) = flow.visits[a] * priorLinks(a, b) / sum;
+      }
+    }
+    return flow;
   }
 
   // ------------------------------------ Multilayer ------------------------------------

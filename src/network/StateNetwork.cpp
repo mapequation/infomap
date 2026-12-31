@@ -144,34 +144,6 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId)
   return physNode;
 }
 
-void StateNetwork::addUnobservedStates()
-{
-  finalizeLinks();
-  std::vector<bool> hasLinks(m_nodes.size(), false);
-  m_links.forEach([&](unsigned int source, unsigned int target, double, double) {
-    hasLinks[source] = hasLinks[target] = true;
-  });
-  forEachMemoryLink([&](unsigned int, unsigned int target) { hasLinks[target] = true; });
-  std::map<unsigned int, bool> hasUnobservedState; // By physical node
-  std::size_t index = 0;
-  for (const auto& node : m_nodes)
-    hasUnobservedState[node.second.physicalId] |= !hasLinks[index++];
-
-  std::vector<unsigned int> ids;
-  for (const auto& physicalNode : hasUnobservedState) {
-    if (physicalNode.second)
-      continue;
-    if (m_nodes.maxId() == std::numeric_limits<unsigned int>::max())
-      throw std::runtime_error("The regularized flow adds a state to each physical node of a memory network, but there are no state ids left after the largest one. Use smaller state ids.");
-    StateNode state(m_nodes.maxId() + 1, physicalNode.first);
-    state.weight = 0.0; // It takes no part in a later run without the prior
-    m_nodes.emplace(state.id, state);
-    m_knownNodeIds.insert(state.id, m_nodes.size());
-    ids.push_back(state.id);
-  }
-  m_links.addNodesWithoutLinks(ids);
-}
-
 void StateNetwork::releasePhysicalNodes()
 {
   m_physNodes.clear();
@@ -229,8 +201,6 @@ bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, double 
 
   if (weight < m_weightThreshold || weight == 0) {
     m_links.countIgnored(weight);
-    if (weight == 0 && m_input.haveMemory)
-      m_memoryLinks.emplace_back(sourceId, targetId);
     return false;
   }
   if (sourceId == targetId && m_skipSelfLinks) {
@@ -262,7 +232,6 @@ bool StateNetwork::removeLink(unsigned int sourceId, unsigned int targetId)
 void StateNetwork::clearLinks()
 {
   m_links.release();
-  m_memoryLinks.clear();
   m_nodeMarkovTimes.clear();
 }
 
@@ -280,7 +249,6 @@ void StateNetwork::clear()
   m_nodes.clear();
   m_knownNodeIds.clear();
   m_links.clear();
-  m_memoryLinks.clear();
   m_physNodes.clear();
   m_knownPhysIds.clear();
   m_names.clear();

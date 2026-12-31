@@ -1426,233 +1426,40 @@ TEST_CASE("A multilayer network runs again with and without the regularized flow
   }
 }
 
-// A step i -> j -> k of a walk that remembers one node, and how many times it was seen
-struct MemoryStep {
-  unsigned int from, at, to;
-  double weight;
-};
-
-struct MemoryNetwork {
-  unsigned int numNodes;
-  std::vector<MemoryStep> steps;
-  std::map<std::pair<unsigned int, unsigned int>, unsigned int> stateIds; // Of (i, j), at j and from i
-
-  // Add the state nodes and links to im. A link of weight 0 tells what a state remembers that no step
-  // leads to, if some state of that node can be its source.
-  void addTo(InfomapWrapper& im)
-  {
-    for (const auto& step : steps) {
-      stateIds.emplace(std::make_pair(step.from, step.at), 0);
-      stateIds.emplace(std::make_pair(step.at, step.to), 0);
-    }
-    unsigned int id = 0;
-    for (auto& state : stateIds) {
-      state.second = ++id;
-      im.addStateNode(state.second, state.first.second + 1);
-    }
-    for (const auto& step : steps)
-      im.addLink(stateIds.at({ step.from, step.at }), stateIds.at({ step.at, step.to }), step.weight);
-    for (const auto& state : stateIds) {
-      const auto isAtRemembered = [&](const auto& other) { return other.first.second == state.first.first; };
-      const auto source = std::find_if(stateIds.begin(), stateIds.end(), isAtRemembered);
-      REQUIRE(source != stateIds.end());
-      im.addLink(source->second, state.second, 0.0);
-    }
-  }
-};
-
-// The flow on the links between all N^2 states (i, j), also those that are not in the input. The prior
-// link from (i, j) to (j, k) has weight ln(N) / N^2, times the mean weight of the links out of j and
-// that of the links into k, relative to that of all links.
-Matrix flowBetweenAllMemoryStates(const MemoryNetwork& network, double strength)
+TEST_CASE("The prior of a memory network leads to the states that remember the source, or to any if none does [fast][core][flow][mem]")
 {
-  const unsigned int N = network.numNodes;
-  std::vector<double> meanOut(N, 0.0);
-  std::vector<double> meanIn(N, 0.0);
-  double meanWeight = 0.0;
-  const auto numSteps = static_cast<double>(network.steps.size());
-  for (unsigned int j = 0; j < N; ++j) {
-    double numOut = 0;
-    double numIn = 0;
-    for (const auto& step : network.steps) {
-      meanOut[j] += step.at == j ? step.weight : 0.0;
-      meanIn[j] += step.to == j ? step.weight : 0.0;
-      numOut += step.at == j ? 1 : 0;
-      numIn += step.to == j ? 1 : 0;
-    }
-    REQUIRE(numOut > 0);
-    REQUIRE(numIn > 0);
-    meanOut[j] /= numOut;
-    meanIn[j] /= numIn;
-  }
-  for (const auto& step : network.steps)
-    meanWeight += step.weight / numSteps;
-
-  Matrix transition(N * N, std::vector<double>(N * N, 0.0));
-  for (const auto& step : network.steps)
-    transition[step.from * N + step.at][step.at * N + step.to] = step.weight;
-  for (unsigned int i = 0; i < N; ++i) {
-    for (unsigned int j = 0; j < N; ++j) {
-      auto& row = transition[i * N + j];
-      for (unsigned int k = 0; k < N; ++k)
-        row[j * N + k] += strength * std::log(N) / (N * N) / meanWeight * meanOut[j] * meanIn[k];
-      const double sum = std::accumulate(row.begin(), row.end(), 0.0);
-      for (auto& weight : row)
-        weight /= sum;
-    }
-  }
-  std::vector<double> flow(N * N, 1.0 / (N * N));
-  for (unsigned int iteration = 0; iteration < 5000; ++iteration) {
-    std::vector<double> next(N * N, 0.0);
-    for (unsigned int s = 0; s < N * N; ++s) {
-      for (unsigned int t = 0; t < N * N; ++t)
-        next[t] += flow[s] * transition[s][t];
-    }
-    flow = next;
-  }
-  for (unsigned int s = 0; s < N * N; ++s) {
-    for (auto& step : transition[s])
-      step *= flow[s];
-  }
-  return transition;
-}
-
-// The two-level codelength of a walk with this flow between its states
-double twoLevelCodelength(const Matrix& flow, const std::vector<unsigned int>& moduleOf, const std::vector<unsigned int>& nodeOf)
-{
-  std::map<unsigned int, double> enter;
-  std::map<unsigned int, double> exit;
-  std::map<unsigned int, std::map<unsigned int, double>> visits;
-  for (std::size_t s = 0; s < flow.size(); ++s) {
-    for (std::size_t t = 0; t < flow.size(); ++t) {
-      visits[moduleOf[t]][nodeOf[t]] += flow[s][t];
-      if (moduleOf[s] != moduleOf[t]) {
-        exit[moduleOf[s]] += flow[s][t];
-        enter[moduleOf[t]] += flow[s][t];
-      }
-    }
-  }
-  double sumEnter = 0.0;
-  double codelength = 0.0;
-  for (const auto& module : visits) {
-    const double exitFlow = exit[module.first];
-    sumEnter += enter[module.first];
-    codelength -= infomap::infomath::plogp(enter[module.first]) + infomap::infomath::plogp(exitFlow);
-    double use = exitFlow;
-    for (const auto& node : module.second) {
-      codelength -= infomap::infomath::plogp(node.second);
-      use += node.second;
-    }
-    codelength += infomap::infomath::plogp(use);
-  }
-  return codelength + infomap::infomath::plogp(sumEnter);
-}
-
-TEST_CASE("The regularized flow of a memory network is that of the walk between all its possible states [fast][core][flow][mem]")
-{
-  // Two groups of nodes, 0 to 3 and 3 to 6, where what comes to node 3 from a group goes back to it.
-  // Nothing leads to (0, 2), which the links of weight 0 tell the memory of.
-  MemoryNetwork network { 7, {}, {} };
-  for (const unsigned int first : { 0u, 3u }) {
-    for (unsigned int i = 0; i < 4; ++i) {
-      network.steps.push_back({ first + i, first + (i + 1) % 4, first + (i + 2) % 4, 3.0 + i });
-      network.steps.push_back({ first + (i + 1) % 4, first + i, first + (i + 3) % 4, 2.0 });
-      network.steps.push_back({ first + i, first + (i + 1) % 4, first + i, 1.0 });
-    }
-  }
-  network.steps.push_back({ 0, 2, 1, 4.0 });
-
-  for (const std::string engine : { "", " --columnar" }) {
-    for (const double strength : { 1.0, 0.1 }) {
-      for (const double unit : { 1.0, 1000.0 }) {
-        CAPTURE(engine);
-        CAPTURE(strength);
-        CAPTURE(unit);
-        MemoryNetwork scaled = network;
-        for (auto& step : scaled.steps)
-          step.weight *= unit;
-        InfomapWrapper im(infomap::test::defaultFlags("--directed --regularized --two-level --regularization-strength " + std::to_string(strength) + engine));
-        scaled.addTo(im);
-        REQUIRE(scaled.stateIds.count({ 0, 2 }) == 1);
-        im.run();
-        infomap::test::checkRunSanity(im);
-        CHECK(im.numLeafNodes() == scaled.stateIds.size() + scaled.numNodes);
-
-        // The states that are not in the input are one state of their node
-        const unsigned int N = scaled.numNodes;
-        std::map<unsigned int, unsigned int> unobservedStateAt;
-        std::map<unsigned int, double> flowOfState;
-        std::map<unsigned int, unsigned int> moduleOfState;
-        for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
-          flowOfState[(*it).stateId] = (*it).data.flow;
-          moduleOfState[(*it).stateId] = it.moduleIndex();
-          if ((*it).stateId > scaled.stateIds.size())
-            unobservedStateAt[(*it).physicalId - 1] = (*it).stateId;
-        }
-        REQUIRE(unobservedStateAt.size() == N);
-
-        const Matrix expected = flowBetweenAllMemoryStates(scaled, strength);
-        std::map<unsigned int, double> expectedFlow;
-        std::vector<unsigned int> moduleOf;
-        std::vector<unsigned int> nodeOf;
-        for (unsigned int s = 0; s < N * N; ++s) {
-          const auto state = scaled.stateIds.find({ s / N, s % N });
-          const auto id = state != scaled.stateIds.end() ? state->second : unobservedStateAt.at(s % N);
-          for (unsigned int t = 0; t < N * N; ++t)
-            expectedFlow[id] += expected[t][s];
-          moduleOf.push_back(moduleOfState.at(id));
-          nodeOf.push_back(s % N);
-        }
-        for (const auto& state : expectedFlow)
-          CHECK(flowOfState.at(state.first) == doctest::Approx(state.second).epsilon(1e-9));
-        CHECK(im.codelength() == doctest::Approx(twoLevelCodelength(expected, moduleOf, nodeOf)).epsilon(1e-9));
-        if (strength < 1.0)
-          CHECK(im.numTopModules() > 1);
-      }
-    }
-  }
-}
-
-TEST_CASE("The prior of a memory network divides a node between the states that can remember the source [fast][core][flow][mem]")
-{
-  // Physical node 1 has states 1 and 2, and node 2 has states 3 to 6. States 3 and 4 have links from
-  // node 1, with weight 3 and 1. Nothing leads to state 5, and state 6 has no links.
+  // Physical node 1 has states 1 and 2, node 2 has states 3 to 6 and node 3 has state 7. States 3 and
+  // 4 have links from node 1, with weight 3 and 1. Nothing leads to state 5, and state 6 has no links.
+  const std::array<unsigned int, 7> nodeOf { 0, 0, 1, 1, 1, 1, 2 };
+  const std::vector<std::array<double, 3>> links { { 1, 3, 1.0 }, { 2, 3, 2.0 }, { 2, 4, 1.0 }, { 3, 1, 2.0 }, { 4, 1, 2.0 }, { 4, 2, 1.0 }, { 5, 7, 5.0 }, { 7, 2, 2.0 } };
+  // From node 1 to its own states: none remembers it. To node 2: states 3 and 4 do. To node 3: none does.
+  // From node 2: states 1 and 2 have the weights 4 and 1 from there, and state 7 is the only one of node 3.
+  // From node 3: only state 2 remembers it.
+  const std::array<std::array<double, 7>, 3> share { { { 0.5, 0.5, 0.75, 0.25, 0, 0, 1 }, { 0.8, 0.2, 0.25, 0.25, 0.25, 0.25, 1 }, { 0, 1, 0.25, 0.25, 0.25, 0.25, 1 } } };
+  const double meanWeight = 16.0 / 8;
+  const std::array<double, 3> meanOut { 4.0 / 3, 10.0 / 4, 2.0 };
+  const std::array<double, 3> meanIn { 7.0 / 4, 4.0 / 3, 5.0 };
   for (const bool noSelfLinks : { false, true }) {
     CAPTURE(noSelfLinks);
     InfomapWrapper im(infomap::test::defaultFlags(std::string("--directed --regularized --no-infomap") + (noSelfLinks ? " --no-self-links" : "")));
-    im.addStateNode(1, 1);
-    im.addStateNode(2, 1);
-    for (unsigned int id = 3; id <= 6; ++id)
-      im.addStateNode(id, 2);
-    const std::vector<std::array<double, 3>> links { { 1, 3, 1.0 }, { 2, 3, 2.0 }, { 2, 4, 1.0 }, { 3, 1, 2.0 }, { 4, 1, 2.0 }, { 4, 2, 1.0 }, { 5, 2, 5.0 } };
-    for (const auto& link : links)
-      im.addLink(static_cast<unsigned int>(link[0]), static_cast<unsigned int>(link[1]), link[2]);
-    im.run();
-
-    // State 6 stands for the states that are not in the input, and node 1 gets one for that, state 7
-    REQUIRE(im.network().numNodes() == 7);
-    CHECK(im.network().nodes().at(7).physicalId == 1);
-
-    // Links out of node 1 have mean weight 4/3, and out of node 2 they have 10/4. Into the nodes it is the
-    // other way around.
-    const double meanWeight = 14.0 / 7;
-    const std::array<double, 2> meanOut { 4.0 / 3, 10.0 / 4 };
-    const std::array<double, 2> meanIn { 10.0 / 4, 4.0 / 3 };
-    // From node 1 to its own states: none remembers it but the one that is not in the input. To node 2:
-    // state 5 can remember either of the two nodes, and states 3 and 4 divide the rest. From node 2 the same way.
-    const std::array<std::array<double, 7>, 2> share { { { 0, 0, 0.5 * 3 / 4, 0.5 / 4, 0.5, 0, 1 }, { 4.0 / 10, 6.0 / 10, 0, 0, 0.5, 0.5, 0 } } };
-    const std::array<unsigned int, 7> nodeOf { 0, 0, 1, 1, 1, 1, 0 };
+    for (unsigned int s = 0; s < 7; ++s)
+      im.addStateNode(s + 1, nodeOf[s] + 1);
     Matrix transition(7, std::vector<double>(7, 0.0));
-    for (const auto& link : links)
-      transition[static_cast<unsigned int>(link[0]) - 1][static_cast<unsigned int>(link[1]) - 1] = link[2];
+    for (const auto& link : links) {
+      const auto source = static_cast<unsigned int>(link[0]);
+      const auto target = static_cast<unsigned int>(link[1]);
+      im.addLink(source, target, link[2]);
+      transition[source - 1][target - 1] = link[2];
+    }
+    im.run();
+    REQUIRE(im.network().numNodes() == 7);
+
     for (unsigned int s = 0; s < 7; ++s) {
       for (unsigned int t = 0; t < 7; ++t) {
-        // An unobserved state stands for several, so that its links to itself are between different states
-        if (!noSelfLinks || s != t || s >= 5)
-          transition[s][t] += std::log(2) / 4 / meanWeight * meanOut[nodeOf[s]] * meanIn[nodeOf[t]] * share[nodeOf[s]][t];
+        if (!noSelfLinks || s != t)
+          transition[s][t] += std::log(3) / 9 / meanWeight * meanOut[nodeOf[s]] * meanIn[nodeOf[t]] * share[nodeOf[s]][t];
       }
     }
-
     double sumFlow = 0.0;
     for (unsigned int t = 0; t < 7; ++t) {
       double landing = 0.0;
@@ -1673,9 +1480,7 @@ TEST_CASE("A memory network runs again with and without the regularized flow [fa
     im.run("--two-level --no-infomap --directed " + flags);
     std::map<unsigned int, double> flow;
     for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
-      // The states that the regularized flow added are there without links in the runs after
-      if ((*it).data.flow > 0)
-        flow[(*it).stateId] = (*it).data.flow;
+      flow[(*it).stateId] = (*it).data.flow;
     }
     return std::make_pair(im.codelength(), flow);
   };
@@ -1695,26 +1500,12 @@ TEST_CASE("A memory network runs again with and without the regularized flow [fa
   }
 }
 
-TEST_CASE("The regularized flow of a memory network refuses what it can not do [fast][core][flow][mem]")
+TEST_CASE("The regularized flow of a memory network refuses meta data [fast][core][flow][mem]")
 {
-  SUBCASE("no ids left for more states")
-  {
-    InfomapWrapper im(infomap::test::defaultFlags("--directed --regularized"));
-    im.addStateNode(1, 1);
-    im.addStateNode(std::numeric_limits<unsigned int>::max(), 1);
-    im.addStateNode(2, 2);
-    im.addLink(1, 2);
-    im.addLink(2, 1);
-    im.addLink(2, std::numeric_limits<unsigned int>::max());
-    CHECK_THROWS_WITH_AS(im.run(), doctest::Contains("no state ids left"), std::runtime_error);
-  }
-  SUBCASE("meta data")
-  {
-    InfomapWrapper im(infomap::test::defaultFlags("--directed --regularized"));
-    im.readInputData(infomap::test::repoPath("examples/networks/states.net"));
-    im.network().addMetaData(1, 1);
-    CHECK_THROWS_WITH(im.run(), doctest::Contains("does not support meta data"));
-  }
+  InfomapWrapper im(infomap::test::defaultFlags("--directed --regularized"));
+  im.readInputData(infomap::test::repoPath("examples/networks/states.net"));
+  im.network().addMetaData(1, 1);
+  CHECK_THROWS_WITH(im.run(), doctest::Contains("does not support meta data"));
 }
 
 TEST_CASE("Regularized multilayer asymmetric flow matches analytic prior-strength sample [fast][core][flow]")

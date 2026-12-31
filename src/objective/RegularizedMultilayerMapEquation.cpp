@@ -10,7 +10,9 @@
 #include "RegularizedMultilayerMapEquation.h"
 #include "../core/InfoNode.h"
 
+#include <algorithm>
 #include <stdexcept>
+#include <vector>
 
 namespace infomap {
 
@@ -88,27 +90,40 @@ void RegularizedMultilayerMapEquation<BaseEquation, Delta>::updateCodelengthOnMo
 template <typename BaseEquation, typename Delta>
 void RegularizedMultilayerMapEquation<BaseEquation, Delta>::addLayerTeleFlow(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& layerTeleFlowData)
 {
-  auto& moduleLayerTeleFlowData = m_moduleLayerTeleFlowData[moduleIndex];
-  for (const auto& layerData : layerTeleFlowData) {
-    auto& moduleLayerData = moduleLayerTeleFlowData[layerData.layerId];
-    moduleLayerData.layerId = layerData.layerId;
-    moduleLayerData += layerData;
+  Layers& moduleLayers = m_moduleLayerTeleFlowData[moduleIndex];
+  if (moduleLayers.empty()) {
+    moduleLayers = layerTeleFlowData;
+    return;
   }
+  const auto numLayers = static_cast<Layers::difference_type>(moduleLayers.size());
+  auto position = moduleLayers.begin();
+  for (const auto& layerData : layerTeleFlowData) {
+    const auto end = moduleLayers.begin() + numLayers;
+    position = positionOf(position, end, layerData.layerId);
+    if (position != end && position->layerId == layerData.layerId) {
+      *position += layerData;
+      continue;
+    }
+    // The layers that the module lacks are put last, and then in order
+    const auto index = position - moduleLayers.begin();
+    moduleLayers.push_back(layerData);
+    position = moduleLayers.begin() + index;
+  }
+  std::inplace_merge(moduleLayers.begin(), moduleLayers.begin() + numLayers, moduleLayers.end(), [](const LayerTeleFlowData& a, const LayerTeleFlowData& b) { return a.layerId < b.layerId; });
 }
 
 template <typename BaseEquation, typename Delta>
 void RegularizedMultilayerMapEquation<BaseEquation, Delta>::removeLayerTeleFlow(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& layerTeleFlowData)
 {
-  auto& moduleLayerTeleFlowData = m_moduleLayerTeleFlowData[moduleIndex];
+  Layers& moduleLayers = m_moduleLayerTeleFlowData[moduleIndex];
+  auto position = moduleLayers.begin();
   for (const auto& layerData : layerTeleFlowData) {
-    auto it = moduleLayerTeleFlowData.find(layerData.layerId);
-    if (it == moduleLayerTeleFlowData.end())
+    position = positionOf(position, moduleLayers.end(), layerData.layerId);
+    if (position == moduleLayers.end() || position->layerId != layerData.layerId)
       throw std::length_error("Couldn't find old module layer teleport data.");
-
-    it->second -= layerData;
-    if (it->second.isEmpty())
-      moduleLayerTeleFlowData.erase(it);
+    *position -= layerData;
   }
+  moduleLayers.erase(std::remove_if(moduleLayers.begin(), moduleLayers.end(), [](const LayerTeleFlowData& layer) { return layer.isEmpty(); }), moduleLayers.end());
 }
 
 template <typename BaseEquation, typename Delta>
@@ -119,11 +134,7 @@ void RegularizedMultilayerMapEquation<BaseEquation, Delta>::consolidateModules(s
   for (unsigned int moduleIndex = 0; moduleIndex < modules.size(); ++moduleIndex) {
     if (modules[moduleIndex] == nullptr)
       continue;
-    auto& moduleLayerTele = modules[moduleIndex]->ensureExtras().layerTeleFlowData;
-    moduleLayerTele.clear();
-    for (const auto& layerIt : m_moduleLayerTeleFlowData[moduleIndex]) {
-      moduleLayerTele.push_back(layerIt.second);
-    }
+    modules[moduleIndex]->ensureExtras().layerTeleFlowData = m_moduleLayerTeleFlowData[moduleIndex];
   }
 }
 

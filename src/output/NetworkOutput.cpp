@@ -67,10 +67,6 @@ void writeStateNetwork(const Network& network, const Config& config, const std::
   network.forEachLink([&](unsigned int s, unsigned int t, double weight, double) {
     rows << network.nodeId(s) << " " << network.nodeId(t) << " " << weight << "\n";
   });
-  // They tell what the target remembers
-  network.forEachMemoryLink([&](unsigned int s, unsigned int t) {
-    rows << network.nodeId(s) << " " << network.nodeId(t) << " 0\n";
-  });
   rows.flush();
   outFile.commit();
 }
