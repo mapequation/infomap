@@ -136,6 +136,16 @@ void ModuleTree::collapseTopModules()
   m_leafNodesAreModules = true;
 }
 
+void ModuleTree::addTeleportParts(const InfoNode& node, MemoryTeleportation::Parts& parts) const
+{
+  // In a search for modules of modules, the leaf nodes have the parts of a module too
+  const MemoryTeleportation::Parts& ofModule = extras(node).teleportParts;
+  if (node.isModule() || !ofModule.empty())
+    parts.insert(parts.end(), ofModule.begin(), ofModule.end());
+  else
+    m_leafData.memoryTeleportation()->addParts(m_leafData.stateOf(node.number), parts);
+}
+
 void ModuleTree::numberNodes(const std::vector<InfoNode*>& nodes)
 {
   const auto numNodes = static_cast<unsigned int>(nodes.size());

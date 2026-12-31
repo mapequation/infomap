@@ -12,11 +12,13 @@
 #include "FlowLinks.h"
 #include "LinkWeightPerNode.h"
 #include "../config/Config.h"
+#include "../network/MemoryTeleportation.h"
 #include "../network/StateNetwork.h"
 
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <numeric>
 #include <tuple>
 #include <utility>
@@ -86,71 +88,28 @@ namespace flow {
           next = std::max(0.0, next);
       }
 
-      /**
-       * All flow lands without memory in group 0. For each two nodes j and k where a state of k remembers
-       * j, that is taken back from the states of k, and given to those that remember. It is taken back in
-       * the group of what j sends, with an entry for each state of k, or in the group of what k gets, with
-       * one for each state of j, whichever has fewer. For a node k that most nodes are remembered in, it
-       * takes fewer entries to list those that are not, and leave k out of group 0.
-       */
-      TeleportGroups groups(const std::vector<double>& teleportFlow, const std::vector<unsigned int>& stateOfNode) const
+      // The same for the search, given the flow that each state teleports away. The states are put in that order.
+      std::shared_ptr<const MemoryTeleportation> teleportation(const std::vector<double>& teleportFlow, const std::vector<unsigned int>& stateOfNode) const
       {
-        const auto numStates = static_cast<unsigned int>(teleportFlow.size());
-        const auto sentFrom = [](unsigned int node) { return 1 + node; };
-        const auto takenBackIn = [&](unsigned int node) { return 1 + m_numPhysicalNodes + node; };
-
-        // What the states of each physical node have in common, by node and then group
-        struct Common {
-          bool sends;
-          bool gets;
-        };
-        std::vector<std::map<unsigned int, Common>> common(m_numPhysicalNodes);
-        const std::vector<bool> listsOthers = whereMostAreRemembered();
-        for (unsigned int node = 0; node < m_numPhysicalNodes; ++node) {
-          common[node][sentFrom(node)].sends = true;
-          if (listsOthers[node]) {
-            for (unsigned int source = 0; source < m_numPhysicalNodes; ++source)
-              common[node][sentFrom(source)].gets = true;
-          }
-        }
-        for (const auto& pair : m_pairs) {
-          if (listsOthers[pair.target])
-            common[pair.target][sentFrom(pair.source)].gets = false;
-          else if (m_numStates[pair.target] <= m_numStates[pair.source]) {
-            common[pair.target][sentFrom(pair.source)].gets = true;
-          } else {
-            common[pair.source][takenBackIn(pair.target)].sends = true;
-            common[pair.target][takenBackIn(pair.target)].gets = true;
-          }
-        }
-        std::vector<unsigned int> firstMemory(numStates + 1, 0);
+        std::vector<unsigned int> firstMemory(teleportFlow.size() + 1, 0);
         for (const auto& memory : m_memories)
           ++firstMemory[memory.state + 1];
         std::partial_sum(firstMemory.begin(), firstMemory.end(), firstMemory.begin());
 
-        TeleportGroups groups;
-        groups.start.reserve(numStates + 1);
-        groups.start.push_back(0);
-        std::map<unsigned int, TeleportGroups::Entry> entries;
+        std::vector<MemoryTeleportation::State> states;
+        std::vector<unsigned int> memoryStart;
+        std::vector<MemoryTeleportation::Memory> memories;
+        states.reserve(stateOfNode.size());
+        memoryStart.reserve(stateOfNode.size() + 1);
+        memoryStart.push_back(0);
+        memories.reserve(m_memories.size());
         for (const unsigned int s : stateOfNode) {
-          const double weight = weightWithoutMemory(s);
-          const bool isInGroup0 = !listsOthers[m_physicalNode[s]];
-          entries.clear();
-          for (const auto& group : common[m_physicalNode[s]])
-            entries[group.first] = { group.first, group.second.sends ? teleportFlow[s] : 0.0, group.second.gets ? (isInGroup0 ? -weight : weight) : 0.0 };
-          for (unsigned int i = firstMemory[s]; i < firstMemory[s + 1]; ++i) {
-            const unsigned int group = sentFrom(m_memories[i].source);
-            auto& entry = entries.emplace(group, TeleportGroups::Entry { group, 0.0, 0.0 }).first->second;
-            entry.weight += m_memories[i].weight;
-          }
-          groups.entries.push_back({ 0, teleportFlow[s], isInGroup0 ? weight : 0.0 });
-          for (const auto& entry : entries) {
-            if (entry.second.flow != 0.0 || entry.second.weight != 0.0)
-              groups.entries.push_back(entry.second);
-          }
-          groups.start.push_back(static_cast<unsigned int>(groups.entries.size()));
+          states.push_back({ m_physicalNode[s], teleportFlow[s], weightWithoutMemory(s) });
+          for (unsigned int i = firstMemory[s]; i < firstMemory[s + 1]; ++i)
+            memories.push_back({ m_memories[i].source, m_memories[i].weight });
+          memoryStart.push_back(static_cast<unsigned int>(memories.size()));
         }
-        return groups;
+        return std::make_shared<const MemoryTeleportation>(m_numPhysicalNodes, std::move(states), std::move(memoryStart), std::move(memories));
       }
 
     private:
@@ -166,20 +125,6 @@ namespace flow {
         unsigned int state;
         double weight;
       };
-
-      std::vector<bool> whereMostAreRemembered() const
-      {
-        std::vector<std::size_t> numToTakeBack(m_numPhysicalNodes, 0);
-        std::vector<std::size_t> numOthers(m_numPhysicalNodes, m_numPhysicalNodes);
-        for (const auto& pair : m_pairs) {
-          numToTakeBack[pair.target] += std::min(m_numStates[pair.source], m_numStates[pair.target]);
-          --numOthers[pair.target];
-        }
-        std::vector<bool> isMost(m_numPhysicalNodes);
-        for (unsigned int node = 0; node < m_numPhysicalNodes; ++node)
-          isMost[node] = numOthers[node] * m_numStates[node] < numToTakeBack[node];
-        return isMost;
-      }
 
       void setWeights(const std::vector<FlowLink>& links, const Config& config)
       {
@@ -292,28 +237,14 @@ namespace flow {
     // The teleportation in and out of each state as a module of its own
     void setTeleportedEnterExitFlow(FlowWorkspace& data)
     {
-      const TeleportGroups& groups = data.teleportGroups;
-      std::vector<double> sumFlow;
-      std::vector<double> sumWeight;
-      for (const auto& entry : groups.entries) {
-        if (entry.group >= sumFlow.size()) {
-          sumFlow.resize(entry.group + 1, 0.0);
-          sumWeight.resize(entry.group + 1, 0.0);
-        }
-        sumFlow[entry.group] += entry.flow;
-        sumWeight[entry.group] += entry.weight;
-      }
       data.enterFlow.assign(data.numNodes, 0.0);
       data.exitFlow.assign(data.numNodes, 0.0);
+      MemoryTeleportation::Parts parts;
       for (unsigned int i = 0; i < data.numNodes; ++i) {
-        double enter = 0.0;
-        double exit = 0.0;
-        for (const auto& entry : groups.of(i)) {
-          enter += (sumFlow[entry.group] - entry.flow) * entry.weight;
-          exit += entry.flow * (sumWeight[entry.group] - entry.weight);
-        }
-        data.enterFlow[data.nodeIndices[i]] = std::max(0.0, enter);
-        data.exitFlow[data.nodeIndices[i]] = std::max(0.0, exit);
+        parts.clear();
+        data.memoryTeleportation->addParts(i, parts);
+        MemoryTeleportation::sumParts(parts);
+        data.memoryTeleportation->addEnterExitFlow(parts, data.enterFlow[data.nodeIndices[i]], data.exitFlow[data.nodeIndices[i]]);
       }
     }
 
@@ -347,7 +278,7 @@ namespace flow {
       data.nodeTeleportWeights[i] = prior.weightWithoutMemory(i);
       data.nodeTeleportFlow[i] = prior.teleportationRate(i) * data.nodeFlow[i];
     }
-    data.teleportGroups = prior.groups(data.nodeTeleportFlow, data.nodeIndices);
+    data.memoryTeleportation = prior.teleportation(data.nodeTeleportFlow, data.nodeIndices);
     setTeleportedEnterExitFlow(data);
   }
 

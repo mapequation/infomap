@@ -13,8 +13,9 @@
 #include "FlowIteration.h"
 #include "FlowLinks.h"
 #include "../network/StateNetwork.h"
-#include "../network/TeleportGroups.h"
+#include "../network/MemoryTeleportation.h"
 #include <limits>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -83,9 +84,8 @@ namespace flow {
     //! identified by an index range, so the dangling-first ordering is unavailable.
     std::vector<unsigned int> danglingIndices;
     std::vector<FlowLink> flowLinks;
-    //! Of each node by its index in the network, if where the teleportation lands depends on
-    //! where it starts. Not for the layers of a multilayer network, where each node has one.
-    TeleportGroups teleportGroups;
+    //! If the teleportation lands by what the nodes remember, with the nodes by their index in the network
+    std::shared_ptr<const MemoryTeleportation> memoryTeleportation;
 
     // For the summary
     std::string method;

@@ -2078,6 +2078,8 @@ TEST_CASE("A module copies all that an objective keeps of another and nothing el
   source.addPhysicalNode(2, 0.25);
   source.ensureExtras().metaData = { 3 };
   source.ensureExtras().layerTeleFlowData.emplace_back(4, 0.125, 0.5);
+  source.ensureExtras().teleportParts.resize(1);
+  source.ensureExtras().teleportParts[0].physicalNode = 5;
   source.ensureExtras().metaCollection = std::make_unique<infomap::MetaCollection>();
   source.ensureExtras().metaCollection->add(3, 0.5);
 
@@ -2091,6 +2093,8 @@ TEST_CASE("A module copies all that an objective keeps of another and nothing el
   CHECK(copy.extras().metaData == std::vector<int> { 3 });
   REQUIRE(copy.extras().layerTeleFlowData.size() == 1);
   CHECK(copy.extras().layerTeleFlowData[0].layerId == 4);
+  REQUIRE(copy.extras().teleportParts.size() == 1);
+  CHECK(copy.extras().teleportParts[0].physicalNode == 5);
   REQUIRE(copy.extras().metaCollection != nullptr);
   // A collection of its own, and not the one of the source
   CHECK(copy.extras().metaCollection != source.extras().metaCollection);
@@ -2099,6 +2103,7 @@ TEST_CASE("A module copies all that an objective keeps of another and nothing el
   CHECK(copy.physicalNodes().empty());
   CHECK(copy.extras().metaData.empty());
   CHECK(copy.extras().layerTeleFlowData.empty());
+  CHECK(copy.extras().teleportParts.empty());
   CHECK(copy.extras().metaCollection == nullptr);
 }
 

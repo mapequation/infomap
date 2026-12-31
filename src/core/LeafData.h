@@ -13,6 +13,7 @@
 #include "FlowData.h"
 #include "InfoNode.h"
 #include "LeafIds.h"
+#include "../network/MemoryTeleportation.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -46,12 +47,20 @@ public:
   TeleportFlow teleportFlow(unsigned int leaf) const noexcept { return m_teleportFlow == nullptr ? TeleportFlow() : (*m_teleportFlow)[leaf]; }
   void setTeleportFlow(std::vector<TeleportFlow> flow) { m_teleportFlow = std::make_shared<const std::vector<TeleportFlow>>(std::move(flow)); }
 
+  // The teleportation that lands by what the states remember, or null. The states are given for the
+  // leaf nodes of a tree of a part of the network, or are else the leaf nodes themselves.
+  const std::shared_ptr<const MemoryTeleportation>& memoryTeleportation() const noexcept { return m_memoryTeleportation; }
+  void setMemoryTeleportation(std::shared_ptr<const MemoryTeleportation> teleportation) noexcept { m_memoryTeleportation = std::move(teleportation); }
+  unsigned int stateOf(unsigned int leaf) const noexcept { return m_states.empty() ? leaf : m_states[leaf]; }
+  void setStates(std::vector<unsigned int> states) noexcept { m_states = std::move(states); }
+
   // Read all of that from the lists of another tree of the same network. They stay as long as a
   // tree reads them.
   void shareNetworkData(const LeafData& other) noexcept
   {
     m_ids = other.m_ids;
     m_teleportFlow = other.m_teleportFlow;
+    m_memoryTeleportation = other.m_memoryTeleportation;
   }
 
   // ------------------------------- From the objective -------------------------------
@@ -76,6 +85,8 @@ public:
 private:
   std::shared_ptr<const LeafIds> m_ids; // Null if there are none
   std::shared_ptr<const std::vector<TeleportFlow>> m_teleportFlow; // Null if there is none
+  std::shared_ptr<const MemoryTeleportation> m_memoryTeleportation;
+  std::vector<unsigned int> m_states;
   std::vector<ObjectiveExtras> m_extras;
   std::vector<unsigned int> m_physicalNodes;
 };

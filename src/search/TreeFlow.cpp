@@ -99,6 +99,25 @@ namespace {
       }
     }
   }
+
+  // The same for the teleportation of a memory network, which lands by what the states remember
+  void aggregateMemoryTeleportation(PartitionTree& tree)
+  {
+    const auto& teleportation = tree.moduleTree().leafData().memoryTeleportation();
+    if (teleportation == nullptr)
+      return;
+    MemoryTeleportation::Parts parts;
+    for (InfoNode& module : tree.root().postOrder()) {
+      if (module.isLeaf() || module.isRoot())
+        continue;
+      parts.clear();
+      for (const InfoNode& child : module)
+        tree.moduleTree().addTeleportParts(child, parts);
+      MemoryTeleportation::sumParts(parts);
+      teleportation->addEnterExitFlow(parts, module.data.enterFlow, module.data.exitFlow);
+      module.ensureExtras().teleportParts = parts;
+    }
+  }
 #endif
 } // namespace
 
@@ -121,6 +140,7 @@ void aggregateFlow(PartitionTree& tree)
   }
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
   aggregateLayerTeleportation(tree);
+  aggregateMemoryTeleportation(tree);
 #endif
 }
 

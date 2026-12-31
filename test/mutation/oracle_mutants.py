@@ -69,6 +69,7 @@ class Mutant:
 MAPEQ = "src/objective/MapEquation.h"
 MAPEQ_BASE = "src/objective/MapEquationBase.cpp"
 MEM = "src/objective/MemMapEquation.cpp"
+REGULARIZED_MEM = "src/objective/RegularizedMemoryMapEquation.cpp"
 META = "src/objective/MetaMapEquation.cpp"
 ENTROPY = "src/objective/BiasedMapEquation.cpp"
 BASE_H = "src/objective/MapEquationBase.h"
@@ -340,7 +341,7 @@ MUTANTS = [
     Mutant(
         "S3",
         OPTIMIZER,
-        "  if (config.teleportsInGroups())\n    return",
+        "  if (config.isRegularizedMultilayerFlow())\n    return",
         "  if (false)\n    return",
         "super modules: teleportation within layers as over the whole network",
     ),
@@ -385,6 +386,20 @@ MUTANTS = [
         "  m_tree.objective().setNumNodes(m_tree.numLeafNodes());\n",
         "",
         "entropy correction within a module: the nodes of the whole network",
+    ),
+    Mutant(
+        "S10",
+        OPTIMIZER,
+        "  if (config.isRegularizedMemoryFlow())\n    return",
+        "  if (false)\n    return",
+        "super modules: no teleportation by what the states remember",
+    ),
+    Mutant(
+        "S11",
+        REGULARIZED_MEM,
+        "    flow.enter -= within.enter;\n",
+        "",
+        "regularized memory network: a node that leaves its module teleports to itself",
     ),
 ]
 

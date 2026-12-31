@@ -25,7 +25,7 @@ namespace flow {
     struct FlowSums {
       double node = 0.0;
       double link = 0.0;
-      double teleportation = 0.0; // Between any nodes, and not only within a group
+      double teleportation = 0.0; // Between any nodes, and not by where it starts
     };
 
     double writeLinkFlow(const FlowWorkspace& data, StateNetwork& network)
@@ -70,7 +70,7 @@ namespace flow {
     // itself, and the teleportation from and to other nodes
     void writeEnterExitFlow(FlowWorkspace& data, StateNetwork& network, const Config& config, double sumTeleFlow)
     {
-      // A flow that teleports in groups has the teleportation already
+      // If where the teleportation lands depends on where it starts, it is there already
       if (data.enterFlow.empty()) {
         data.enterFlow.assign(data.numNodes, 0.0);
         data.exitFlow.assign(data.numNodes, 0.0);
@@ -129,7 +129,7 @@ namespace flow {
     FlowSums sums;
     sums.link = writeLinkFlow(data, network);
     writeNodeFlow(data, network, config, sums);
-    network.setTeleportGroups(std::move(data.teleportGroups));
+    network.setMemoryTeleportation(std::move(data.memoryTeleportation));
 
     network.setNodeMarkovTimes(calcNodeMarkovTimes(network, config), config.isUndirectedFlow());
     writeEnterExitFlow(data, network, config, sums.teleportation);

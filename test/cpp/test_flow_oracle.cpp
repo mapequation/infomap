@@ -2,12 +2,14 @@
 
 #include "TestUtils.h"
 #include "reference/FlowReference.h"
+#include "network/MemoryTeleportation.h"
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
 #include <map>
 #include <random>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -224,19 +226,28 @@ namespace test {
       // The teleportation between the nodes, if it is not a rate from one times a share to the other
       void compareTeleportSteps(const Flow& expected)
       {
-        const auto& groups = m_infomap.network().teleportGroups();
+        const auto& teleportation = m_infomap.network().memoryTeleportation();
         const std::size_t n = expected.teleportSteps.size();
         if (n == 0) {
-          compare("groups", 0, 0, static_cast<double>(groups.entries.size()), 0.0);
+          compare("memory", 0, 0, teleportation == nullptr ? 0.0 : 1.0, 0.0);
           return;
+        }
+        REQUIRE(teleportation != nullptr);
+        const auto& states = teleportation->states();
+        // Whether a state of the second physical node remembers the first
+        std::set<std::pair<unsigned int, unsigned int>> isRemembered;
+        for (unsigned int target = 0; target < n; ++target) {
+          for (const auto& memory : teleportation->memoriesOf(target))
+            isRemembered.emplace(memory.physicalNode, states[target].physicalNode);
         }
         Matrix steps(n);
         for (unsigned int source = 0; source < n; ++source) {
           for (unsigned int target = 0; target < n; ++target) {
-            for (const auto& from : groups.of(source)) {
-              for (const auto& to : groups.of(target))
-                steps(m_nodes[source], m_nodes[target]) += from.group == to.group ? from.flow * to.weight : 0.0;
-            }
+            const unsigned int from = states[source].physicalNode;
+            double share = isRemembered.count({ from, states[target].physicalNode }) != 0 ? 0.0 : states[target].weight;
+            for (const auto& memory : teleportation->memoriesOf(target))
+              share += memory.physicalNode == from ? memory.weight : 0.0;
+            steps(m_nodes[source], m_nodes[target]) = states[source].flow * share;
           }
         }
         for (unsigned int a = 0; a < n; ++a) {

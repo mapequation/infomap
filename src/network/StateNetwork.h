@@ -13,7 +13,6 @@
 #include "IdMap.h"
 #include "NetworkSource.h"
 #include "StateLinks.h"
-#include "TeleportGroups.h"
 
 #include <algorithm>
 #include <cmath>
@@ -26,6 +25,8 @@
 #include <vector>
 
 namespace infomap {
+
+class MemoryTeleportation;
 
 class StateNetwork {
 public:
@@ -59,7 +60,7 @@ public:
     unsigned int physicalId = 0;
     unsigned int layerId = 0;
     // Whether where the teleportation out of the node lands depends on the node: within its layer in
-    // the regularized multilayer flow, and else as in teleportGroups()
+    // the regularized multilayer flow, and else as in memoryTeleportation()
     bool teleportsInGroups = false;
     NodeName name;
     double weight = 1.0; // as entered: the next run reads it again
@@ -160,7 +161,7 @@ protected:
   // Kept here so that it outlives the flow calculation and reaches the run reports
   FlowConvergence m_flowConvergence;
 
-  TeleportGroups m_teleportGroups;
+  std::shared_ptr<const MemoryTeleportation> m_memoryTeleportation;
 
   // By node index, and empty when every node has Markov time 1
   std::vector<double> m_nodeMarkovTimes;
@@ -291,10 +292,9 @@ public:
   // The scales that give the flow of links in factored form
   ImplicitLinks& implicitLinksToScale() { return m_links.factored(); }
   void setFlowConvergence(const FlowConvergence& convergence) { m_flowConvergence = convergence; }
-  // From the regularized flow of a memory network, and empty otherwise. The nodes that teleport in
-  // groups are then each in the group of their layer.
-  const TeleportGroups& teleportGroups() const { return m_teleportGroups; }
-  void setTeleportGroups(TeleportGroups groups) { m_teleportGroups = std::move(groups); }
+  // From the regularized flow of a memory network, and null otherwise
+  const std::shared_ptr<const MemoryTeleportation>& memoryTeleportation() const { return m_memoryTeleportation; }
+  void setMemoryTeleportation(std::shared_ptr<const MemoryTeleportation> teleportation) { m_memoryTeleportation = std::move(teleportation); }
   // The Markov time of each node, by index, or none when it is 1 for all. A link has that of its
   // source. Under undirected flow it has the smaller one of its two ends, so that it does not
   // depend on the direction it is listed in.

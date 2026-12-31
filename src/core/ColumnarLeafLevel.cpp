@@ -11,6 +11,7 @@
 #include "InfoNode.h"
 #include "ModuleTree.h"
 #include "../config/Config.h"
+#include "../network/MemoryTeleportation.h"
 #include "../network/StateNetwork.h"
 
 #include <algorithm>
@@ -18,6 +19,7 @@
 #include <map>
 #include <numeric>
 #include <unordered_map>
+#include <vector>
 
 namespace infomap {
 
@@ -58,9 +60,104 @@ namespace {
     leaves.layerTeleWeight.push_back(teleWeight);
   }
 
+  /**
+   * Writes the teleportation of a memory network as if the walker had layers to teleport within, where
+   * a unit can be in several and a weight can be negative.
+   *
+   * All flow lands by the weights of the states in layer 0. For each two physical nodes j and k where a
+   * state of k remembers j, that is taken back from the states of k, and given to those that remember.
+   * It is taken back in the layer of what j sends, with an entry for each state of k, or in the layer of
+   * what k gets, with one for each state of j, whichever has fewer. For a node k that most nodes are
+   * remembered in, it takes fewer entries to list those that are not, and leave k out of layer 0.
+   */
+  class MemoryTeleportationInLayers {
+  public:
+    using Parts = MemoryTeleportation::Parts;
+
+    MemoryTeleportationInLayers(ColumnarLevel& units, const MemoryTeleportation& teleportation)
+        : m_units(units), m_teleportation(teleportation), m_numStates(teleportation.numPhysicalNodes(), 0)
+    {
+      for (const auto& state : teleportation.states())
+        ++m_numStates[state.physicalNode];
+      const std::size_t numNodes = m_numStates.size();
+      m_listsOthers.reserve(numNodes);
+      for (unsigned int node = 0; node < numNodes; ++node) {
+        std::size_t numToTakeBack = 0;
+        std::size_t numOthers = numNodes;
+        for (const unsigned int source : teleportation.rememberedBy(node)) {
+          numToTakeBack += std::min(m_numStates[source], m_numStates[node]);
+          --numOthers;
+        }
+        m_listsOthers.push_back(numOthers * m_numStates[node] < numToTakeBack);
+      }
+      m_units.layerStart.push_back(0);
+    }
+
+    // Add the next unit, by its parts in any order
+    void addUnit(const Parts& parts)
+    {
+      m_layers.clear();
+      m_layers[0];
+      for (const auto& part : parts) {
+        const unsigned int node = part.physicalNode;
+        m_layers[0].teleportFlow += part.flow;
+        m_layers[sentFrom(node)].teleportFlow += part.flow;
+        m_layers[sentFrom(node)].teleportWeight += part.memory;
+        if (part.flow != 0.0) {
+          for (const unsigned int target : m_teleportation.remembering(node)) {
+            if (!m_listsOthers[target] && !isTakenBackWhereSent(node, target))
+              m_layers[takenBackIn(target)].teleportFlow += part.flow;
+          }
+        }
+        if (part.weight != 0.0)
+          addWeight(node, part.weight);
+      }
+      for (const auto& layer : m_layers) {
+        if (layer.first == 0 || layer.second.teleportFlow != 0.0 || layer.second.teleportWeight != 0.0)
+          addLayer(m_units, layer.first, layer.second.teleportFlow, layer.second.teleportWeight);
+      }
+      m_units.layerStart.push_back(static_cast<int>(m_units.layerId.size()));
+    }
+
+  private:
+    int sentFrom(unsigned int node) const { return static_cast<int>(1 + node); }
+    int takenBackIn(unsigned int node) const { return static_cast<int>(1 + m_numStates.size() + node); }
+    bool isTakenBackWhereSent(unsigned int source, unsigned int target) const { return m_numStates[target] <= m_numStates[source]; }
+
+    void addWeight(unsigned int node, double weight)
+    {
+      const auto remembered = m_teleportation.rememberedBy(node);
+      if (m_listsOthers[node]) {
+        auto next = remembered.begin(); // In ascending order
+        for (unsigned int source = 0; source < m_numStates.size(); ++source) {
+          if (next != remembered.end() && *next == source)
+            ++next;
+          else
+            m_layers[sentFrom(source)].teleportWeight += weight;
+        }
+        return;
+      }
+      m_layers[0].teleportWeight += weight;
+      bool isTakenBackHere = false; // From all that it is not taken back from where they send it
+      for (const unsigned int source : remembered) {
+        if (isTakenBackWhereSent(source, node))
+          m_layers[sentFrom(source)].teleportWeight -= weight;
+        else
+          isTakenBackHere = true;
+      }
+      if (isTakenBackHere)
+        m_layers[takenBackIn(node)].teleportWeight -= weight;
+    }
+
+    ColumnarLevel& m_units;
+    const MemoryTeleportation& m_teleportation;
+    std::vector<std::size_t> m_numStates; // of each physical node
+    std::vector<bool> m_listsOthers;
+    std::map<int, TeleportFlow> m_layers; // of a unit
+  };
+
   // With regularized multilayer flow the walker teleports within its layer. Then every node gets
   // its layer, also one that does not teleport: its module is still charged for teleporting to it.
-  // Other teleportation that depends on where it starts comes in groups, which are read as layers.
   void addLayerTeleportation(ColumnarLevel& leaves, const StateNetwork& network)
   {
     const auto& nodes = network.nodes();
@@ -70,11 +167,15 @@ namespace {
     if (!teleports)
       return;
 
-    const TeleportGroups& groups = network.teleportGroups();
-    if (!groups.empty()) {
-      for (const auto& entry : groups.entries)
-        addLayer(leaves, static_cast<int>(entry.group), entry.flow, entry.weight);
-      leaves.layerStart.assign(groups.start.begin(), groups.start.end());
+    if (network.memoryTeleportation() != nullptr) {
+      const MemoryTeleportation& teleportation = *network.memoryTeleportation();
+      MemoryTeleportationInLayers layers(leaves, teleportation);
+      MemoryTeleportation::Parts parts;
+      for (unsigned int state = 0; state < nodes.size(); ++state) {
+        parts.clear();
+        teleportation.addParts(state, parts);
+        layers.addUnit(parts);
+      }
       return;
     }
 
@@ -130,6 +231,17 @@ namespace {
 
   void addLayerTeleportation(ColumnarLevel& leaves, const ModuleTree& tree)
   {
+    if (tree.leafData().memoryTeleportation() != nullptr) {
+      MemoryTeleportationInLayers layers(leaves, *tree.leafData().memoryTeleportation());
+      MemoryTeleportation::Parts parts;
+      for (const InfoNode* leaf : tree.leafNodes()) {
+        parts.clear();
+        tree.addTeleportParts(*leaf, parts);
+        layers.addUnit(parts);
+      }
+      return;
+    }
+
     std::vector<unsigned int> layerIds;
     for (const InfoNode* leaf : tree.leafNodes())
       for (const auto& inLayer : tree.extras(*leaf).layerTeleFlowData)
