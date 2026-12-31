@@ -15,6 +15,7 @@
 #include "../utils/format.h"
 #include "../network/StateNetwork.h"
 #include "../config/Config.h"
+#include <utility>
 
 namespace infomap {
 namespace flow {
@@ -24,7 +25,7 @@ namespace flow {
     struct FlowSums {
       double node = 0.0;
       double link = 0.0;
-      double teleportation = 0.0; // Between any nodes, and not only within a layer
+      double teleportation = 0.0; // Between any nodes, and not only within a group
     };
 
     double writeLinkFlow(const FlowWorkspace& data, StateNetwork& network)
@@ -51,15 +52,15 @@ namespace flow {
 
     void writeNodeFlow(const FlowWorkspace& data, StateNetwork& network, const Config& config, FlowSums& sums)
     {
-      const bool teleportsWithinLayers = config.isRegularizedMultilayerFlow();
+      const bool teleportsInGroups = config.teleportsInGroups();
 
       network.updateNodeFlow([&](StateNetwork::StateNode& node, unsigned int srcIdx) {
         const auto nodeIndex = data.nodeIndices[srcIdx];
         node.flow = data.nodeFlow[nodeIndex];
         node.teleportWeight = data.nodeTeleportWeights[nodeIndex];
         node.teleFlow = !data.nodeTeleportFlow.empty() ? data.nodeTeleportFlow[nodeIndex] : data.nodeFlow[nodeIndex] * (data.nodeOutDegree[nodeIndex] == 0 ? 1 : config.teleportationProbability);
-        node.teleportsWithinLayer = teleportsWithinLayers;
-        if (!teleportsWithinLayers)
+        node.teleportsInGroups = teleportsInGroups;
+        if (!teleportsInGroups)
           sums.teleportation += node.teleFlow;
         sums.node += node.flow;
       });
@@ -69,7 +70,7 @@ namespace flow {
     // itself, and the teleportation from and to other nodes
     void writeEnterExitFlow(FlowWorkspace& data, StateNetwork& network, const Config& config, double sumTeleFlow)
     {
-      // The regularized multilayer flow has the teleportation already, which stays within each layer
+      // A flow that teleports in groups has the teleportation already
       if (data.enterFlow.empty()) {
         data.enterFlow.assign(data.numNodes, 0.0);
         data.exitFlow.assign(data.numNodes, 0.0);
@@ -128,6 +129,7 @@ namespace flow {
     FlowSums sums;
     sums.link = writeLinkFlow(data, network);
     writeNodeFlow(data, network, config, sums);
+    network.setTeleportGroups(std::move(data.teleportGroups));
 
     network.setNodeMarkovTimes(calcNodeMarkovTimes(network, config), config.isUndirectedFlow());
     writeEnterExitFlow(data, network, config, sums.teleportation);

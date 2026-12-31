@@ -202,6 +202,12 @@ void StateLinks::buildFactored()
   m_outWeights.clear();
 }
 
+void StateLinks::addNodesWithoutLinks(const std::vector<unsigned int>& nodeIds)
+{
+  m_nodeIds.insert(m_nodeIds.end(), nodeIds.begin(), nodeIds.end());
+  m_rows.addEmptyRows(nodeIds.size());
+}
+
 void StateLinks::reopen()
 {
   if (!m_isBuilt)

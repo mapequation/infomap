@@ -249,6 +249,13 @@ void RunSession::classifyNetwork()
   if (m_network.haveDirectedInput() && m_config.isUndirectedFlow())
     useDirectedFlow();
 
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+  // With as many states as physical nodes there is no memory, and the prior is that of an ordinary
+  // network. Undirected flow also walks the links backwards, against what the states remember.
+  m_config.regularizesMemory = m_config.regularized && m_config.flowModel == FlowModel::directed && m_config.haveMemory()
+      && !m_config.isMultilayerNetwork() && !m_network.isBipartite() && m_network.numPhysicalNodes() < m_network.numNodes();
+#endif
+
   // Undirected flow walks every state link in both directions. That fits states that say only
   // where the walker is, as in a multilayer network, but not a memory network, where a state also
   // says where the walker came from: walked backwards, the link for the path 0 -> 2 -> 3 leaves
@@ -264,6 +271,8 @@ void RunSession::calculateFlow()
   // The flow calculation reads the weights from the links as they are stored after this, and
   // writes the flow beside them.
   m_network.finalizeLinks();
+  if (m_config.isRegularizedMemoryFlow())
+    m_network.addUnobservedStates();
   // The undirected coding reads a link a b and its opposite link b a as one link. The multilayer
   // expansion lists undirected links in both directions itself, so its links are read as entered.
   m_network.useUndirectedLinkView(m_config.flowModel == FlowModel::undirected && !m_config.isMultilayerNetwork());

@@ -56,7 +56,7 @@ std::unique_ptr<Optimizer> makeOptimizer(PartitionSearch& search, const Config& 
   if (objectiveConfig.haveMetaData())
     return makeOptimizerFor<MetaMapEquation>(search, objectiveConfig);
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-  if (objectiveConfig.haveMemory() && objectiveConfig.isRegularizedMultilayerFlow())
+  if (objectiveConfig.haveMemory() && objectiveConfig.teleportsInGroups())
     return makeOptimizerFor<RegularizedMultilayerMemMapEquation>(search, objectiveConfig);
 #endif
   if (objectiveConfig.haveMemory())
@@ -73,8 +73,8 @@ std::unique_ptr<Optimizer> makeSuperOptimizer(PartitionSearch& search, const Con
   objectiveConfig.bipartiteMapEquation = config.bipartiteMapEquation;
   objectiveConfig.nodeTypeFlippingRate = config.nodeTypeFlippingRate;
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-  // The modules keep how much they teleport in each layer, which is not in their flow
-  if (config.isRegularizedMultilayerFlow())
+  // The modules keep how much they teleport in each group, which is not in their flow
+  if (config.teleportsInGroups())
     return makeOptimizerFor<RegularizedMultilayerSuperMapEquation>(search, objectiveConfig);
 #endif
   return makeOptimizer(search, objectiveConfig);

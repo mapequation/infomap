@@ -13,6 +13,7 @@
 #include "IdMap.h"
 #include "NetworkSource.h"
 #include "StateLinks.h"
+#include "TeleportGroups.h"
 
 #include <algorithm>
 #include <cmath>
@@ -57,8 +58,9 @@ public:
     unsigned int id = 0;
     unsigned int physicalId = 0;
     unsigned int layerId = 0;
-    // Whether the teleportation out of the node stays in its layer (regularized multilayer flow)
-    bool teleportsWithinLayer = false;
+    // Whether where the teleportation out of the node lands depends on the node: within its layer in
+    // the regularized multilayer flow, and else as in teleportGroups()
+    bool teleportsInGroups = false;
     NodeName name;
     double weight = 1.0; // as entered: the next run reads it again
     double teleportWeight = 0.0; // share of the teleportation that lands here, set by the flow
@@ -158,6 +160,12 @@ protected:
   // Kept here so that it outlives the flow calculation and reaches the run reports
   FlowConvergence m_flowConvergence;
 
+  TeleportGroups m_teleportGroups;
+
+  // Links of weight 0 between state nodes, by id. They take no flow, but say that the target
+  // remembers the node of the source, for a state that no other link leads to.
+  std::vector<std::pair<unsigned int, unsigned int>> m_memoryLinks;
+
   // By node index, and empty when every node has Markov time 1
   std::vector<double> m_nodeMarkovTimes;
   bool m_linksTakeSmallerMarkovTime = false;
@@ -196,6 +204,13 @@ public:
   std::pair<IdMap<std::string>::iterator, bool> addName(unsigned int id, const std::string&);
   bool addLink(unsigned int sourceId, unsigned int targetId, double weight = 1.0);
   bool addLink(unsigned int sourceId, unsigned int targetId, unsigned long weight);
+
+  /**
+   * Give each physical node a state without links, unless it has one, which stands for all states that
+   * the network does not have. The regularized flow of a memory network visits them. They come after
+   * the nodes there are, with the weight 0, and builds the links if they are not.
+   */
+  void addUnobservedStates();
 
   /**
    * Remove link
@@ -287,6 +302,20 @@ public:
   // The scales that give the flow of links in factored form
   ImplicitLinks& implicitLinksToScale() { return m_links.factored(); }
   void setFlowConvergence(const FlowConvergence& convergence) { m_flowConvergence = convergence; }
+  // Calls fn(source, target), by node index, for the links of weight 0 that only say what the target
+  // remembers. The links have to be built.
+  template <typename Fn>
+  void forEachMemoryLink(Fn&& fn) const
+  {
+    for (const auto& link : m_memoryLinks) {
+      if (m_nodes.count(link.first) != 0 && m_nodes.count(link.second) != 0)
+        fn(indexOfId(link.first), indexOfId(link.second));
+    }
+  }
+  // From the regularized flow of a memory network, and empty otherwise. The nodes that teleport in
+  // groups are then each in the group of their layer.
+  const TeleportGroups& teleportGroups() const { return m_teleportGroups; }
+  void setTeleportGroups(TeleportGroups groups) { m_teleportGroups = std::move(groups); }
   // The Markov time of each node, by index, or none when it is 1 for all. A link has that of its
   // source. Under undirected flow it has the smaller one of its two ends, so that it does not
   // depend on the direction it is listed in.

@@ -60,6 +60,7 @@ struct Config {
   bool stateInput = false;
   bool stateOutput = false;
   bool multilayerInput = false;
+  bool regularizesMemory = false; // The prior of --regularized follows what the states remember. Set for the network of a run.
   double weightThreshold = 0.0;
   bool bipartite = false;
   bool skipAdjustBipartiteFlow = false;
@@ -270,6 +271,9 @@ struct Config {
   bool usesRegularizedFlow() const { return regularized && (flowModel == FlowModel::directed || flowModel == FlowModel::undirected); }
 
   bool isRegularizedMultilayerFlow() const { return isMultilayerNetwork() && usesRegularizedFlow(); }
+  bool isRegularizedMemoryFlow() const { return regularizesMemory; }
+  // Whether where the teleportation of a node lands depends on the node
+  bool teleportsInGroups() const { return isRegularizedMultilayerFlow() || isRegularizedMemoryFlow(); }
 
   // Whether the coded walk has teleportation steps to record. Only the directed model and the
   // regularized prior teleport; under the other flow models the link flow already sums to 1, and

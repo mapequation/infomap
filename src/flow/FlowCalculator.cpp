@@ -49,6 +49,8 @@ namespace flow {
         calcDirectedBipartiteFlow(data, network, config);
       else if (config.regularized && config.isMultilayerNetwork())
         calcDirectedRegularizedMultilayerFlow(data, network, config);
+      else if (config.isRegularizedMemoryFlow())
+        calcDirectedRegularizedMemoryFlow(data, network, config);
       else if (config.regularized)
         calcDirectedRegularizedFlow(data, network, config);
       else if (relaxesToSelf(network, config))

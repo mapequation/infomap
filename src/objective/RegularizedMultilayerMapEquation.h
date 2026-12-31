@@ -22,7 +22,8 @@ namespace infomap {
  * A map equation with teleportation within each layer of a multilayer network.
  *
  * What the codewords are is up to BaseEquation. This class keeps the teleportation flow of each module in
- * each layer, and adds what it brings to the enter and exit flow of a move.
+ * each layer, and adds what it brings to the enter and exit flow of a move. The groups that a memory
+ * network teleports in (TeleportGroups) are layers here, where a node can be in several.
  *
  * The parameter is not called Base, since MSVC then takes it for the private Base of that class.
  */

@@ -74,6 +74,9 @@ public:
   // frees them. Parallel links are summed in that order. Returns the number of self-links.
   unsigned int buildFrom(std::vector<LinkTriple>& links, unsigned int numNodes);
 
+  // Add rows without links after the others
+  void addEmptyRows(std::size_t numRows) { m_offsets.resize(m_offsets.size() + numRows, numLinks()); }
+
   // Remove the links but keep their memory for the next build
   void clear();
   // Remove the links and free their memory

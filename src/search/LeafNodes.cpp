@@ -81,9 +81,20 @@ namespace {
   TeleportFlow teleportFlowOf(const StateNetwork::StateNode& node)
   {
     TeleportFlow teleport;
-    teleport.teleportFlow = node.teleportsWithinLayer ? 0.0 : node.teleFlow;
+    teleport.teleportFlow = node.teleportsInGroups ? 0.0 : node.teleFlow;
     teleport.teleportWeight = node.teleportWeight;
     return teleport;
+  }
+
+  // The layer of the node, or its groups if the network has them
+  std::vector<LayerTeleFlowData> teleportGroupsOf(const Network& network, const StateNetwork::StateNode& node, unsigned int index)
+  {
+    if (network.teleportGroups().empty())
+      return { { node.layerId, node.teleFlow, node.teleportWeight } };
+    std::vector<LayerTeleFlowData> groups;
+    for (const auto& entry : network.teleportGroups().of(index))
+      groups.emplace_back(entry.group, entry.flow, entry.weight);
+    return groups;
   }
 
   std::vector<TeleportFlow> teleportFlowOf(const Network& network)
@@ -104,13 +115,13 @@ namespace {
     return ids;
   }
 
-  // Whether the per-layer teleportation has any flow. Without it the nodes need no data for the
-  // layers, which takes memory for each and a lookup in every move. It is all or nothing: a node
+  // Whether the teleportation in groups has any flow. Without it the nodes need no data for the
+  // groups, which takes memory for each and a lookup in every move. It is all or nothing: a node
   // that does not teleport itself still pays for the flow that its module teleports away.
-  bool teleportsWithinLayers(const Network& network)
+  bool teleportsInGroups(const Network& network)
   {
     return std::any_of(network.nodes().begin(), network.nodes().end(), [](const auto& node) {
-      return node.second.teleportsWithinLayer && node.second.teleFlow > 0;
+      return node.second.teleportsInGroups && node.second.teleFlow > 0;
     });
   }
 
@@ -309,7 +320,7 @@ void PartitionTree::addTeleportFlow(const Network& network)
 void PartitionTree::addNodes(const Network& network)
 {
   m_tree.reserveLeafNodes(network.numNodes());
-  const bool haveLayerTeleportFlow = m_config.isRegularizedMultilayerFlow() && teleportsWithinLayers(network);
+  const bool haveGroups = m_config.teleportsInGroups() && teleportsInGroups(network);
   double sumNodeFlow = 0.0;
   double sumTeleFlow = 0.0;
 
@@ -318,8 +329,8 @@ void PartitionTree::addNodes(const Network& network)
     InfoNode& node = m_tree.addLeafNode(networkNode.flow);
     node.data.exitFlow = networkNode.exitFlow;
     node.data.enterFlow = networkNode.enterFlow;
-    if (haveLayerTeleportFlow)
-      m_tree.ensureExtras(node).layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.teleFlow, networkNode.teleportWeight);
+    if (haveGroups)
+      m_tree.ensureExtras(node).layerTeleFlowData = teleportGroupsOf(network, networkNode, node.number);
     sumNodeFlow += node.data.flow;
     sumTeleFlow += teleportFlowOf(networkNode).teleportFlow;
   }

@@ -79,6 +79,8 @@ public:
   // Build the links for the nodes with these ids, in ascending order. Each link has to be
   // between two of them.
   void build(std::vector<unsigned int> nodeIds);
+  // Add nodes without links to those that the links are built for, with larger ids than they have
+  void addNodesWithoutLinks(const std::vector<unsigned int>& nodeIds);
   // Take links that are built back to the form they are built from
   void reopen();
   // List each link that the factored form stands for. Throws if they are too many.
