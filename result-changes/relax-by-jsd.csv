@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,--multilayer-relax-by-jsd,--multilayer-relax-by-jsd,codelength partition levels flow,"The walker relaxed more the larger the link weights were, and never to its own layer. It relaxes at the relax rate now, by the similarity of the layers with its own among them (Aslak et al. 2018, eq. 1-3). On 19 real networks, 12 get more modules and 1 fewer.",1324,1803
