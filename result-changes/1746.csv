@@ -1,3 +1,0 @@
-version,flags,changes,description,issue,pr
-unreleased,--no-self-links --weight-threshold,warning,"A library run that is given the option when the network already has links that it leaves out warns that it has no effect on them. The options act as links are added. Python gives a UserWarning, also when the engine is silent.",,1746
-unreleased,--node-limit,warning,"The option warns that it has no effect. Nothing has read it in version 1.0 or later.",,1746

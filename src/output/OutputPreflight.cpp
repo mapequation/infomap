@@ -75,9 +75,8 @@ namespace {
   {
     const auto inputs = inputPaths(config);
     for (const auto& file : files) {
-      const auto output = normalizePathForComparison(file.path);
-      const auto input = std::find_if(inputs.begin(), inputs.end(), [&output](const std::string& path) {
-        return !path.empty() && normalizePathForComparison(path) == output;
+      const auto input = std::find_if(inputs.begin(), inputs.end(), [&file](const std::string& path) {
+        return !path.empty() && replacesFile(file.path, path);
       });
       if (input == inputs.end())
         continue;

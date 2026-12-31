@@ -1,2 +1,0 @@
-version,flags,changes,description,issue,pr
-unreleased,,output,"An Infomap instance that has run a state or multilayer network and then reads an ordinary one no longer says that it has memory, in the result and in the headers of its files.",,1756

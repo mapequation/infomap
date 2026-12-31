@@ -204,4 +204,19 @@ std::string normalizePathForComparison(const std::string& path)
   return result;
 }
 
+bool replacesFile(const std::string& output, const std::string& input)
+{
+  if (normalizePathForComparison(output) == normalizePathForComparison(input))
+    return true;
+#ifdef _WIN32
+  return false; // stat gives no file identity there
+#else
+  // SafeOutFile renames its file to output, which replaces the entry there and not what it links to
+  struct stat outputInfo;
+  struct stat inputInfo;
+  return lstat(output.c_str(), &outputInfo) == 0 && stat(input.c_str(), &inputInfo) == 0
+      && outputInfo.st_dev == inputInfo.st_dev && outputInfo.st_ino == inputInfo.st_ino;
+#endif
+}
+
 } // namespace infomap

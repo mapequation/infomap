@@ -1,2 +1,0 @@
-version,flags,changes,description,issue,pr
-unreleased,--recorded-teleportation --cluster-data,codelength partition,"A search that starts from a given partition adds the teleportation into and out of a module in the same order as every other move. The flow is the same, but can round differently in the last digit, and a tie between two moves can then go the other way. About 3 % of runs on small random networks end in another partition, as often better as worse.",,1798

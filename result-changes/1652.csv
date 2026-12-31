@@ -1,2 +1,0 @@
-version,flags,changes,description,issue,pr
-unreleased,,error,"A negative weight on a link between two layer and node pairs (*Multilayer input and add_multilayer_link) is an error, as for every other kind of link. The link was left out and counted as ignored by the weight threshold.",,1652

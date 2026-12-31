@@ -80,10 +80,13 @@ Configure these integrations before the first release:
    `vX.Y.Z` tag. If a version field did not move, the issue is in
    `release-please-config.json` `extra-files`, not in the PR.
 
-   If `result-changes/` has files, merge a small `docs:` PR that runs
-   `python3 scripts/release_result_changes.py X.Y.Z` before you merge the
-   release PR. The script moves their rows into `RESULT_CHANGES.csv` as
-   `X.Y.Z` and deletes the files. Release Please does not edit either.
+   If `result-changes/` has files, merge a small `docs:` PR before you merge
+   the release PR. In it, compare the codelengths with the last release over
+   some networks and seeds, put the numbers in `result-changes/search.csv`,
+   merge rows about the same symptom, and run
+   `python3 scripts/release_result_changes.py X.Y.Z`. The script moves the rows
+   into `RESULT_CHANGES.csv` as `X.Y.Z` and deletes the files. Release Please
+   does not edit either.
 
    The R package is not a separate Release Please component. Release Please
    bumps its committed `DESCRIPTION` version as a generic `extra-files` entry so

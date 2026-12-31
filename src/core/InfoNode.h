@@ -127,7 +127,8 @@ private:
  *
  * The numbers of edges are known before the edges are, so the block has no slack. It belongs to the
  * node, or it is a part of a larger one for all leaf nodes of a tree. Trees of the same network can
- * share that one, so only a block of its own can be changed after it is filled in.
+ * share that one, and a module can lend its block to the leaf node that stands for it in the search
+ * for modules of modules. So only a block of its own can be changed after it is filled in.
  */
 class NodeEdges {
 public:
