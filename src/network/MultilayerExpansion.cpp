@@ -452,8 +452,8 @@ double MultilayerExpansion::meanLinkWeight() const
 {
   double sumWeight = 0.0;
   std::size_t numLinks = 0;
-  const auto add = [&](double weight) {
-    if (weight < minExpandedWeight)
+  const auto add = [&](double weight, bool isSelfLink) {
+    if (weight < minExpandedWeight || (isSelfLink && m_config.noSelfLinks))
       return;
     sumWeight += weight;
     ++numLinks;
@@ -462,14 +462,14 @@ double MultilayerExpansion::meanLinkWeight() const
     const auto& rows = layer.links->rows();
     for (unsigned int node = 0; node < layer.links->numNodes(); ++node) {
       for (const auto e : rows.row(node))
-        add(rows.weight(e));
+        add(rows.weight(e), rows.target(e) == node);
     }
   }
   // Not the links from a node to itself in another layer: they couple the layers, and it is the
   // links to other nodes that say how much a link weighs
   for (const auto& it : m_input.crossLinks) {
     for (const auto& link : it.second)
-      add(link.second);
+      add(link.second, false);
   }
   return numLinks > 0 ? sumWeight / static_cast<double>(numLinks) : 1.0;
 }
