@@ -163,6 +163,10 @@ private:
   InputIdentity readFile(Read read);
 
   void startExpansionOver();
+  // For a network with the links given between state nodes, which the regularized flow needs a prior
+  // to: take the links as the input to an expansion, and put them back as they were
+  void takeLinksAsMultilayerInput();
+  void restoreLinksFrom(MultilayerInput input);
   unsigned int registerMultilayerNode(StateNode& stateNode, unsigned int layerId, unsigned int physicalId, double weight);
 
   void printSummary();

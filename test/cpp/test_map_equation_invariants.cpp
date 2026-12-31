@@ -317,7 +317,6 @@ TEST_CASE("MapEquation invariant: MetaMapEquation through coarse-tune, tracked =
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 TEST_CASE("MapEquation invariant: RegularizedMultilayerMapEquation, tracked == recompute [fast][core][mapeq][regularized]")
 {
-  // Regularized multilayer flow requires *Intra/*Inter input (not *Multilayer).
   InfomapWrapper im(defaultFlags("--two-level --regularized"));
   im.readInputData(networkFixturePath("intra_inter.net"));
   im.run();
@@ -560,7 +559,7 @@ TEST_CASE("A search for modules of modules prices them as the tree does [fast][c
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
   SUBCASE("Teleportation within each layer")
   {
-    InfomapWrapper im(defaultFlags("--directed --regularized --no-infomap"));
+    InfomapWrapper im(defaultFlags("--directed --regularized --multilayer-skip-absent-nodes --no-infomap"));
     addNinetrianglesInTwoLayers(im);
     check(im);
   }
@@ -619,7 +618,7 @@ TEST_CASE("A search within a module of modules prices them as the tree does [fas
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
   SUBCASE("Teleportation within each layer")
   {
-    InfomapWrapper im(defaultFlags("--directed --regularized --no-infomap"));
+    InfomapWrapper im(defaultFlags("--directed --regularized --multilayer-skip-absent-nodes --no-infomap"));
     addNinetrianglesInTwoLayers(im);
     check(im);
   }

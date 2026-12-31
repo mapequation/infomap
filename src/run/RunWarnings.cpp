@@ -54,6 +54,8 @@ namespace {
 
     if (!severalLayers || !network.isExpandedFromLayers())
       warnIfGiven(config, "multilayer-relax-to-self", notRelaxed);
+    else if (config.regularized)
+      warnIfGiven(config, "multilayer-relax-to-self", "the regularized flow follows the links between layers to where they lead within the layer");
 
     if (!severalLayers || !simulated) {
       for (const char* option : { "multilayer-relax-rate", "multilayer-relax-limit", "multilayer-relax-limit-up", "multilayer-relax-limit-down" })

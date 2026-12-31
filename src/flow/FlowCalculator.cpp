@@ -24,7 +24,7 @@ namespace flow {
     // are steps like any other.
     bool relaxesToSelf(const StateNetwork& network, const Config& config)
     {
-      return config.multilayerRelaxToSelf && config.isMultilayerNetwork() && network.isExpandedFromLayers();
+      return config.multilayerRelaxToSelf && !config.regularized && config.isMultilayerNetwork() && network.isExpandedFromLayers();
     }
 
     // Only the directed model's flow is worked out on links in factored form
