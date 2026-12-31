@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,"--directed --bipartite-teleportation, if some features have no links back",--directed --bipartite-teleportation,codelength partition flow,"The flow into those features was dropped. It teleports now, as from other nodes without out-links.",1311,1329

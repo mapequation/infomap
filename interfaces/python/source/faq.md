@@ -338,13 +338,16 @@ Infomap option passes through as an extra keyword. On any NetworkX version,
 ### How large a network can Infomap handle, and how long does a run take?
 
 Memory and time grow with the number of links. On the reference machine in
-{doc}`Performance and run planning <examples/benchmark-performance>` (a laptop
-with 16 GB of memory, Infomap 2.12), one trial on an ordinary network uses about
-250 bytes per link and processes about 0.35 million links per second. A network
-with 10 million links therefore needs about 2.5 GB and half a minute, and memory
-becomes the limit near 60 million links. State and multilayer networks cost more
-per link. The page has the scaling curves and a recipe for estimating your own
-run; for larger jobs see {doc}`Running at scale (HPC) <workflows/hpc>`.
+{doc}`Performance and run planning <examples/benchmark-performance>` (an Apple
+M1 Max laptop, Infomap 2.17), one trial on an ordinary network handles about 10
+million links per GB of memory and about 1.8 million links per second. A network
+with 10 million links therefore needs about 1 GB and 6 seconds, and 16 GB of
+memory holds a network of about 150 million links. Networks with memory and
+multilayer networks need more memory and time for the same number of links, and
+they have more links: with 10 links per node, 1 GB holds about 50,000 nodes with
+second-order memory, or 90,000 nodes in 4 layers. The page has the scaling
+curves and a recipe for estimating your own run; for larger jobs see
+{doc}`Running at scale (HPC) <workflows/hpc>`.
 
 ### How do I make Infomap use only the cores my scheduler allocated?
 

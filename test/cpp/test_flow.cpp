@@ -1706,6 +1706,34 @@ TEST_CASE("multilayer-relax-to-self reproduces spread's codelength bit-exactly [
   infomap::test::checkApproxCodelength(toself.second, spread.second, 1e-9);
 }
 
+TEST_CASE("multilayer-relax-to-self spreads relaxed flow over self-links too [fast][core][flow][multilayer]")
+{
+  // As above, with links from the bridge nodes to themselves in the second layer. A walker that
+  // relaxes to that layer can follow them, which leaves less of its flow for the bridge.
+  std::vector<MultilayerIntraLink> intraLinks { { 2, 3, 3, 2.0 }, { 2, 4, 4, 5.0 } };
+  for (unsigned int layer = 1; layer <= 2; ++layer) {
+    for (const auto& link : std::vector<std::pair<unsigned int, unsigned int>> { { 1, 2 }, { 2, 3 }, { 1, 3 }, { 4, 5 }, { 5, 6 }, { 4, 6 }, { 3, 4 } }) {
+      intraLinks.push_back({ layer, link.first, link.second, 1.0 });
+      intraLinks.push_back({ layer, link.second, link.first, 1.0 });
+    }
+  }
+
+  const auto run = [&](const std::string& extra) {
+    InfomapWrapper im(infomap::test::defaultFlags("--directed --two-level -N 5 " + extra));
+    addMultilayerIntraLinks(im, intraLinks);
+    im.run();
+    return std::make_pair(im.numTopModules(), im.codelength());
+  };
+
+  const auto spread = run("");
+  const auto toself = run("--multilayer-relax-to-self");
+
+  // No state node is in another module than the others of its physical node, where the two agree
+  CHECK(spread.first == 2);
+  CHECK(toself.first == spread.first);
+  infomap::test::checkApproxCodelength(toself.second, spread.second, 1e-9);
+}
+
 TEST_CASE("multilayer-relax-to-self matches spread on a single-node overlap [fast][core][flow][multilayer]")
 {
   // Two triangles sharing only the central ego node (1): layer 1 = {1,2,3},

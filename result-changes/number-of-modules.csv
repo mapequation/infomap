@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,"Python: effective_num_modules() below the top level, or num_non_trivial_top_modules",,count,"Single nodes were counted as modules, for example 12.94 instead of 8.99, and the number of non-trivial modules could be from earlier in the search. The summary of a run showed the same number.",1453,1489 1743

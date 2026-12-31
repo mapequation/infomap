@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,Python: a SciPy matrix without weights (weighted=False or use_weights=False) that holds stored zeros,,codelength partition,"The zeros became links, for example after a threshold that sets entries to 0 in place.",1440,1486

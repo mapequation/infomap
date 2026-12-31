@@ -234,6 +234,9 @@ namespace {
     subSearch->getConfig().onlySuperModules = true;
     subSearch->run();
 
+    // The two that are compared
+    observeCodebook(m_tree, module, module.codelength(), "the module before a search within it");
+    observeTree(subSearch->tree(), subSearch->tree().getHierarchicalCodelength(), "the search within a module");
     if (!isBetterWithSubModules(module, subSearch->tree(), level + 1)) {
       Console::detail(1, "leaving the module whole");
       return;
@@ -372,6 +375,7 @@ void recursivePartition(PartitionSearch& search)
   tree.setHierarchicalCodelength(codelength);
   const unsigned int numLevels = addUpLevels(tree, start, records, progress);
   checkInvariants(tree, "the recursive search");
+  observeTree(tree, tree.getHierarchicalCodelength(), "the recursive search");
   progress.finish(FMT_STRING("{} levels, codelength {}"), numLevels, logText(tree.getHierarchicalCodelength()));
 }
 
