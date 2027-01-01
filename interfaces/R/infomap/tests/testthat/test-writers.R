@@ -58,8 +58,7 @@ test_that("write_flow_tree writes a non-empty file", {
 
 # ----------------------------------------------------------------------------
 # A published artifact must not name an input file that no longer describes the
-# network (#1026). The R mutators used to reach through $network() straight to
-# the C++ Network, past the wrapper that drops the identity.
+# network (#1026).
 # ----------------------------------------------------------------------------
 
 network_fixture <- function() {
@@ -103,14 +102,12 @@ test_that("mutating after a read drops the input fingerprint", {
   net <- network_fixture()
   on.exit(unlink(net), add = TRUE)
 
-  # add_link already went through the wrapper; this is the control.
   built <- Infomap(silent = TRUE, num_trials = 1, seed = 123)
   built$read_file(net)
   built$add_link(90, 91)
   built$run()
   expect_false(any(grepl("^# input fingerprint", tree_header(built))))
 
-  # These two reached past the wrapper before #1026's follow-up.
   removed <- Infomap(silent = TRUE, num_trials = 1, seed = 123)
   removed$read_file(net)
   removed$remove_link(1, 2)
@@ -122,4 +119,10 @@ test_that("mutating after a read drops the input fingerprint", {
   with_meta$set_meta_data(1, 7)
   with_meta$run()
   expect_false(any(grepl("^# input fingerprint", tree_header(with_meta))))
+
+  through_handle <- Infomap(silent = TRUE, num_trials = 1, seed = 123)
+  through_handle$read_file(net)
+  through_handle$network$addLink(90L, 91L, 1)
+  through_handle$run()
+  expect_false(any(grepl("^# input fingerprint", tree_header(through_handle))))
 })

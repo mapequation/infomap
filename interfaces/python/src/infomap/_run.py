@@ -32,11 +32,11 @@ from numbers import Real
 from typing import TYPE_CHECKING, Any
 
 from ._network_input import (
-    first_order_unpacker,
+    LINKS,
     is_numpy_input,
+    link_columns,
     link_type_error,
     partition_to_internal_ids,
-    split_optional_weight_rows,
     weight_type_error,
 )
 from ._options import (
@@ -461,13 +461,7 @@ def _add_link_iterable(im: Any, links: Any) -> dict[int, Any]:
         # name columns -- is read row by row like any other iterable.
         links = links.tolist()
 
-    sources, targets, weights = split_optional_weight_rows(
-        links,
-        row_name="link",
-        valid_lengths=(2, 3),
-        unpack=first_order_unpacker(),
-        length_description="2 or 3 values",
-    )
+    sources, targets, weights = link_columns(links, LINKS)
     try:
         im._input.addLinks(sources, targets, weights)
         return {}

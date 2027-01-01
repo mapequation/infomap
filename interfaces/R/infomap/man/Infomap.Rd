@@ -59,18 +59,11 @@ im$modules
 \describe{
 \item{\code{swig}}{The underlying SWIG-generated InfomapWrapper handle.}
 
-\item{\code{network}}{The underlying Network reference.
+\item{\code{network}}{The underlying SWIG-generated Network handle.
 
-An escape hatch, not the supported build surface. Mutating through it
-bypasses the wrapper, so the run's input file identity is not dropped and
-the published artifacts keep naming a file that no longer describes the
-network (#1026). Use the \verb{add_*} and \verb{remove_*} methods on this object.
-
-The handle carries a reference to its owner, so it stays valid for as long as it
-is reachable. Without it the handle was a non-owning pointer into the C++ Network
-held by the SWIG wrapper: once this object became unreachable the wrapper was
-finalised and reads through the handle touched freed memory, returning plausible
-wrong values (numNodes 11 for a three-node network) or aborting R (#900).}
+The \verb{add_*} and \verb{remove_*} methods on this object are the supported way
+to build the network. The handle keeps the engine that owns the network
+alive, so it can be used for as long as it is reachable.}
 
 \item{\code{codelength}}{Total (hierarchical) codelength.}
 

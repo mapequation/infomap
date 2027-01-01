@@ -2192,13 +2192,13 @@ TEST_CASE("Batch node setters build the same network as the scalar setters [fast
         }
       }
       if (withNames && withWeights) {
-        batch.addNodes(ids, names, weights);
+        infomap::addNodes(batch.network(), ids, names, weights);
       } else if (withNames) {
-        batch.addNodes(ids, names);
+        infomap::addNodes(batch.network(), ids, names);
       } else if (withWeights) {
-        batch.addNodes(ids, weights);
+        infomap::addNodes(batch.network(), ids, weights);
       } else {
-        batch.addNodes(ids);
+        infomap::addNodes(batch.network(), ids);
       }
       INFO("names: " << withNames << ", weights: " << withWeights);
       CHECK(nodeSnapshot(batch) == nodeSnapshot(scalar));
@@ -2225,13 +2225,13 @@ TEST_CASE("Batch node setters build the same network as the scalar setters [fast
         }
       }
       if (withNames && withWeights) {
-        batch.addStateNodes(ids, physIds, names, weights);
+        infomap::addStateNodes(batch.network(), ids, physIds, names, weights);
       } else if (withNames) {
-        batch.addStateNodes(ids, physIds, names);
+        infomap::addStateNodes(batch.network(), ids, physIds, names);
       } else if (withWeights) {
-        batch.addStateNodes(ids, physIds, weights);
+        infomap::addStateNodes(batch.network(), ids, physIds, weights);
       } else {
-        batch.addStateNodes(ids, physIds);
+        infomap::addStateNodes(batch.network(), ids, physIds);
       }
       INFO("names: " << withNames << ", weights: " << withWeights);
       CHECK(nodeSnapshot(batch) == nodeSnapshot(scalar));
@@ -2248,7 +2248,7 @@ TEST_CASE("Batch node setters build the same network as the scalar setters [fast
     for (std::size_t i = 0; i < ids.size(); ++i) {
       scalar.addName(ids[i], names[i]);
     }
-    batch.addNames(ids, names);
+    infomap::addNames(batch.network(), ids, names);
     CHECK(nodeSnapshot(batch) == nodeSnapshot(scalar));
     CHECK(batch.getName(1) == "a");
   }
@@ -2257,13 +2257,13 @@ TEST_CASE("Batch node setters build the same network as the scalar setters [fast
   {
     InfomapWrapper im(infomap::test::defaultFlags());
     const std::vector<unsigned int> physIds { 1, 2, 3, 4, 5 };
-    CHECK_THROWS_AS(im.addNodes(ids, std::vector<std::string> { "a" }), std::invalid_argument);
-    CHECK_THROWS_AS(im.addNodes(ids, std::vector<double> { 1.0 }), std::invalid_argument);
-    CHECK_THROWS_AS(im.addNodes(ids, names, std::vector<double> { 1.0 }), std::invalid_argument);
-    CHECK_THROWS_AS(im.addStateNodes(ids, std::vector<unsigned int>()), std::invalid_argument);
-    CHECK_THROWS_AS(im.addStateNodes(ids, physIds, std::vector<std::string> { "a" }), std::invalid_argument);
-    CHECK_THROWS_AS(im.addStateNodes(ids, physIds, names, std::vector<double> { 1.0 }), std::invalid_argument);
-    CHECK_THROWS_AS(im.addNames(ids, std::vector<std::string>()), std::invalid_argument);
+    CHECK_THROWS_AS(infomap::addNodes(im.network(), ids, std::vector<std::string> { "a" }), std::invalid_argument);
+    CHECK_THROWS_AS(infomap::addNodes(im.network(), ids, std::vector<double> { 1.0 }), std::invalid_argument);
+    CHECK_THROWS_AS(infomap::addNodes(im.network(), ids, names, std::vector<double> { 1.0 }), std::invalid_argument);
+    CHECK_THROWS_AS(infomap::addStateNodes(im.network(), ids, std::vector<unsigned int>()), std::invalid_argument);
+    CHECK_THROWS_AS(infomap::addStateNodes(im.network(), ids, physIds, std::vector<std::string> { "a" }), std::invalid_argument);
+    CHECK_THROWS_AS(infomap::addStateNodes(im.network(), ids, physIds, names, std::vector<double> { 1.0 }), std::invalid_argument);
+    CHECK_THROWS_AS(infomap::addNames(im.network(), ids, std::vector<std::string>()), std::invalid_argument);
     CHECK(im.network().nodes().empty()); // a rejected batch adds nothing
   }
 }
