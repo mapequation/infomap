@@ -5765,13 +5765,21 @@ static const std::vector<unsigned int>& infomap_ResultNode_state_nodes_get(infom
 
 static const std::vector<unsigned int>& infomap_InfomapIterator_path_get(infomap::InfomapIterator* it) { return it->path(); }
 
+// It stays at the end, which C++ does not check
+template <typename Iterator>
+void infomapStepForward(Iterator& it)
+{
+  if (!it.isEnd())
+    ++it;
+}
+
 SWIGINTERN infomap::ResultNode *infomap_InfomapIterator_current(infomap::InfomapIterator *self){ return self->isEnd() ? nullptr : new infomap::ResultNode(*self->current()); }
-SWIGINTERN void infomap_InfomapIterator_stepForward(infomap::InfomapIterator *self){ ++*self; }
+SWIGINTERN void infomap_InfomapIterator_stepForward(infomap::InfomapIterator *self){ infomapStepForward(*self); }
 SWIGINTERN infomap::InfomapIterator infomap_InfomapIterator_copy(infomap::InfomapIterator const *self){ return *self; }
-SWIGINTERN void infomap_InfomapLeafModuleIterator_stepForward(infomap::InfomapLeafModuleIterator *self){ ++*self; }
-SWIGINTERN void infomap_InfomapLeafIterator_stepForward(infomap::InfomapLeafIterator *self){ ++*self; }
-SWIGINTERN void infomap_InfomapIteratorPhysical_stepForward(infomap::InfomapIteratorPhysical *self){ ++*self; }
-SWIGINTERN void infomap_InfomapLeafIteratorPhysical_stepForward(infomap::InfomapLeafIteratorPhysical *self){ ++*self; }
+SWIGINTERN void infomap_InfomapLeafModuleIterator_stepForward(infomap::InfomapLeafModuleIterator *self){ infomapStepForward(*self); }
+SWIGINTERN void infomap_InfomapLeafIterator_stepForward(infomap::InfomapLeafIterator *self){ infomapStepForward(*self); }
+SWIGINTERN void infomap_InfomapIteratorPhysical_stepForward(infomap::InfomapIteratorPhysical *self){ infomapStepForward(*self); }
+SWIGINTERN void infomap_InfomapLeafIteratorPhysical_stepForward(infomap::InfomapLeafIteratorPhysical *self){ infomapStepForward(*self); }
 
   namespace swig {
     template <class ValueType>
@@ -11496,6 +11504,43 @@ fail:
 }
 
 
+SWIGINTERN PyObject *_wrap_InfomapWrapper_iterLeafNodesPhysical(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapWrapper *arg1 = 0 ;
+  int arg2 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  int val2 ;
+  int ecode2 = 0 ;
+  PyObject *swig_obj[2] ;
+  SwigValueWrapper< infomap::InfomapLeafIteratorPhysical > result;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "InfomapWrapper_iterLeafNodesPhysical", 2, 2, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_iterLeafNodesPhysical" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
+  ecode2 = SWIG_AsVal_int(swig_obj[1], &val2);
+  if (!SWIG_IsOK(ecode2)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfomapWrapper_iterLeafNodesPhysical" "', argument " "2"" of type '" "int""'");
+  } 
+  arg2 = static_cast< int >(val2);
+  {
+    try {
+      result = (arg1)->iterLeafNodesPhysical(arg2);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_NewPointerObj((new infomap::InfomapLeafIteratorPhysical(result)), SWIGTYPE_p_infomap__InfomapLeafIteratorPhysical, SWIG_POINTER_OWN |  0 );
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
 SWIGINTERN PyObject *_wrap_InfomapWrapper_elapsedTime(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::InfomapWrapper *arg1 = 0 ;
@@ -12018,6 +12063,7 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfomapWrapper_iterTreePhysical", _wrap_InfomapWrapper_iterTreePhysical, METH_VARARGS, NULL},
 	 { "InfomapWrapper_iterLeafModules", _wrap_InfomapWrapper_iterLeafModules, METH_VARARGS, NULL},
 	 { "InfomapWrapper_iterLeafNodes", _wrap_InfomapWrapper_iterLeafNodes, METH_VARARGS, NULL},
+	 { "InfomapWrapper_iterLeafNodesPhysical", _wrap_InfomapWrapper_iterLeafNodesPhysical, METH_VARARGS, NULL},
 	 { "InfomapWrapper_elapsedTime", _wrap_InfomapWrapper_elapsedTime, METH_O, NULL},
 	 { "InfomapWrapper_haveMemory", _wrap_InfomapWrapper_haveMemory, METH_O, NULL},
 	 { "InfomapWrapper_haveStateInput", _wrap_InfomapWrapper_haveStateInput, METH_O, NULL},

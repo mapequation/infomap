@@ -123,6 +123,7 @@ public:
   InfomapIteratorPhysical iterTreePhysical(int maxClusterLevel);
   InfomapLeafModuleIterator iterLeafModules(int maxClusterLevel = 1);
   InfomapLeafIterator iterLeafNodes(int maxClusterLevel);
+  InfomapLeafIteratorPhysical iterLeafNodesPhysical(int maxClusterLevel);
 
   %extend {
     double elapsedTime() { return $self->getElapsedTime().getElapsedTimeInSec(); }

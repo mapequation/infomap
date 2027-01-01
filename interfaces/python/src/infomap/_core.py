@@ -162,6 +162,23 @@ class Core:
             }
         )
 
+    # A higher-order network has two trees: over its state nodes, and one where
+    # those of the same physical node in a module are one node.
+    def _have_physical_tree(self, states: bool) -> bool:
+        return self._im.haveMemory() and not states
+
+    def iter_tree(self, level: int, states: bool):
+        """An iterator over the modules and the leaf nodes."""
+        if self._have_physical_tree(states):
+            return self._im.iterTreePhysical(level)
+        return self._im.iterTree(level)
+
+    def iter_leaf_nodes(self, level: int, states: bool):
+        """An iterator over the leaf nodes."""
+        if self._have_physical_tree(states):
+            return self._im.iterLeafNodesPhysical(level)
+        return self._im.iterLeafNodes(level)
+
     def get_link_columns(self, flow=False):
         """The links as ``(source, target, weight)`` columns, or with their flow
         as the third, ordered by source and target id. ``array`` objects, as in
