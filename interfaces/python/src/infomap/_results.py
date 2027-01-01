@@ -242,26 +242,6 @@ def _to_dataframe_column_getter(requested, resolved, names, state_names):
     return get_column_value
 
 
-class _LeafIterWrapper:
-    def __init__(self, tree_iterator):
-        self.it = tree_iterator
-
-    def __iter__(self):
-        return self
-
-    def __next__(self):
-        self.it.stepForward()
-        while not self.it.isEnd() and not self.it.is_leaf:
-            self.it.stepForward()
-        if not self.it.isEnd():
-            # A position, not the live cursor: returning self.it made every element of
-            # list(...) the same iterator, exhausted by the time the list was read, so
-            # collecting yielded a row of None. Copies were not self-contained until the
-            # physical iterator's nodes got shared ownership (#900).
-            return self.it.copy()
-        raise StopIteration
-
-
 class _InfomapResultsMixin:
     # Attributes provided by the composing ``Infomap`` host. Declared under
     # TYPE_CHECKING so pyright resolves these mixin accesses without affecting
@@ -290,15 +270,10 @@ class _InfomapResultsMixin:
             return self._core.getMultilevelModules(states)
 
     def _get_tree_impl(self, depth_level=1, states=False):
-        if self._core.haveMemory() and not states:
-            return self._core.iterTreePhysical(depth_level)
-        return self._core.iterTree(depth_level)
+        return self._core.iter_tree(depth_level, states)
 
     def _get_nodes_impl(self, depth_level=1, states=False):
-        if self._core.haveMemory() and not states:
-            # iterLeafNodesPhysical is unreliable in python; filter the tree.
-            return _LeafIterWrapper(self._core.iterTreePhysical(depth_level))
-        return self._core.iterLeafNodes(depth_level)
+        return self._core.iter_leaf_nodes(depth_level, states)
 
     def _get_links_impl(self, data="weight"):
         if data not in ("weight", "flow"):
@@ -665,7 +640,7 @@ class _InfomapResultsMixin:
 
         Returns
         -------
-        InfomapLeafIterator or InfomapIteratorPhysical
+        InfomapLeafIterator or InfomapLeafIteratorPhysical
             An iterator over each leaf node, depth first from the root
 
         .. deprecated:: 2.15

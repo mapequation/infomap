@@ -63,12 +63,9 @@ InfomapClass <- R6::R6Class(
     #' @param ... Named option overrides forwarded to [infomap_options()].
     initialize = function(args = NULL, opts = NULL, ...) {
       opts <- .resolve_options(opts, list(...))
-      cli <- construct_args(args, opts)
-      private$.swig <- InfomapWrapper(cli)
-      private$.flow_model_set <-
-        !is.null(opts$flow_model) ||
-        !is.null(opts$directed) ||
-        .flow_model_in_args(args)
+      private$.cli <- construct_args(args, opts)
+      private$.swig <- InfomapWrapper(private$.cli)
+      private$.network <- .network_of(private$.swig)
       invisible(self)
     },
 
@@ -80,7 +77,7 @@ InfomapClass <- R6::R6Class(
     #' @param filename Path to a network file (`.net`, `.txt`, `.tree`, etc.).
     #' @param accumulate If `TRUE` (default), accumulate to existing nodes/links.
     read_file = function(filename, accumulate = TRUE) {
-      private$.swig$readInputData(
+      private$.network$readInputData(
         as.character(filename),
         .as_flag(accumulate, "`accumulate`")
       )
@@ -202,11 +199,7 @@ InfomapClass <- R6::R6Class(
     #' @param target_id Target node id.
     #' @param weight Link weight.
     add_link = function(source_id, target_id, weight = 1.0) {
-      # Through the bulk call, which takes a double weight. The SWIG
-      # dispatcher for addLink() picks the unsigned long overload for any
-      # length-1 numeric, so 2.5 became 2, 0.5 dropped the link, and the
-      # engine's check for negative or non-finite weights was skipped (#1441).
-      private$.swig$addLinks(
+      private$.network$addLink(
         .as_id(source_id, "node id"),
         .as_id(target_id, "node id"),
         .as_single_weight(weight)
@@ -220,7 +213,7 @@ InfomapClass <- R6::R6Class(
     #'   first two columns are integer/numeric node ids and (optionally)
     #'   third column is numeric weight.
     add_links = function(links) {
-      do.call(private$.swig$addLinks, .link_columns(links, .LINK_KINDS$link))
+      do.call(private$.network$addLinks, .link_columns(links, .LINK_KINDS$link))
       invisible(self)
     },
 
@@ -228,10 +221,7 @@ InfomapClass <- R6::R6Class(
     #' @param source_id Source node id.
     #' @param target_id Target node id.
     remove_link = function(source_id, target_id) {
-      # Through the wrapper, not the network handle: the wrapper drops the
-      # input file identity when the network is changed, and reaching past it
-      # left a published artifact naming a file it no longer described (#1026).
-      private$.swig$removeLink(
+      private$.network$removeLink(
         .as_id(source_id, "node id"),
         .as_id(target_id, "node id")
       )
@@ -283,7 +273,7 @@ InfomapClass <- R6::R6Class(
     ) {
       src <- .as_multilayer_node(source_multilayer_node)
       tgt <- .as_multilayer_node(target_multilayer_node)
-      private$.swig$addMultilayerLink(
+      private$.network$addMultilayerLink(
         src[[1L]],
         src[[2L]],
         tgt[[1L]],
@@ -304,7 +294,7 @@ InfomapClass <- R6::R6Class(
       target_node_id,
       weight = 1.0
     ) {
-      private$.swig$addMultilayerIntraLink(
+      private$.network$addMultilayerIntraLink(
         .as_id(layer_id, "layer id"),
         .as_id(source_node_id, "node id"),
         .as_id(target_node_id, "node id"),
@@ -319,7 +309,7 @@ InfomapClass <- R6::R6Class(
     #'   a 3- or 4-column matrix / data.frame.
     add_multilayer_intra_links = function(links) {
       do.call(
-        private$.swig$addMultilayerIntraLinks,
+        private$.network$addMultilayerIntraLinks,
         .link_columns(links, .LINK_KINDS$multilayer_intra)
       )
       invisible(self)
@@ -336,7 +326,7 @@ InfomapClass <- R6::R6Class(
       target_layer_id,
       weight = 1.0
     ) {
-      private$.swig$addMultilayerInterLink(
+      private$.network$addMultilayerInterLink(
         .as_id(source_layer_id, "layer id"),
         .as_id(node_id, "node id"),
         .as_id(target_layer_id, "layer id"),
@@ -351,7 +341,7 @@ InfomapClass <- R6::R6Class(
     #'   a 3- or 4-column matrix / data.frame.
     add_multilayer_inter_links = function(links) {
       do.call(
-        private$.swig$addMultilayerInterLinks,
+        private$.network$addMultilayerInterLinks,
         .link_columns(links, .LINK_KINDS$multilayer_inter)
       )
       invisible(self)
@@ -365,7 +355,7 @@ InfomapClass <- R6::R6Class(
     #'   optional `weight`.
     add_multilayer_links = function(links) {
       do.call(
-        private$.swig$addMultilayerLinks,
+        private$.network$addMultilayerLinks,
         .link_columns(links, .LINK_KINDS$multilayer)
       )
       invisible(self)
@@ -375,8 +365,7 @@ InfomapClass <- R6::R6Class(
     #' @param node_id Integer node id.
     #' @param meta_category Integer meta category.
     set_meta_data = function(node_id, meta_category) {
-      # Through the wrapper, for the reason in remove_link() above (#1026).
-      private$.swig$addMetaData(
+      private$.network$addMetaData(
         .as_id(node_id, "node id"),
         .as_id(meta_category, "meta category")
       )
@@ -406,19 +395,15 @@ InfomapClass <- R6::R6Class(
     #'   vectors, keyed by vertex name.
     run = function(args = NULL, opts = NULL, ..., initial_partition = NULL) {
       opts <- .resolve_options(opts, list(...))
-      # Mirror Python: if add_igraph() saw a directed graph and the user
-      # never set a flow model (at construction or here, in opts or args),
-      # treat the network as directed.
-      if (
-        isTRUE(private$.directed_from_igraph) &&
-          !private$.flow_model_set &&
-          is.null(opts$flow_model) &&
-          is.null(opts$directed) &&
-          !.flow_model_in_args(args)
-      ) {
-        opts$directed <- TRUE
-      }
       cli <- construct_args(args, opts)
+      # As in Python: a directed graph from add_igraph() makes the run
+      # directed, unless a flow model is set at construction or here.
+      if (
+        private$.directed_from_igraph &&
+          !flagsSetFlowModel(paste(private$.cli, cli))
+      ) {
+        cli <- trimws(paste(cli, "--directed"))
+      }
       if (!is.null(initial_partition)) {
         private$.set_initial_partition(initial_partition)
         on.exit(private$.set_initial_partition(NULL), add = TRUE)
@@ -429,13 +414,16 @@ InfomapClass <- R6::R6Class(
 
     #' @description Get the bipartite start id (the node id where the second node type starts).
     get_bipartite_start_id = function() {
-      private$.swig$network()$bipartiteStartId()
+      private$.network$bipartiteStartId()
     },
 
     #' @description Set the bipartite start id.
     #' @param start_id Integer node id where the second node type starts.
     set_bipartite_start_id = function(start_id) {
-      private$.swig$setBipartiteStartId(.as_id(start_id, "bipartite start id"))
+      private$.network$setBipartiteStartId(.as_id(
+        start_id,
+        "bipartite start id"
+      ))
       invisible(self)
     },
 
@@ -681,7 +669,7 @@ InfomapClass <- R6::R6Class(
     # Each result accessor gets its values from one SWIG call to the C++
     # function Python also calls (getModules, getMultilevelModules,
     # getNodeData, getNames, getStateNames, getLinkResults), which the SWIGR
-    # typemaps in interfaces/swig/Infomap.i return as native R vectors.
+    # typemaps in interfaces/swig/R.i return as native R vectors.
 
     #' @description Get module assignment per leaf node.
     #' @param level Level of the hierarchy used for the module id. `1` gives
@@ -907,23 +895,12 @@ InfomapClass <- R6::R6Class(
   active = list(
     #' @field swig The underlying SWIG-generated InfomapWrapper handle.
     swig = function() private$.swig,
-    #' @field network The underlying Network reference.
+    #' @field network The underlying SWIG-generated Network handle.
     #'
-    #' An escape hatch, not the supported build surface. Mutating through it
-    #' bypasses the wrapper, so the run's input file identity is not dropped and
-    #' the published artifacts keep naming a file that no longer describes the
-    #' network (#1026). Use the `add_*` and `remove_*` methods on this object.
-    #'
-    #' The handle carries a reference to its owner, so it stays valid for as long as it
-    #' is reachable. Without it the handle was a non-owning pointer into the C++ Network
-    #' held by the SWIG wrapper: once this object became unreachable the wrapper was
-    #' finalised and reads through the handle touched freed memory, returning plausible
-    #' wrong values (numNodes 11 for a three-node network) or aborting R (#900).
-    network = function() {
-      handle <- private$.swig$network()
-      attr(handle, "infomap_owner") <- private$.swig
-      handle
-    },
+    #' The `add_*` and `remove_*` methods on this object are the supported way
+    #' to build the network. The handle keeps the engine that owns the network
+    #' alive, so it can be used for as long as it is reachable.
+    network = function() private$.network,
     #' @field codelength Total (hierarchical) codelength.
     codelength = function() private$.swig$codelength(),
     #' @field codelengths Codelength of each trial.
@@ -953,13 +930,13 @@ InfomapClass <- R6::R6Class(
     #' @field num_leaf_nodes Number of leaf nodes in the tree.
     num_leaf_nodes = function() private$.swig$numLeafNodes(),
     #' @field num_nodes Number of nodes (state nodes for higher-order networks).
-    num_nodes = function() private$.swig$network()$numNodes(),
+    num_nodes = function() private$.network$numNodes(),
     #' @field num_physical_nodes Number of physical nodes.
-    num_physical_nodes = function() private$.swig$network()$numPhysicalNodes(),
+    num_physical_nodes = function() private$.network$numPhysicalNodes(),
     #' @field num_links Number of links.
-    num_links = function() private$.swig$network()$numLinks(),
+    num_links = function() private$.network$numLinks(),
     #' @field have_memory `TRUE` if this is a state/multilayer network.
-    have_memory = function() private$.swig$network()$haveMemoryInput(),
+    have_memory = function() private$.network$haveMemoryInput(),
     #' @field index_codelength Index codelength (top-level part of the codelength).
     index_codelength = function() private$.swig$getIndexCodelength(),
     #' @field module_codelength Module codelength (within-module part).
@@ -1023,7 +1000,8 @@ InfomapClass <- R6::R6Class(
   ),
   private = list(
     .swig = NULL,
-    .flow_model_set = FALSE,
+    .network = NULL,
+    .cli = NULL,
     .directed_from_igraph = FALSE,
     .igraph_vcount = NULL,
     .igraph_have_memory = FALSE,
@@ -1044,7 +1022,7 @@ InfomapClass <- R6::R6Class(
           .as_weight(teleportation_weight, "`teleportation_weight`")
         }
       )
-      do.call(private$.swig$addNodes, Filter(Negate(is.null), columns))
+      do.call(private$.network$addNodes, Filter(Negate(is.null), columns))
     },
     .add_state_node_columns = function(
       state_id,
@@ -1060,10 +1038,10 @@ InfomapClass <- R6::R6Class(
           .as_weight(teleportation_weight, "`teleportation_weight`")
         }
       )
-      do.call(private$.swig$addStateNodes, Filter(Negate(is.null), columns))
+      do.call(private$.network$addStateNodes, Filter(Negate(is.null), columns))
     },
     .add_name_columns = function(node_ids, names) {
-      private$.swig$addNames(
+      private$.network$addNames(
         .as_ids(node_ids, "node id"),
         as.character(names)
       )
@@ -1087,15 +1065,12 @@ InfomapClass <- R6::R6Class(
   )
 )
 
-# Heuristic: detect whether a raw CLI string already specifies a flow
-# model. Imperfect parser (e.g. "--cluster-data --directed" matches
-# greedily on -d), but covers the relevant flags. Used to avoid
-# overriding user-supplied flags when add_igraph() sees a directed graph.
-.flow_model_in_args <- function(args) {
-  if (is.null(args) || !nzchar(args)) {
-    return(FALSE)
-  }
-  grepl("(^|\\s)(--directed|-d\\b|--flow-model|-f\\b)", args)
+# The network that `engine` owns. The handle refers to the engine, which would
+# otherwise be finalized, and the network with it, when only the handle is left.
+.network_of <- function(engine) {
+  network <- engine$network()
+  attr(network, "infomap_owner") <- engine
+  network
 }
 
 .igraph_edge_weights <- function(g, weight, num_edges) {

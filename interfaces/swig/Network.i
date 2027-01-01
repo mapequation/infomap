@@ -1,5 +1,4 @@
-// The network of an engine. Python builds it here, and R only reads it: R builds a network
-// with the functions of InfomapWrapper.
+// The network, which both packages build and read with these functions.
 
 %{
 #include "src/network/Network.h"
@@ -21,12 +20,12 @@ public:
   unsigned int numLinks() const;
   unsigned int bipartiteStartId() const;
 
-#ifdef SWIGR
+#ifdef SWIGPYTHON
+  // Without an engine around it
+  Network(const std::string& flags);
+#else
   bool haveMemoryInput() const;
 #endif
-
-#ifdef SWIGPYTHON
-  Network(const std::string& flags);
 
   void readInputData(std::string filename, bool accumulate);
 
@@ -57,7 +56,10 @@ public:
     void addMultilayerLinks(const std::vector<unsigned int>& sourceLayerIds, const std::vector<unsigned int>& sourceNodeIds, const std::vector<unsigned int>& targetLayerIds, const std::vector<unsigned int>& targetNodeIds, const std::vector<double>& weights) { infomap::addMultilayerLinks(*$self, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights); }
     void addMultilayerIntraLinks(const std::vector<unsigned int>& layerIds, const std::vector<unsigned int>& sourceNodeIds, const std::vector<unsigned int>& targetNodeIds, const std::vector<double>& weights) { infomap::addMultilayerIntraLinks(*$self, layerIds, sourceNodeIds, targetNodeIds, weights); }
     void addMultilayerInterLinks(const std::vector<unsigned int>& sourceLayerIds, const std::vector<unsigned int>& nodeIds, const std::vector<unsigned int>& targetLayerIds, const std::vector<double>& weights) { infomap::addMultilayerInterLinks(*$self, sourceLayerIds, nodeIds, targetLayerIds, weights); }
+  }
 
+#ifdef SWIGPYTHON
+  %extend {
     void addLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addLinksFromNumpy2D(*$self, links, numRows, numColumns, dtypeKind, itemSize); }
     void addMultilayerLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addMultilayerLinksFromNumpy2D(*$self, links, numRows, numColumns, dtypeKind, itemSize); }
     void addMultilayerIntraLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addMultilayerIntraLinksFromNumpy2D(*$self, links, numRows, numColumns, dtypeKind, itemSize); }
