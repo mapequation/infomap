@@ -241,6 +241,7 @@ void StateNetwork::clearNodes()
   m_physNodes.clear();
   m_knownNodeIds.clear();
   m_knownPhysIds.clear();
+  m_memoryTeleportation.reset();
 }
 
 void StateNetwork::clear()
@@ -256,6 +257,7 @@ void StateNetwork::clear()
   m_input = InputTraits();
   m_flowConvergence = FlowConvergence();
   m_nodeMarkovTimes.clear();
+  m_memoryTeleportation.reset();
   m_numPhysicalNodesFound = 0;
   m_physNodesAreReleased = false;
   m_bipartiteStartId = 0;

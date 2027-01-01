@@ -13,7 +13,9 @@
 #include "FlowIteration.h"
 #include "FlowLinks.h"
 #include "../network/StateNetwork.h"
+#include "../network/MemoryTeleportation.h"
 #include <limits>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -82,6 +84,8 @@ namespace flow {
     //! identified by an index range, so the dangling-first ordering is unavailable.
     std::vector<unsigned int> danglingIndices;
     std::vector<FlowLink> flowLinks;
+    //! If the teleportation lands by what the nodes remember, with the nodes by their index in the network
+    std::shared_ptr<const MemoryTeleportation> memoryTeleportation;
 
     // For the summary
     std::string method;

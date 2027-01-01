@@ -248,7 +248,7 @@ namespace reference {
         leaf.isOnRightSide = network.isBipartite() && node.physicalId >= network.bipartiteStartId();
         leaf.teleportFlow = node.teleFlow;
         leaf.teleportWeight = node.teleportWeight;
-        coding.teleportsWithinLayers = coding.teleportsWithinLayers || node.teleportsWithinLayer;
+        coding.teleportsWithinLayers = coding.teleportsWithinLayers || node.teleportsInGroups;
         leaves.push_back(leaf);
       }
 

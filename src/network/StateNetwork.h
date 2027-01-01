@@ -26,6 +26,8 @@
 
 namespace infomap {
 
+class MemoryTeleportation;
+
 class StateNetwork {
 public:
   // The name of a state node, which few networks give: one pointer until there is one
@@ -57,8 +59,9 @@ public:
     unsigned int id = 0;
     unsigned int physicalId = 0;
     unsigned int layerId = 0;
-    // Whether the teleportation out of the node stays in its layer (regularized multilayer flow)
-    bool teleportsWithinLayer = false;
+    // Whether where the teleportation out of the node lands depends on the node: within its layer in
+    // the regularized multilayer flow, and else as in memoryTeleportation()
+    bool teleportsInGroups = false;
     NodeName name;
     double weight = 1.0; // as entered: the next run reads it again
     double teleportWeight = 0.0; // share of the teleportation that lands here, set by the flow
@@ -157,6 +160,8 @@ protected:
 
   // Kept here so that it outlives the flow calculation and reaches the run reports
   FlowConvergence m_flowConvergence;
+
+  std::shared_ptr<const MemoryTeleportation> m_memoryTeleportation;
 
   // By node index, and empty when every node has Markov time 1
   std::vector<double> m_nodeMarkovTimes;
@@ -287,6 +292,9 @@ public:
   // The scales that give the flow of links in factored form
   ImplicitLinks& implicitLinksToScale() { return m_links.factored(); }
   void setFlowConvergence(const FlowConvergence& convergence) { m_flowConvergence = convergence; }
+  // From the regularized flow of a memory network, and null otherwise
+  const std::shared_ptr<const MemoryTeleportation>& memoryTeleportation() const { return m_memoryTeleportation; }
+  void setMemoryTeleportation(std::shared_ptr<const MemoryTeleportation> teleportation) { m_memoryTeleportation = std::move(teleportation); }
   // The Markov time of each node, by index, or none when it is 1 for all. A link has that of its
   // source. Under undirected flow it has the smaller one of its two ends, so that it does not
   // depend on the direction it is listed in.

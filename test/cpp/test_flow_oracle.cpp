@@ -2,12 +2,14 @@
 
 #include "TestUtils.h"
 #include "reference/FlowReference.h"
+#include "network/MemoryTeleportation.h"
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
 #include <map>
 #include <random>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -187,7 +189,7 @@ namespace test {
     class Comparison {
     public:
       Comparison(const std::string& flags, const Input& input, bool isUndirected)
-          : m_input(input), m_isUndirected(isUndirected), m_infomap("--silent --num-trials 1 --two-level --num-threads 1 --seed 1 " + flags)
+          : m_input(input), m_isUndirected(isUndirected), m_infomap("--silent --num-trials 1 --no-infomap --num-threads 1 --seed 1 " + flags)
       {
         addTo(m_infomap, input);
         m_infomap.run();
@@ -221,6 +223,42 @@ namespace test {
         }
       }
 
+      // The teleportation between the nodes, if it is not a rate from one times a share to the other
+      void compareTeleportSteps(const Flow& expected)
+      {
+        const auto& teleportation = m_infomap.network().memoryTeleportation();
+        const std::size_t n = expected.teleportSteps.size();
+        if (n == 0) {
+          compare("memory", 0, 0, teleportation == nullptr ? 0.0 : 1.0, 0.0);
+          return;
+        }
+        REQUIRE(teleportation != nullptr);
+        const auto& states = teleportation->states();
+        // Whether a state of the second physical node remembers the first
+        std::set<std::pair<unsigned int, unsigned int>> isRemembered;
+        for (unsigned int target = 0; target < n; ++target) {
+          for (const auto& memory : teleportation->memoriesOf(target))
+            isRemembered.emplace(memory.physicalNode, states[target].physicalNode);
+        }
+        Matrix steps(n);
+        for (unsigned int source = 0; source < n; ++source) {
+          for (unsigned int target = 0; target < n; ++target) {
+            const unsigned int from = states[source].physicalNode;
+            double share = isRemembered.count({ from, states[target].physicalNode }) != 0 ? 0.0 : states[target].weight;
+            for (const auto& memory : teleportation->memoriesOf(target))
+              share += memory.physicalNode == from ? memory.weight : 0.0;
+            steps(m_nodes[source], m_nodes[target]) = states[source].flow * share;
+          }
+        }
+        for (unsigned int a = 0; a < n; ++a) {
+          for (unsigned int b = 0; b < n; ++b) {
+            // What stays at a node is never coded, and has no link without self-links
+            if (a != b)
+              compare("teleport steps", a, b, steps(a, b), expected.teleportSteps(a, b));
+          }
+        }
+      }
+
       // The teleportation, and all that enters and exits each node: what the search starts from
       void compareCrossings(const Flow& expected)
       {
@@ -233,6 +271,10 @@ namespace test {
               continue;
             enter += expected.teleports[b] * expected.landings[a];
             exit += expected.teleports[a] * expected.landings[b];
+          }
+          for (unsigned int b = 0; b < expected.teleportSteps.size(); ++b) {
+            enter += a == b ? 0.0 : expected.teleportSteps(b, a);
+            exit += a == b ? 0.0 : expected.teleportSteps(a, b);
           }
           compare("enters", a, a, node.enterFlow, enter);
           compare("exits", a, a, node.exitFlow, exit);
@@ -304,12 +346,28 @@ namespace test {
         Comparison comparison(flags, input, isUndirected);
         comparison.compareVisits(expected);
         comparison.compareSteps(expected);
+        comparison.compareTeleportSteps(expected);
         comparison.compareCrossings(expected);
         comparison.check();
       }
     }
 
     WalkedNetwork walked(const Input& input, bool isUndirected) { return { input.numNodes(), input.links, isUndirected }; }
+
+    Flow regularized(const Input& input, const WalkedNetwork& network, bool isUndirected, const Prior& prior)
+    {
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+      // Undirected flow walks the links backwards too, against what a state node remembers
+      if (!isUndirected && input.numPhysicalNodes() < input.numNodes()) {
+        std::vector<unsigned int> physicalIds;
+        for (const StateNode& node : input.nodes)
+          physicalIds.push_back(node.physicalId);
+        return regularizedMemoryFlow(network, physicalIds, prior);
+      }
+#endif
+      (void)isUndirected;
+      return regularizedFlow(network, input.numPhysicalNodes(), prior);
+    }
 
   } // namespace
 
@@ -338,7 +396,7 @@ namespace test {
       for (const bool isUndirected : { true, false }) {
         const std::string flags = isUndirected ? "--regularized" : "--regularized --directed";
         const auto model = [&](const Prior& prior) {
-          return [=](const Input& input) { return regularizedFlow(walked(input, isUndirected), input.numPhysicalNodes(), prior); };
+          return [=](const Input& input) { return regularized(input, walked(input, isUndirected), isUndirected, prior); };
         };
         compare(makeInput, flags, model({ 1.0, true }), isUndirected);
         compare(makeInput, flags + " --regularization-strength 0.3", model({ 0.3, true }), isUndirected);
@@ -357,7 +415,7 @@ namespace test {
     const auto scaled = [](const MarkovTime& markovTime, bool isUndirected, bool isRegularized) {
       return [=](const Input& input) {
         const auto network = walked(input, isUndirected);
-        Flow flow = isRegularized ? regularizedFlow(network, input.numPhysicalNodes(), Prior {})
+        Flow flow = isRegularized ? regularized(input, network, isUndirected, Prior {})
             : isUndirected        ? weightsAsFlow(network)
                                   : directedFlow(network.weight, Teleportation {});
         scaleSteps(flow, markovTime, network.sumDegree, isUndirected);

@@ -81,7 +81,7 @@ namespace {
   TeleportFlow teleportFlowOf(const StateNetwork::StateNode& node)
   {
     TeleportFlow teleport;
-    teleport.teleportFlow = node.teleportsWithinLayer ? 0.0 : node.teleFlow;
+    teleport.teleportFlow = node.teleportsInGroups ? 0.0 : node.teleFlow;
     teleport.teleportWeight = node.teleportWeight;
     return teleport;
   }
@@ -110,7 +110,7 @@ namespace {
   bool teleportsWithinLayers(const Network& network)
   {
     return std::any_of(network.nodes().begin(), network.nodes().end(), [](const auto& node) {
-      return node.second.teleportsWithinLayer && node.second.teleFlow > 0;
+      return node.second.teleportsInGroups && node.second.teleFlow > 0;
     });
   }
 

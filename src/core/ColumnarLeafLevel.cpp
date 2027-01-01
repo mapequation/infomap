@@ -33,8 +33,8 @@ namespace {
       leaves.flow.push_back(node.flow);
       leaves.enter.push_back(node.enterFlow); // With the recorded teleportation
       leaves.exit.push_back(node.exitFlow);
-      leaves.teleFlow.push_back(node.teleportsWithinLayer ? 0.0 : node.teleFlow);
-      leaves.teleWeight.push_back(node.teleportsWithinLayer ? 0.0 : node.teleportWeight);
+      leaves.teleFlow.push_back(node.teleportsInGroups ? 0.0 : node.teleFlow);
+      leaves.teleWeight.push_back(node.teleportsInGroups ? 0.0 : node.teleportWeight);
     }
   }
 
@@ -64,7 +64,7 @@ namespace {
   {
     const auto& nodes = network.nodes();
     const bool teleports = std::any_of(nodes.begin(), nodes.end(), [](const auto& idAndNode) {
-      return idAndNode.second.teleportsWithinLayer && idAndNode.second.teleFlow > 0;
+      return idAndNode.second.teleportsInGroups && idAndNode.second.teleFlow > 0;
     });
     if (!teleports)
       return;

@@ -34,6 +34,7 @@ namespace flow {
 
   void calcDirectedRegularizedFlow(FlowWorkspace&, const StateNetwork&, const Config&) noexcept;
   void calcUndirectedRegularizedFlow(FlowWorkspace&, const StateNetwork&, const Config&) noexcept;
+  void calcDirectedRegularizedMemoryFlow(FlowWorkspace&, const StateNetwork&, const Config&);
   // Throws if this build is without the feature
   void calcDirectedRegularizedMultilayerFlow(FlowWorkspace&, const StateNetwork&, const Config&);
 
