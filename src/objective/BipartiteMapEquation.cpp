@@ -78,7 +78,7 @@ void BipartiteMapEquation::init(const Config& config)
   m_flippingRate = config.nodeTypeFlippingRate;
 }
 
-void BipartiteMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network)
+void BipartiteMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network, const NetworkFlow& /*flow*/)
 {
   std::vector<TeleportFlow> differences(tree().numLeafNodes());
   double sumFlowDifference = 0.0;

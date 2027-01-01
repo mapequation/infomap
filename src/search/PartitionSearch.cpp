@@ -79,23 +79,23 @@ void PartitionSearch::initOptimizer()
   m_optimizer = m_nodesAreModules ? makeSuperOptimizer(*this, m_config) : makeOptimizer(*this, m_config);
 }
 
-void PartitionSearch::initNetwork(const Network& network)
+void PartitionSearch::initNetwork(const Network& network, const NetworkFlow& flow)
 {
-  initNetwork(network, calcLinkStatistics(network, m_config.isUndirectedFlow()), nullptr);
+  initNetwork(network, flow, calcLinkStatistics(network, m_config.isUndirectedFlow()), nullptr);
 }
 
-void PartitionSearch::initNetwork(const Network& network, LinkStatistics links, std::shared_ptr<const ColumnarLevel> leafLevel)
+void PartitionSearch::initNetwork(const Network& network, const NetworkFlow& flow, LinkStatistics links, std::shared_ptr<const ColumnarLevel> leafLevel)
 {
   prepareForNetwork(network);
-  m_tree.makeLeafNodes(network, std::move(links), std::move(leafLevel));
-  scoreNetwork(network);
+  m_tree.makeLeafNodes(network, flow, std::move(links), std::move(leafLevel));
+  scoreNetwork(network, flow);
 }
 
-void PartitionSearch::initNetwork(const Network& network, const PartitionTree& other, std::shared_ptr<const ColumnarLevel> leafLevel)
+void PartitionSearch::initNetwork(const Network& network, const NetworkFlow& flow, const PartitionTree& other, std::shared_ptr<const ColumnarLevel> leafLevel)
 {
   prepareForNetwork(network);
-  m_tree.makeLeafNodes(network, other, std::move(leafLevel));
-  scoreNetwork(network);
+  m_tree.makeLeafNodes(network, flow, other, std::move(leafLevel));
+  scoreNetwork(network, flow);
 }
 
 void PartitionSearch::prepareForNetwork(const Network& network)
@@ -106,9 +106,9 @@ void PartitionSearch::prepareForNetwork(const Network& network)
   initOptimizer();
 }
 
-void PartitionSearch::scoreNetwork(const Network& network)
+void PartitionSearch::scoreNetwork(const Network& network, const NetworkFlow& flow)
 {
-  m_tree.objective().initLeafNodes(m_tree.root(), network);
+  m_tree.objective().initLeafNodes(m_tree.root(), network, flow);
 
   // Before scoreLeafNodes() prices the network with it
   if (m_config.entropyBiasCorrection)

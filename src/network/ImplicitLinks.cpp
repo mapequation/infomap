@@ -22,8 +22,6 @@ void ImplicitLinks::finalize(const std::vector<unsigned int>& nodeIds)
 
   intraScale.assign(numNodes, 0.0);
   relaxScale.assign(numNodes, 0.0);
-  intraFlowScale.assign(numNodes, 0.0);
-  relaxFlowScale.assign(numNodes, 0.0);
   for (const auto& scale : build->nodeScales) {
     const unsigned int index = indexOf(scale.id);
     intraScale[index] = scale.intraScale;

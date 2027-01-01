@@ -80,12 +80,6 @@ void CsrLinks::start(unsigned int numNodes, std::size_t maxNumLinks)
   m_weights.reserve(maxNumLinks);
 }
 
-void CsrLinks::finish()
-{
-  endRows();
-  m_flows.assign(m_targets.size(), 0.0);
-}
-
 unsigned int CsrLinks::buildFrom(std::vector<LinkTriple>& links, unsigned int numNodes)
 {
   const auto order = sortedOrder(links, numNodes);
@@ -110,7 +104,6 @@ void CsrLinks::clear()
   m_offsets.clear();
   m_targets.clear();
   m_weights.clear();
-  m_flows.clear();
   m_currentRow = 0;
   std::deque<SummedLink>().swap(m_summedLinks);
 }
@@ -166,8 +159,6 @@ void CsrLinks::sumOppositeLinks()
   // Shrinking keeps the allocation, so the view needs no memory of its own
   m_targets.resize(numKept);
   m_weights.resize(numKept);
-  std::vector<double>().swap(m_flows); // free it before sizing it for the view
-  m_flows.assign(numKept, 0.0);
 }
 
 void CsrLinks::restoreOppositeLinks()
@@ -179,7 +170,6 @@ void CsrLinks::restoreOppositeLinks()
   // not, as floating-point addition rounds.
   for (const auto& summed : m_summedLinks)
     m_weights[find(summed.target, summed.source)] = summed.oppositeWeight;
-  std::vector<double>().swap(m_flows); // the view's flows belong to its links
 
   // Rebuild the rows with the dropped links merged back in target order
   const auto numNodes = static_cast<unsigned int>(m_offsets.size()) - 1;
@@ -196,8 +186,8 @@ void CsrLinks::restoreOppositeLinks()
     for (; summed != summedEnd && summed->source == s; ++summed)
       entered.add(s, summed->target, summed->weight);
   }
-  *this = std::move(entered); // frees the view before the flows are sized
-  finish();
+  entered.endRows();
+  *this = std::move(entered);
 }
 
 } // namespace infomap

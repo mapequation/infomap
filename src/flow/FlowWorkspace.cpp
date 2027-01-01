@@ -83,7 +83,7 @@ namespace flow {
     // weights they drift by about 1e-10.
     std::vector<double> linkWeightBySource(numNodes, 0.0);
     double sumSelfLinkWeight = 0.0;
-    network.forEachLink([&](unsigned int source, unsigned int target, double linkWeight, double) {
+    network.forEachLink([&](unsigned int source, unsigned int target, double linkWeight) {
       const bool isFromFeature = isFeature(source);
       // The parser checks this for the *Bipartite section only, so links from a *Links
       // section or the API reach here unchecked. A link inside one side breaks the flow

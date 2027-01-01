@@ -13,6 +13,7 @@
 #include "../network/StateNetwork.h"
 #include "../config/Config.h"
 #include <algorithm>
+#include <memory>
 #include <numeric>
 
 namespace infomap {
@@ -91,9 +92,9 @@ namespace flow {
     calcFlowAlong(data, network, config, ListedLinks { data.flowLinks });
   }
 
-  void calcDirectedImplicitFlow(FlowWorkspace& data, StateNetwork& network, const Config& config)
+  void calcDirectedImplicitFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
   {
-    auto& links = network.implicitLinksToScale();
+    const ImplicitLinks& links = network.implicitLinks();
 
     // No link list needs the dangling nodes first here, so the nodes keep the network's order
     data.nodeIndices.resize(data.numNodes);
@@ -101,9 +102,10 @@ namespace flow {
 
     // The two values of each state node start as its scales, which give the weights of its
     // links, and end as its flow scales
-    links.intraFlowScale = links.intraScale;
-    links.relaxFlowScale = links.relaxScale;
-    const FactoredLinks factoredLinks { links, links.intraFlowScale, links.relaxFlowScale };
+    data.factoredLinkFlow = std::make_shared<ImplicitLinks::FlowScales>();
+    data.factoredLinkFlow->intra = links.intraScale;
+    data.factoredLinkFlow->relax = links.relaxScale;
+    const FactoredLinks factoredLinks { links, data.factoredLinkFlow->intra, data.factoredLinkFlow->relax };
 
     // The link-weight totals are summed from the links, per source node first, as for links
     // listed one by one. The flow starts from each node's share of the weighted degree,

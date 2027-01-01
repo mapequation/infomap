@@ -115,7 +115,13 @@ void InfomapBase::run(Network& network)
   m_runControl.askInterruptHandler();
   m_runControl.throwIfInterrupted();
 
-  RunSession(m_search, m_runControl, network, m_initialPartition, m_run).run();
+  RunSession(m_search, m_runControl, network, m_flow, m_initialPartition, m_run).run();
+}
+
+const NetworkFlow& InfomapBase::flow() const
+{
+  static const NetworkFlow none;
+  return m_flow.isOf(m_network) ? m_flow : none;
 }
 
 std::map<unsigned int, std::vector<unsigned int>> InfomapBase::getMultilevelModules(bool states)

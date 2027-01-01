@@ -51,15 +51,15 @@ namespace {
 
   // How the power iteration went. If it failed, the flow is not the stationary distribution of
   // the network, and that goes for every codelength too.
-  Json flowSummary(const StateNetwork& network)
+  Json flowSummary(const FlowConvergence& convergence)
   {
     Json flow;
-    flow["converged"] = network.flowConverged();
-    flow["iterations"] = network.flowIterations();
-    flow["error"] = network.flowError();
+    flow["converged"] = convergence.converged;
+    flow["iterations"] = convergence.iterations;
+    flow["error"] = convergence.error;
     // How slowly the walk mixes. There is no rate if no step was measured.
-    flow["rate"] = std::isfinite(network.flowRate()) ? Json(network.flowRate()) : Json(nullptr);
-    flow["accelerated"] = network.flowAccelerated();
+    flow["rate"] = std::isfinite(convergence.rate) ? Json(convergence.rate) : Json(nullptr);
+    flow["accelerated"] = convergence.acceleratedIterations > 0;
     return flow;
   }
 
@@ -73,8 +73,8 @@ namespace {
     json["trials"] = result.numTrials();
     json["best_trial"] = result.bestTrialIndex + 1;
     json["auto_stopped"] = result.stoppedEarly;
-    if (best.network.haveFlowConvergence())
-      json["flow"] = flowSummary(best.network);
+    if (best.run.flowConvergence.haveIteration)
+      json["flow"] = flowSummary(best.run.flowConvergence);
 
     json["trial_codelengths"] = Json::array();
     json["trial_top_modules"] = Json::array();

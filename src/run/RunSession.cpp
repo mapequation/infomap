@@ -17,6 +17,7 @@
 #include "../search/SearchInvariants.h"
 #include "../core/InfoNode.h"
 #include "../flow/FlowCalculator.h"
+#include "../flow/NetworkFlow.h"
 #include "../utils/InfomapError.h"
 #include "../output/PerLevelCodelength.h"
 #include "../output/RunMetadata.h"
@@ -115,7 +116,7 @@ void RunSession::run()
 
   restoreBestTrial(result);
   if (!m_config.isCLI)
-    m_search.tree().addTeleportFlow(m_network);
+    m_search.tree().addTeleportFlow(m_flow);
   {
     auto timer = m_timing.scope("summary_s");
     printRunSummary(result, partitionResult());
@@ -173,7 +174,7 @@ void RunSession::prepareNetwork()
   classifyNetwork();
   writeNetwork(OutputPhase::BeforeFlow, "pre_run_output_s");
   calculateFlow();
-  m_engine = makeSearchEngine(m_search, m_network, haveInitialPartition(), m_timing);
+  m_engine = makeSearchEngine(m_search, m_network, m_flow, haveInitialPartition(), m_timing);
   initLeafNetwork();
   warnAboutOptionsNotApplied(m_config, m_network, haveInitialPartition(), m_search.tree().objective().hasParameters());
   // The classification and the flow calculation have settled the settings that it hashes
@@ -261,17 +262,13 @@ void RunSession::classifyNetwork()
 
 void RunSession::calculateFlow()
 {
-  // The flow calculation reads the weights from the links as they are stored after this, and
-  // writes the flow beside them.
-  m_network.finalizeLinks();
-  // The undirected coding reads a link a b and its opposite link b a as one link. The multilayer
-  // expansion lists undirected links in both directions itself, so its links are read as entered.
-  m_network.useUndirectedLinkView(m_config.flowModel == FlowModel::undirected && !m_config.isMultilayerNetwork());
-
+  flow::arrangeLinks(m_network, m_config);
+  m_flow = NetworkFlow(); // That of the last run, before the memory for another one is taken
   {
     auto timer = m_timing.scope("flow_calculation_s");
-    flow::calculateFlow(m_network, m_config);
+    m_flow = flow::calculateFlow(m_network, m_config);
   }
+  m_record.flowConvergence = m_flow.convergence;
 
   // Not only set, as the last network read into the same instance can have been bipartite
   m_config.bipartite = m_network.isBipartite();
@@ -286,14 +283,14 @@ void RunSession::initLeafNetwork()
     // memory is in greatest demand while the tree is made
     if (m_config.isCLI)
       m_network.releaseLinkWeights();
-    m_search.initNetwork(m_network, std::move(links), m_engine->leafLevel());
+    m_search.initNetwork(m_network, m_flow, std::move(links), m_engine->leafLevel());
   }
   if (m_search.tree().numLeafNodes() == 0)
     throw std::domain_error("No nodes to partition");
 
-  m_flowSumsToOne = isFlowNormalized(m_config, m_network);
+  m_flowSumsToOne = isFlowNormalized(m_config, m_network, m_flow);
   m_search.tree().setFlowSumsToOne(m_flowSumsToOne);
-  checkFlow(m_search.tree().root().data.flow, m_search.tree().leafNodes(), m_search.tree().leafIds(), m_config, m_network);
+  checkFlow(m_search.tree().root().data.flow, m_search.tree().leafNodes(), m_search.tree().leafIds(), m_config, m_network, m_flow);
   if (m_network.numLinks() != 0)
     checkInvariants(m_search.tree(), "the flow calculation");
 }
@@ -301,7 +298,7 @@ void RunSession::initLeafNetwork()
 void RunSession::writeNetwork(OutputPhase phase, const char* timerName)
 {
   auto timer = m_timing.scope(timerName);
-  writeNetworkArtifacts(m_network, m_config, phase);
+  writeNetworkArtifacts(m_network, m_flow, m_config, phase);
 }
 
 void RunSession::releaseNetwork()
@@ -310,6 +307,7 @@ void RunSession::releaseNetwork()
   if (m_config.isCLI && m_numTrialWorkers == 0) {
     m_network.clearLinks();
     m_network.clearNodes();
+    m_flow = NetworkFlow();
   }
 }
 

@@ -16,94 +16,94 @@
 #include "../network/StateNetwork.h"
 #include "../config/Config.h"
 
+#include <cstddef>
+#include <numeric>
+
 namespace infomap {
 namespace flow {
 
   namespace {
 
-    struct FlowSums {
-      double node = 0.0;
-      double link = 0.0;
-      double teleportation = 0.0; // Between any nodes, and not only within a layer
-    };
-
-    double writeLinkFlow(const FlowWorkspace& data, StateNetwork& network)
+    void addLinkFlow(NetworkFlow& flow, const FlowWorkspace& data, const StateNetwork& network)
     {
-      // The flow is on the network already, as the two flow scales of each node
-      if (network.haveImplicitLinks())
-        return network.sumLinkFlow();
-
-      double sumLinkFlow = 0.0;
-      unsigned int linkIndex = 0;
-      auto featureLinkIndex = data.bipartiteLinkStartIndex;
-      const CsrLinks& links = network.links();
-      for (unsigned int srcIdx = 0; srcIdx < network.numNodes(); ++srcIdx) {
-        const bool isFeatureNode = network.isBipartite() && network.nodeId(srcIdx) >= network.bipartiteStartId();
-        auto& flowIndex = isFeatureNode ? featureLinkIndex : linkIndex;
-        for (const auto e : links.row(srcIdx)) {
-          const double flow = data.flowLinks[flowIndex++].flow;
-          network.setLinkFlow(e, flow);
-          sumLinkFlow += flow;
-        }
+      if (data.factoredLinkFlow) {
+        const ImplicitLinks& links = network.implicitLinks();
+        flow.factoredLinks = data.factoredLinkFlow;
+        for (unsigned int source = 0; source < links.numNodes(); ++source)
+          flow.sumLinkFlow += links.outFlow(source, *flow.factoredLinks);
+        return;
       }
-      return sumLinkFlow;
+
+      flow.links.reserve(network.numLinks());
+      std::size_t linkIndex = 0;
+      std::size_t featureLinkIndex = data.bipartiteLinkStartIndex;
+      for (unsigned int source = 0; source < network.numNodes(); ++source) {
+        const bool isFeatureNode = network.isBipartite() && network.nodeId(source) >= network.bipartiteStartId();
+        auto& next = isFeatureNode ? featureLinkIndex : linkIndex;
+        for (unsigned int i = network.outDegree(source); i > 0; --i)
+          flow.links.push_back(data.flowLinks[next++].flow);
+      }
+      flow.sumLinkFlow = std::accumulate(flow.links.cbegin(), flow.links.cend(), 0.0);
     }
 
-    void writeNodeFlow(const FlowWorkspace& data, StateNetwork& network, const Config& config, FlowSums& sums)
+    void addNodeFlow(NetworkFlow& flow, const FlowWorkspace& data, const Config& config)
     {
-      const bool teleportsWithinLayers = config.isRegularizedMultilayerFlow();
-
-      network.updateNodeFlow([&](StateNetwork::StateNode& node, unsigned int srcIdx) {
-        const auto nodeIndex = data.nodeIndices[srcIdx];
+      flow.teleportsWithinLayers = config.isRegularizedMultilayerFlow();
+      flow.nodes.reserve(data.numNodes);
+      for (const auto nodeIndex : data.nodeIndices) {
+        NetworkFlow::Node node;
         node.flow = data.nodeFlow[nodeIndex];
         node.teleportWeight = data.nodeTeleportWeights[nodeIndex];
-        node.teleFlow = !data.nodeTeleportFlow.empty() ? data.nodeTeleportFlow[nodeIndex] : data.nodeFlow[nodeIndex] * (data.nodeOutDegree[nodeIndex] == 0 ? 1 : config.teleportationProbability);
-        node.teleportsWithinLayer = teleportsWithinLayers;
-        if (!teleportsWithinLayers)
-          sums.teleportation += node.teleFlow;
-        sums.node += node.flow;
-      });
+        node.teleportFlow = !data.nodeTeleportFlow.empty() ? data.nodeTeleportFlow[nodeIndex] : data.nodeFlow[nodeIndex] * (data.nodeOutDegree[nodeIndex] == 0 ? 1 : config.teleportationProbability);
+        flow.nodes.push_back(node);
+      }
+    }
+
+    // What the teleportation between nodes adds to what enters and exits each node
+    void addTeleportationAcrossNodes(NetworkFlow& flow, const FlowWorkspace& data, const Config& config)
+    {
+      // The regularized multilayer flow has worked it out already, as it stays within each layer
+      if (!data.enterFlow.empty()) {
+        for (std::size_t i = 0; i < flow.nodes.size(); ++i) {
+          flow.nodes[i].enterFlow = data.enterFlow[data.nodeIndices[i]];
+          flow.nodes[i].exitFlow = data.exitFlow[data.nodeIndices[i]];
+        }
+        return;
+      }
+      if (!config.usesRegularizedFlow() && !config.recordsTeleportation())
+        return;
+      // Between any nodes, and not only within a layer
+      const double sumTeleportFlow = flow.teleportsWithinLayers ? 0.0 : std::accumulate(flow.nodes.cbegin(), flow.nodes.cend(), 0.0, [](double sum, const NetworkFlow::Node& node) { return sum + node.teleportFlow; });
+      for (auto& node : flow.nodes) {
+        node.exitFlow = node.teleportFlow * (1.0 - node.teleportWeight);
+        node.enterFlow = (sumTeleportFlow - node.teleportFlow) * node.teleportWeight;
+      }
     }
 
     // What enters and exits each node as a module of its own: the flow on its links, but the one to
     // itself, and the teleportation from and to other nodes
-    void writeEnterExitFlow(FlowWorkspace& data, StateNetwork& network, const Config& config, double sumTeleFlow)
+    void addEnterExitFlow(NetworkFlow& flow, const FlowWorkspace& data, const StateNetwork& network, const Config& config)
     {
-      // The regularized multilayer flow has the teleportation already, which stays within each layer
-      if (data.enterFlow.empty()) {
-        data.enterFlow.assign(data.numNodes, 0.0);
-        data.exitFlow.assign(data.numNodes, 0.0);
-        if (config.usesRegularizedFlow() || config.recordsTeleportation()) {
-          data.forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
-            data.exitFlow[nodeIndex] = node.teleFlow * (1.0 - node.teleportWeight);
-            data.enterFlow[nodeIndex] = (sumTeleFlow - node.teleFlow) * node.teleportWeight;
-          });
-        }
-      }
+      addTeleportationAcrossNodes(flow, data, config);
 
       const bool isUndirected = config.isUndirectedClustering();
-      network.forEachCodedLink([&](unsigned int srcIdx, unsigned int targetIdx, double flow) {
-        if (srcIdx == targetIdx)
+      flow.forEachCodedLink(network, [&](unsigned int sourceIndex, unsigned int targetIndex, double linkFlow) {
+        if (sourceIndex == targetIndex)
           return;
-        const auto source = data.nodeIndices[srcIdx];
-        const auto target = data.nodeIndices[targetIdx];
+        auto& source = flow.nodes[sourceIndex];
+        auto& target = flow.nodes[targetIndex];
         if (isUndirected) {
           // Half of the flow goes in each direction
-          flow /= 2;
-          data.exitFlow[target] += flow;
-          data.enterFlow[source] += flow;
+          linkFlow /= 2;
+          target.exitFlow += linkFlow;
+          source.enterFlow += linkFlow;
         }
-        data.exitFlow[source] += flow;
-        data.enterFlow[target] += flow;
-      });
-
-      network.updateNodeFlow([&](StateNetwork::StateNode& node, unsigned int index) {
-        node.enterFlow = data.enterFlow[data.nodeIndices[index]];
-        node.exitFlow = data.exitFlow[data.nodeIndices[index]];
+        source.exitFlow += linkFlow;
+        target.enterFlow += linkFlow;
       });
     }
 
-    void printSummary(const FlowWorkspace& data, const Config& config, const FlowSums& sums)
+    void printSummary(const FlowWorkspace& data, const Config& config, const NetworkFlow& flow)
     {
       Console console;
       console.section("Flow");
@@ -117,22 +117,28 @@ namespace flow {
       }
       for (const auto& note : data.notes)
         console.status("Note", note);
-      console.metric("Node flow sum", text::toPrecision(sums.node));
-      console.metric("Link flow sum", text::toPrecision(sums.link));
+      const double sumNodeFlow = std::accumulate(flow.nodes.cbegin(), flow.nodes.cend(), 0.0, [](double sum, const NetworkFlow::Node& node) { return sum + node.flow; });
+      console.metric("Node flow sum", text::toPrecision(sumNodeFlow));
+      console.metric("Link flow sum", text::toPrecision(flow.sumLinkFlow));
     }
 
   } // namespace
 
-  void writeFlow(FlowWorkspace& data, StateNetwork& network, const Config& config)
+  NetworkFlow makeNetworkFlow(const FlowWorkspace& data, const StateNetwork& network, const Config& config)
   {
-    FlowSums sums;
-    sums.link = writeLinkFlow(data, network);
-    writeNodeFlow(data, network, config, sums);
+    NetworkFlow flow;
+    flow.network = &network;
+    flow.networkRevision = network.revision();
+    flow.convergence = data.convergence;
+    addLinkFlow(flow, data, network);
+    addNodeFlow(flow, data, config);
 
-    network.setNodeMarkovTimes(calcNodeMarkovTimes(network, config), config.isUndirectedFlow());
-    writeEnterExitFlow(data, network, config, sums.teleportation);
+    flow.markovTimes = calcNodeMarkovTimes(network, flow.nodes, config);
+    flow.linksTakeSmallerMarkovTime = config.isUndirectedFlow();
+    addEnterExitFlow(flow, data, network, config);
 
-    printSummary(data, config, sums);
+    printSummary(data, config, flow);
+    return flow;
   }
 
 } // namespace flow

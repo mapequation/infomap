@@ -50,9 +50,9 @@ namespace {
   }
 
   // The modules of the network as it is without the meta data, by the same search as the trials
-  std::vector<unsigned int> searchModulesWithoutMetaData(const Network& network, const Config& config)
+  std::vector<unsigned int> searchModulesWithoutMetaData(const Network& network, const NetworkFlow& flow, const Config& config)
   {
-    ColumnarLevel leaves = makeColumnarLeafLevel(network, config);
+    ColumnarLevel leaves = makeColumnarLeafLevel(network, flow, config);
     const ColumnarBoundaryFlow boundary = ColumnarBoundaryFlow::forLeaves(leaves, config.isUndirectedClustering(), config.recordsTeleportation());
     const ColumnarProblem problem(std::move(leaves), boundary, config.seedToRandomNumberGenerator);
     const LeafPartition found = ColumnarTwoLevel(problem).optimize();
@@ -70,11 +70,11 @@ namespace {
       throw InfomapError(ExitCode::InvalidArguments, "--meta-data-encoding requires meta data with one value per node");
   }
 
-  std::shared_ptr<const MetaDataEncodingFlow> calculateCodedFlow(const Network& network, const Config& config, TimingRegistry& timing)
+  std::shared_ptr<const MetaDataEncodingFlow> calculateCodedFlow(const Network& network, const NetworkFlow& flow, const Config& config, TimingRegistry& timing)
   {
     refuseUnsupported(network, config);
     auto timer = timing.scope("meta_data_encoding_flow_s");
-    auto codedFlow = calculateMetaDataEncodingFlow(network, config);
+    auto codedFlow = calculateMetaDataEncodingFlow(network, flow, config);
 
     const auto perNode = [&](std::size_t count) { return codedFlow->numNodes > 0 ? static_cast<double>(count) / codedFlow->numNodes : 0.0; };
     const std::string solved = codedFlow->direct ? "nodes from a direct solve" : fmt::format(FMT_STRING("{} from an exact solve, {} sweeps"), codedFlow->exact ? "cells" : "classes", codedFlow->numSweeps);
@@ -293,15 +293,15 @@ MetaDataEncodingLevel::MetaDataEncodingLevel(std::shared_ptr<const MetaDataEncod
 {
 }
 
-std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const Network& network, const Config& config)
+std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const Network& network, const NetworkFlow& flow, const Config& config)
 {
   // The coded flow is kept per cell, the nodes of one class in one module of the network as it
   // is without the meta data
-  return flow::calculateMetaDataEncodingFlow(network, searchModulesWithoutMetaData(network, config), config);
+  return flow::calculateMetaDataEncodingFlow(network, flow, searchModulesWithoutMetaData(network, flow, config), config);
 }
 
-MetaDataEncodingRun::MetaDataEncodingRun(PartitionSearch& search, const Network& network, TimingRegistry& timing)
-    : m_level(std::make_shared<const MetaDataEncodingLevel>(calculateCodedFlow(network, search.getConfig(), timing))), m_mainSearch(makeTrialSearch(search))
+MetaDataEncodingRun::MetaDataEncodingRun(PartitionSearch& search, const Network& network, const NetworkFlow& flow, TimingRegistry& timing)
+    : m_level(std::make_shared<const MetaDataEncodingLevel>(calculateCodedFlow(network, flow, search.getConfig(), timing))), m_mainSearch(makeTrialSearch(search))
 {
 }
 

@@ -10,6 +10,7 @@
 #if INFOMAP_FEATURE_METADATA_ENCODING
 
 #include "MetaDataEncodingFlow.h"
+#include "NetworkFlow.h"
 #include "../network/StateNetwork.h"
 #include "../config/Config.h"
 #include "../utils/infomath.h"
@@ -52,7 +53,7 @@ namespace {
     };
     std::vector<Half> halves;
     halves.reserve(2 * static_cast<std::size_t>(network.numLinks()));
-    network.forEachLink([&halves](unsigned int source, unsigned int target, double weight, double) {
+    network.forEachLink([&halves](unsigned int source, unsigned int target, double weight) {
       halves.push_back({ source, target, weight });
       if (source != target)
         halves.push_back({ target, source, weight });
@@ -1030,7 +1031,7 @@ namespace {
 
 } // namespace
 
-std::shared_ptr<const MetaDataEncodingFlow> flow::calculateMetaDataEncodingFlow(const StateNetwork& network, const std::vector<unsigned int>& plainModules, const Config& config)
+std::shared_ptr<const MetaDataEncodingFlow> flow::calculateMetaDataEncodingFlow(const StateNetwork& network, const NetworkFlow& networkFlow, const std::vector<unsigned int>& plainModules, const Config& config)
 {
   const WalkLinks links = readWalkLinks(network);
   const unsigned int numNodes = links.numNodes;
@@ -1042,8 +1043,8 @@ std::shared_ptr<const MetaDataEncodingFlow> flow::calculateMetaDataEncodingFlow(
   flow.numNodes = numNodes;
   flow.nodeClass = readClasses(network, flow.numClasses);
   flow.visitRate.reserve(numNodes);
-  for (const auto& nodeIt : network.nodes())
-    flow.visitRate.push_back(nodeIt.second.flow);
+  for (const auto& node : networkFlow.nodes)
+    flow.visitRate.push_back(node.flow);
 
   // Cells: the nodes of one class in one module
   flow.nodeCell.resize(numNodes);

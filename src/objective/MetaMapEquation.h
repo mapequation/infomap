@@ -49,7 +49,7 @@ public:
 
   void init(const Config& config) override;
 
-  void initLeafNodes(InfoNode& root, const StateNetwork& network) override;
+  void initLeafNodes(InfoNode& root, const StateNetwork& network, const NetworkFlow& flow) override;
 
   void initTree(InfoNode& root) override;
 

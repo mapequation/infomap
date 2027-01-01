@@ -51,7 +51,7 @@ void MetaMapEquation::checkSupported(const Config& config) const
     throw InfomapError(ExitCode::InvalidArguments, "--regularized with multilayer input does not support meta data");
 }
 
-void MetaMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network)
+void MetaMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network, const NetworkFlow& /*flow*/)
 {
   for (InfoNode& node : root) {
     const auto meta = network.metaData().find(tree().leafIds().stateId(node.number));

@@ -23,6 +23,7 @@
 namespace infomap {
 
 class StateNetwork;
+struct NetworkFlow;
 
 // The terms of the map equation that belong to one module: plogp of its enter flow, of its
 // exit flow, and of its exit flow plus flow. Without a direction the enter and exit flow are
@@ -157,7 +158,7 @@ public:
   virtual bool readsLeafEdges() const { return false; }
 
   // Give the leaf nodes under the root what the objective needs of them besides their flow
-  virtual void initLeafNodes(InfoNode& /*root*/, const StateNetwork& /*network*/) {}
+  virtual void initLeafNodes(InfoNode& /*root*/, const StateNetwork& /*network*/, const NetworkFlow& /*flow*/) {}
 
   // The nodes under the root are modules, which a search for super modules prices by their enter flow
   virtual void useModulesAsNodes(InfoNode& root);

@@ -17,6 +17,7 @@
 #include "../output/Output.h"
 #include "../output/PartitionResult.h"
 #include "../output/RunRecord.h"
+#include "../flow/NetworkFlow.h"
 #include "../network/ClusterMap.h"
 #include "../network/Network.h"
 #include "../search/PartitionSearch.h"
@@ -198,6 +199,10 @@ public:
 
   Network& network() { return m_network; }
   const Network& network() const { return m_network; }
+
+  // The flow of the network in the last run. None if it has not run, or if links or nodes have been
+  // added or removed since.
+  const NetworkFlow& flow() const;
 
   InfoNode& root() { return m_search.tree().root(); }
   const InfoNode& root() const { return m_search.tree().root(); }
@@ -450,7 +455,7 @@ public:
 
   // Write the network with the settings of the run, see NetworkOutput.h
   void writeStateNetwork(const std::string& filename) const { infomap::writeStateNetwork(m_network, getConfig(), filename); }
-  void writePajekNetwork(const std::string& filename, bool printFlow = false) const { infomap::writePajekNetwork(m_network, getConfig(), filename, printFlow); }
+  void writePajekNetwork(const std::string& filename, bool printFlow = false) const { infomap::writePajekNetwork(m_network, getConfig(), filename, printFlow ? &flow() : nullptr); }
 
 private:
   InfomapBase(const Config& conf, std::unique_ptr<Network> network) : m_search(conf, m_runControl), m_ownNetwork(std::move(network)), m_network(*m_ownNetwork) {}
@@ -466,6 +471,7 @@ private:
 
 protected:
   Network& m_network;
+  NetworkFlow m_flow;
   // As set: physical multilayer rows stay keyed by (layer_id, node_id) until
   // the run resolves them against the built network.
   PartitionRows m_initialPartition;

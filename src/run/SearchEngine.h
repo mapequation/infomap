@@ -22,6 +22,7 @@ namespace infomap {
 struct ColumnarLevel;
 struct RunResult;
 class Network;
+struct NetworkFlow;
 class PartitionSearch;
 class TimingRegistry;
 
@@ -91,11 +92,11 @@ public:
 };
 
 /**
- * Make the engine that the settings of the search ask for. The network has its flow, and is not
+ * Make the engine that the settings of the search ask for. The network and its flow are not
  * needed after this.
  * @param haveInitialPartition whether the trials start from a given partition
  */
-std::unique_ptr<SearchEngine> makeSearchEngine(PartitionSearch& search, const Network& network, bool haveInitialPartition, TimingRegistry& timing);
+std::unique_ptr<SearchEngine> makeSearchEngine(PartitionSearch& search, const Network& network, const NetworkFlow& flow, bool haveInitialPartition, TimingRegistry& timing);
 
 } // namespace infomap
 
