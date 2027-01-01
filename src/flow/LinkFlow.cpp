@@ -22,7 +22,44 @@
 namespace infomap {
 namespace flow {
 
-  void calcUndirectedFlow(FlowWorkspace& data) noexcept
+  namespace {
+
+    // Without weights in the file, every node has the default weight
+    void requireNodeFlowInFile(const StateNetwork& network)
+    {
+      if (!network.haveFileInput())
+        return;
+      if (network.haveMemoryInput() && !network.haveStateNodeWeights())
+        throw InfomapError(ExitCode::InputError, "Missing node flow in input data. Should be passed as a third field under a *States section.");
+      if (!network.haveMemoryInput() && !network.haveNodeWeights())
+        throw InfomapError(ExitCode::InputError, "Missing node flow in input data. Should be passed as a third field under a *Vertices section.");
+    }
+
+    // Returns the sum
+    double readNodeFlow(FlowWorkspace& data, const StateNetwork& network)
+    {
+      double sumFlow = 0.0;
+      data.nodeFlow.assign(data.numNodes, 0.0);
+      data.forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
+        data.nodeFlow[nodeIndex] = node.weight;
+        sumFlow += node.weight;
+      });
+      return sumFlow;
+    }
+
+    void warnAboutNodeFlowSum(double sumFlow, const FlowWorkspace& data)
+    {
+      const bool haveDefaultWeights = infomath::isEqual(sumFlow, data.numNodes) && infomath::isEqual(data.nodeFlow[0], 1);
+      Log() << "\n";
+      if (haveDefaultWeights)
+        Console::warn(0, "Node flow sums to the number of nodes; was node flow provided, or are default node weights being used? Normalizing.");
+      else
+        Console::warn(0, "Node flow sums to {:g}, normalizing.", sumFlow);
+    }
+
+  } // namespace
+
+  void calcUndirectedFlow(FlowWorkspace& data)
   {
     data.method = "undirected links";
 
@@ -39,7 +76,7 @@ namespace flow {
     }
   }
 
-  void calcDirdirFlow(FlowWorkspace& data, const Config& config) noexcept
+  void calcDirdirFlow(FlowWorkspace& data, const Config& config)
   {
     data.method = config.flowModel == FlowModel::outdirdir ? "ingoing links only" : "undirected steady state, directed links";
 
@@ -59,7 +96,7 @@ namespace flow {
     }
   }
 
-  void calcRawdirFlow(FlowWorkspace& data) noexcept
+  void calcRawdirFlow(FlowWorkspace& data)
   {
     data.method = "directed links with raw flow";
     data.notes.push_back(fmt::format(FMT_STRING("Total link weight {:g}"), data.sumLinkWeight));
@@ -79,38 +116,15 @@ namespace flow {
     data.method = "precomputed directed flow";
     data.notes.push_back(fmt::format(FMT_STRING("Total link flow {:g}"), data.sumLinkWeight));
 
-    if (network.haveFileInput()) {
-      if (network.haveMemoryInput() && !network.haveStateNodeWeights()) {
-        throw InfomapError(ExitCode::InputError, "Missing node flow in input data. Should be passed as a third field under a *States section.");
-      }
-      if (!network.haveMemoryInput() && !network.haveNodeWeights()) {
-        throw InfomapError(ExitCode::InputError, "Missing node flow in input data. Should be passed as a third field under a *Vertices section.");
-      }
-    }
-
-    // Treat the link weights as flow
-    data.nodeFlow.assign(data.numNodes, 0.0);
-    double sumFlow = 0.0;
-
-    data.forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
-      data.nodeFlow[nodeIndex] = node.weight;
-      sumFlow += node.weight;
-    });
+    requireNodeFlowInFile(network);
+    // The links have their weights as flow already
+    const double sumFlow = readNodeFlow(data, network);
     data.notes.push_back(fmt::format(FMT_STRING("Total node flow {:g}"), sumFlow));
-
-    if (infomath::isEqual(sumFlow, 0)) {
+    if (infomath::isEqual(sumFlow, 0))
       throw InfomapError(ExitCode::InputError, "Missing node flow. Set it on the node weight property.");
-    }
     if (!infomath::isEqual(sumFlow, 1)) {
-      if (infomath::isEqual(sumFlow, data.numNodes) && infomath::isEqual(data.nodeFlow[0], 1)) {
-        Log() << "\n";
-        Console::warn(0, "Node flow sums to the number of nodes; was node flow provided, or are default node weights being used? Normalizing.");
-      } else {
-        Log() << "\n";
-        Console::warn(0, "Node flow sums to {:g}, normalizing.", sumFlow);
-      }
-      for (double& flow : data.nodeFlow)
-        flow /= sumFlow;
+      warnAboutNodeFlowSum(sumFlow, data);
+      normalize(data.nodeFlow, sumFlow);
     }
   }
 

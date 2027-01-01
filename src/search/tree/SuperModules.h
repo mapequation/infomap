@@ -23,6 +23,9 @@ struct SuperModules {
   unsigned int numSuperModules = 0;
   double codelength = 0.0;
   double indexCodelength = 0.0;
+
+  // Whether they are no level of their own: all modules in one, or each module alone
+  bool isTrivial() const noexcept { return numSuperModules == 1 || numSuperModules == superModules.size(); }
 };
 
 // With onlyLinkedModules the search leaves out the modules without links to other

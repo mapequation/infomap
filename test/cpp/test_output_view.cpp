@@ -79,7 +79,7 @@ void addTwoCliquesLinkedBothWays(InfomapWrapper& infomap)
 struct ModuleLinkRow {
   double enterFlow = 0.0;
   double exitFlow = 0.0;
-  std::map<infomap::OutputModuleLink, double> links;
+  std::map<std::pair<unsigned int, unsigned int>, double> links; // By source and target
 };
 
 std::map<std::string, ModuleLinkRow> moduleLinkRows(InfomapWrapper& im)
@@ -88,7 +88,9 @@ std::map<std::string, ModuleLinkRow> moduleLinkRows(InfomapWrapper& im)
   std::map<std::string, ModuleLinkRow> rows;
   view.forEachModule([&](const infomap::OutputModuleRow& module) {
     const auto path = module.path.empty() ? "root" : infomap::text::stringify(module.path, ":");
-    rows[path] = { module.enterFlow, module.exitFlow, { module.links.begin(), module.links.end() } };
+    rows[path] = { module.enterFlow, module.exitFlow, {} };
+    for (const auto& link : module.links)
+      rows[path].links[{ link.source, link.target }] = link.flow;
     CHECK(rows[path].links.size() == module.links.size());
   });
   return rows;
@@ -382,9 +384,9 @@ TEST_CASE("OutputView owns module-link projection [fast][core][output]")
   bool foundPositiveFlow = false;
   for (const auto& moduleEntry : moduleLinks) {
     for (const auto& linkEntry : moduleEntry.second) {
-      CHECK(linkEntry.first.first != linkEntry.first.second);
-      CHECK(linkEntry.second >= 0.0);
-      foundPositiveFlow = foundPositiveFlow || linkEntry.second > 0.0;
+      CHECK(linkEntry.source != linkEntry.target);
+      CHECK(linkEntry.flow >= 0.0);
+      foundPositiveFlow = foundPositiveFlow || linkEntry.flow > 0.0;
     }
   }
   CHECK(foundPositiveFlow);
@@ -398,7 +400,7 @@ TEST_CASE("Undirected module links aggregate to one row per module pair [fast][c
   const auto rows = moduleLinkRows(*im);
   const auto& rootLinks = rows.at("root").links;
   REQUIRE(rootLinks.size() == 1);
-  CHECK(rootLinks.begin()->first == infomap::OutputModuleLink(1, 2));
+  CHECK(rootLinks.begin()->first == std::make_pair(1U, 2U));
   // Both links between the cliques, both directions combined: 2 * w / W with W = 14.
   CHECK(rootLinks.begin()->second == doctest::Approx(2.0 / 14));
   // Without recorded teleportation, each direction carries half of that.
@@ -430,7 +432,7 @@ TEST_CASE("A link is listed in the lowest module that holds both of its ends [fa
 
   const auto rows = moduleLinkRows(*im);
   REQUIRE(rows.size() == 5);
-  const infomap::OutputModuleLink firstToSecond(1, 2);
+  const auto firstToSecond = std::make_pair(1U, 2U);
   for (const auto& row : rows) {
     CAPTURE(row.first);
     REQUIRE(row.second.links.size() == 1);

@@ -10,7 +10,7 @@
 #ifndef FLOW_ITERATION_H_
 #define FLOW_ITERATION_H_
 
-#include "../network/StateNetwork.h"
+#include "NetworkFlow.h"
 
 #include <cmath>
 #include <functional>
@@ -50,8 +50,6 @@ namespace flow {
     const double sum = 1.0 - danglingRank;
     return sum > 0.0 ? sum : 1.0;
   }
-
-  using FlowConvergence = StateNetwork::FlowConvergence;
 
   // One step of a power iteration, given the number of steps taken: reads the flow, writes
   // the next flow into it and returns the L1 change.

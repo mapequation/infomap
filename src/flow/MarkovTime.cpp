@@ -41,16 +41,16 @@ namespace flow {
 
     // From the effective degree of each node, which is its share of the flow times the degree of
     // the network
-    LocalScales scalesFromDegree(const StateNetwork& network, const Config& config)
+    LocalScales scalesFromDegree(const StateNetwork& network, const std::vector<NetworkFlow::Node>& nodes, const Config& config)
     {
       const double sumDegree = network.sumDegree();
       const auto toScale = [&](double effectiveDegree) { return infomath::linlog(effectiveDegree, config.variableMarkovTimeDamping); };
       double maxFlow = 0.0;
       LocalScales scales;
-      scales.ofNode.reserve(network.numNodes());
-      for (const auto& node : network.nodes()) {
-        maxFlow = std::max(maxFlow, node.second.flow);
-        scales.ofNode.push_back(toScale(std::max(config.variableMarkovTimeMinLocalScale, node.second.flow * sumDegree)));
+      scales.ofNode.reserve(nodes.size());
+      for (const auto& node : nodes) {
+        maxFlow = std::max(maxFlow, node.flow);
+        scales.ofNode.push_back(toScale(std::max(config.variableMarkovTimeMinLocalScale, node.flow * sumDegree)));
       }
       // With the walk's own flow the largest effective degree is at least 1, but node weights as
       // flow or the teleportation flow under --regularized can put it below, and its log would
@@ -61,7 +61,7 @@ namespace flow {
 
   } // namespace
 
-  std::vector<double> calcNodeMarkovTimes(const StateNetwork& network, const Config& config)
+  std::vector<double> calcNodeMarkovTimes(const StateNetwork& network, const std::vector<NetworkFlow::Node>& nodes, const Config& config)
   {
     // Without links, there is nothing to rescale
     const bool isVariable = config.variableMarkovTime && network.sumDegree() > 0;
@@ -72,7 +72,7 @@ namespace flow {
 
     // Long where the walk has few ways to go, and short where it has many: the largest local scale
     // over the one of the node
-    const auto scales = config.variableMarkovTimeDamping < 0 ? scalesFromEntropy(network, config) : scalesFromDegree(network, config);
+    const auto scales = config.variableMarkovTimeDamping < 0 ? scalesFromEntropy(network, config) : scalesFromDegree(network, nodes, config);
     // The local scales are at least minScale, so the largest one is too. Otherwise a largest
     // effective degree below 2 would scale every link by less than 1, and by 0 at degree 1.
     const double minScale = config.variableMarkovTimeMinLocalScale;

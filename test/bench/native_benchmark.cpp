@@ -128,7 +128,7 @@ int main(int argc, char* argv[])
   try {
     infomap::InfomapWrapper im(flags);
 
-    infomap::Stopwatch readTimer(true);
+    auto readTimer = infomap::Stopwatch::started();
     im.readInputData(inputPath);
     const double readInputSec = readTimer.getElapsedTimeInSec();
 
@@ -143,7 +143,7 @@ int main(int argc, char* argv[])
     unsigned long long peakRss = 0;
 
     for (int iteration = 0; iteration < iterations; ++iteration) {
-      infomap::Stopwatch runTimer(true);
+      auto runTimer = infomap::Stopwatch::started();
       im.run();
       const double runSec = runTimer.getElapsedTimeInSec();
       const auto currentPeakRss = peakRssBytes();

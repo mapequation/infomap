@@ -23,7 +23,8 @@
 
 namespace infomap {
 
-// Wrapper class for the Python API
+// Infomap for a program that uses it as a library. Python and R have it as their engine, and build
+// the network with the functions of Network and those in network/NetworkColumns.h.
 struct InfomapWrapper : public InfomapBase {
 public:
   InfomapWrapper() {}
@@ -36,7 +37,6 @@ public:
   // Wrapper methods
   // ===================================================
 
-  // Python builds the network itself, with the functions of Network
   void readInputData(std::string filename = "", bool accumulate = true) { m_network.readInputData(std::move(filename), accumulate); }
 
   bool removeLink(unsigned int sourceId, unsigned int targetId) { return m_network.removeLink(sourceId, targetId); }
@@ -47,28 +47,18 @@ public:
   void addNode(unsigned int id, std::string name) { m_network.addNode(id, std::move(name)); }
   void addNode(unsigned int id, double weight) { m_network.addNode(id, weight); }
   void addNode(unsigned int id, std::string name, double weight) { m_network.addNode(id, std::move(name), weight); }
-  // The functions that take columns are in network/NetworkColumns.h
-  void addNodes(const std::vector<unsigned int>& ids) { infomap::addNodes(m_network, ids); }
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names) { infomap::addNodes(m_network, ids, names); }
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<double>& weights) { infomap::addNodes(m_network, ids, weights); }
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names, const std::vector<double>& weights) { infomap::addNodes(m_network, ids, names, weights); }
 
   void addName(unsigned int id, const std::string& name) { m_network.addName(id, name); }
-  void addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names) { infomap::addNames(m_network, ids, names); }
   void addPhysicalNode(unsigned int id, const std::string& name = "") { m_network.addPhysicalNode(id, name); }
   void addStateNode(unsigned int id, unsigned int physId) { m_network.addStateNode(id, physId); }
   void addStateNode(unsigned int id, unsigned int physId, std::string name) { m_network.addStateNode(id, physId, std::move(name)); }
   void addStateNode(unsigned int id, unsigned int physId, double weight) { m_network.addStateNode(id, physId, weight); }
   void addStateNode(unsigned int id, unsigned int physId, std::string name, double weight) { m_network.addStateNode(id, physId, std::move(name), weight); }
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds) { infomap::addStateNodes(m_network, ids, physIds); }
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names) { infomap::addStateNodes(m_network, ids, physIds, names); }
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<double>& weights) { infomap::addStateNodes(m_network, ids, physIds, weights); }
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names, const std::vector<double>& weights) { infomap::addStateNodes(m_network, ids, physIds, names, weights); }
 
   void addLink(unsigned int sourceId, unsigned int targetId, double weight = 1.0) { m_network.addLink(sourceId, targetId, weight); }
   void addLink(unsigned int sourceId, unsigned int targetId, unsigned long weight) { m_network.addLink(sourceId, targetId, weight); }
   void addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights) { infomap::addLinks(m_network, sourceIds, targetIds, weights); }
-  void addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight = 1.0) { m_network.addMultilayerLink(layer1, n1, layer2, n2, weight); }
+  void addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight = 1.0) { m_network.addMultilayerLink({ layer1, n1 }, { layer2, n2 }, weight); }
   void addMultilayerLinks(const std::vector<unsigned int>& sourceLayerIds,
                           const std::vector<unsigned int>& sourceNodeIds,
                           const std::vector<unsigned int>& targetLayerIds,
@@ -79,7 +69,7 @@ public:
                                const std::vector<unsigned int>& sourceNodeIds,
                                const std::vector<unsigned int>& targetNodeIds,
                                const std::vector<double>& weights) { infomap::addMultilayerIntraLinks(m_network, layerIds, sourceNodeIds, targetNodeIds, weights); }
-  void addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight) { m_network.addMultilayerInterLink(layer1, n, layer2, interWeight); }
+  void addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight) { m_network.addMultilayerInterLink({ layer1, n }, layer2, interWeight); }
   void addMultilayerInterLinks(const std::vector<unsigned int>& sourceLayerIds,
                                const std::vector<unsigned int>& nodeIds,
                                const std::vector<unsigned int>& targetLayerIds,
@@ -108,14 +98,14 @@ public:
   // if the combination is not present.
   unsigned int getMultilayerStateId(unsigned int layerId, unsigned int nodeId) const
   {
-    if (const auto* stateId = m_network.layerNodes().find(layerId, nodeId))
+    if (const auto* stateId = m_network.layerNodes().find({ layerId, nodeId }))
       return *stateId;
     throw std::out_of_range("No state id for (layer " + std::to_string(layerId) + ", node " + std::to_string(nodeId) + "); build the multilayer network before requesting it");
   }
 
-  std::map<std::pair<unsigned int, unsigned int>, double> getLinks(bool flow) const { return linkValues(m_network, flow); }
+  std::map<std::pair<unsigned int, unsigned int>, double> getLinks(bool flow) const { return flow ? linkFlows(m_network, this->flow()) : linkValues(m_network); }
 
-  std::vector<LinkResult> getLinkResults() const { return linkTable(m_network); }
+  std::vector<LinkResult> getLinkResults() const { return linkTable(m_network, flow()); }
 
   std::map<unsigned int, unsigned int> getModules(int level = 1, bool states = false) { return modulesByNode(result(), level, states); }
 

@@ -49,7 +49,7 @@ public:
   void init(const Config& config) override;
 
   // Set the differences of the leaf nodes from their flow
-  void initLeafNodes(InfoNode& root, const StateNetwork& network) override;
+  void initLeafNodes(InfoNode& root, const StateNetwork& network, const NetworkFlow& flow) override;
 
   void useModulesAsNodes(InfoNode& root) override;
 
@@ -68,7 +68,7 @@ public:
 
   void initSubNetwork(InfoNode& root) override;
 
-  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
+  void initPartition(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
   OldSideTerms hoistOldSide(InfoNode& current,
                             DeltaFlow& oldModuleDelta,

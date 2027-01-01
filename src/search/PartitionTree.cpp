@@ -27,6 +27,7 @@ void PartitionTree::scoreLeafNodes()
   // The codelength of the partition with one module, and not of the root alone, since
   // --preferred-number-of-modules adds a term for the number of modules
   m_oneLevelCodelength = calcCodelength(root()) + calcTreeCodelengthCost(1);
+  m_referenceOneLevelCodelength = objective().calcReferenceOneLevelCodelength(root(), m_oneLevelCodelength);
   Console::detail(1, "one-level codelength: {}", logText(m_oneLevelCodelength));
 }
 

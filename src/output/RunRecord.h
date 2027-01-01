@@ -12,6 +12,7 @@
 
 #include "../config/Config.h"
 #include "RunMetadata.h"
+#include "../flow/NetworkFlow.h"
 #include "../utils/Date.h"
 #include "../utils/Stopwatch.h"
 
@@ -24,7 +25,7 @@ namespace infomap {
 struct RunRecord {
   Date startDate;
   Date endDate;
-  Stopwatch elapsedTime = Stopwatch(false);
+  Stopwatch elapsedTime;
 
   // The seed that the run was asked for. The settings hold the seed of a trial while it runs.
   unsigned long baseSeed = 0;
@@ -39,6 +40,9 @@ struct RunRecord {
   // The flow model that the run was asked for, if it ran with the directed one instead
   FlowModel replacedFlowModel = FlowModel::undirected;
   bool isFlowModelReplaced = false;
+
+  // How the iteration for the flow went. It outlives the flow.
+  FlowConvergence flowConvergence;
 
   // Of each trial that has run
   std::vector<double> codelengths;
