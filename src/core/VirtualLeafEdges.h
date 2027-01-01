@@ -30,7 +30,7 @@ namespace infomap {
  * number of layers as links between its state nodes. Stored as edges they take most of
  * the memory of a run. Here the leaf nodes have no edges of their own: the edges of one
  * node are written to scratch space from the factored form, in the order and with the
- * flow that edges built from StateNetwork::forEachLink() have, so a search reads the
+ * flow that edges built from NetworkFlow::forEachLinkFlow() have, so a search reads the
  * same network either way.
  *
  * A search that keeps every module within one layer needs only the edges within the
@@ -42,7 +42,7 @@ public:
 
   // The leaf nodes have the numbers of the network's nodes. flowScale multiplies the flow
   // of every link.
-  VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, double flowScale);
+  VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, std::shared_ptr<const ImplicitLinks::FlowScales> flow, double flowScale);
 
   // Without self-links, as the stored edges are
   unsigned int outDegree(unsigned int leaf, EdgeScope scope) const noexcept { return scope == EdgeScope::All ? m_outDegree[leaf] : m_layerOutDegree[leaf]; }
@@ -88,6 +88,7 @@ private:
   };
 
   std::shared_ptr<const ImplicitLinks> m_links;
+  std::shared_ptr<const ImplicitLinks::FlowScales> m_flow;
   std::vector<NodeScale> m_nodeScale; // by node index
   // The state nodes of each physical node that relax, by ascending index, each with the
   // scale of the flow on the links it relaxes to

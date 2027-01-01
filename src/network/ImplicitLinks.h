@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace infomap {
@@ -26,8 +27,8 @@ namespace infomap {
 // link to the target of an intra-layer link u -> t, where u is a state node of the
 // same physical node, has weight (relaxScale + intraScale) * weight(u -> t) if u is
 // the state node itself and relaxScale * weight(u -> t) otherwise. Its flow is the
-// same expression with the two flow scales. Only the intra-layer links are stored,
-// and forEachLink() lists the links they stand for.
+// same expression with two flow scales, which the flow calculation makes. Only the
+// intra-layer links are stored, and forEachLinkFrom() lists the links they stand for.
 struct ImplicitLinks {
   // What Network enters, by state id. finalize() turns it into the arrays below and
   // releases it.
@@ -46,6 +47,14 @@ struct ImplicitLinks {
     std::vector<NodeGroup> nodeGroups;
   };
   std::unique_ptr<Build> build;
+
+  // What gives the links their flow, as the scales below give them their weight. Per state
+  // node index.
+  struct FlowScales {
+    std::vector<double> intra;
+    std::vector<double> relax;
+  };
+
   // The number of links the factored form stands for
   unsigned long long numLinks = 0;
   // Intra-layer links by source state node index, sorted by target index
@@ -55,8 +64,6 @@ struct ImplicitLinks {
   // Per state node index
   std::vector<double> intraScale;
   std::vector<double> relaxScale;
-  std::vector<double> intraFlowScale;
-  std::vector<double> relaxFlowScale;
   // The state nodes of each physical node, by ascending index. A state node that
   // belongs to no layer is a group of its own.
   std::vector<unsigned int> groupOfNode;
@@ -106,7 +113,7 @@ struct ImplicitLinks {
   }
   // The summed weight and the summed flow of the links from the state node
   double outWeight(unsigned int node) const { return sumFrom(node, relaxScale[node], intraScale[node]); }
-  double outFlow(unsigned int node) const { return sumFrom(node, relaxFlowScale[node], intraFlowScale[node]); }
+  double outFlow(unsigned int node, const FlowScales& flow) const { return sumFrom(node, flow.relax[node], flow.intra[node]); }
   // The weight of the link from the state node to itself, zero without one
   double selfLinkWeight(unsigned int node) const
   {
@@ -115,15 +122,44 @@ struct ImplicitLinks {
     return self != own.end() && *self == node ? (relaxScale[node] + intraScale[node]) * weights[static_cast<std::size_t>(self - targets.data())] : 0.0;
   }
 
-  // Call fn(target, weight, flow) for each link from the state node, by ascending target
+  // Call fn(target, weight) for each link from the state node, by ascending target
   template <typename Fn>
   void forEachLinkFrom(unsigned int s, Fn&& fn) const
   {
+    forEachLinkFrom(s, 0.0, 0.0, [&](unsigned int target, double weight, double) { fn(target, weight); });
+  }
+  // Call fn(target, weight, flow) in the same order
+  template <typename Fn>
+  void forEachLinkFrom(unsigned int s, const FlowScales& flow, Fn&& fn) const
+  {
+    forEachLinkFrom(s, flow.relax[s], flow.intra[s], std::forward<Fn>(fn));
+  }
+
+  // Call fn(target, weight, flow) for each link from the state node to its own layer,
+  // by ascending target. Those are its intra-layer links: the links it relaxes to end
+  // in the other layers of its physical node.
+  template <typename Fn>
+  void forEachLayerLinkFrom(unsigned int s, const FlowScales& flow, Fn&& fn) const
+  {
+    const double own = relaxScale[s] + intraScale[s];
+    const double ownFlow = flow.relax[s] + flow.intra[s];
+    if (own == 0.0)
+      return;
+    for (const auto e : rowPositions(offsets, s))
+      fn(targets[e], own * weights[e], ownFlow * weights[e]);
+  }
+
+  // Build the arrays from what was entered, for the nodes with these ids in ascending order
+  void finalize(const std::vector<unsigned int>& nodeIds);
+
+private:
+  template <typename Fn>
+  void forEachLinkFrom(unsigned int s, double relaxFlow, double intraFlow, Fn&& fn) const
+  {
     const double relax = relaxScale[s];
-    const double relaxFlow = relaxFlowScale[s];
     // Summed before scaling the weight, as the expansion to links of their own does
     const double own = relax + intraScale[s];
-    const double ownFlow = relaxFlow + intraFlowScale[s];
+    const double ownFlow = relaxFlow + intraFlow;
     if (relax == 0.0) {
       // Without relaxation the state node follows the links of its own layer only
       if (own == 0.0)
@@ -142,24 +178,6 @@ struct ImplicitLinks {
     }
   }
 
-  // Call fn(target, weight, flow) for each link from the state node to its own layer,
-  // by ascending target. Those are its intra-layer links: the links it relaxes to end
-  // in the other layers of its physical node.
-  template <typename Fn>
-  void forEachLayerLinkFrom(unsigned int s, Fn&& fn) const
-  {
-    const double own = relaxScale[s] + intraScale[s];
-    const double ownFlow = relaxFlowScale[s] + intraFlowScale[s];
-    if (own == 0.0)
-      return;
-    for (const auto e : rowPositions(offsets, s))
-      fn(targets[e], own * weights[e], ownFlow * weights[e]);
-  }
-
-  // Build the arrays from what was entered, for the nodes with these ids in ascending order
-  void finalize(const std::vector<unsigned int>& nodeIds);
-
-private:
   void groupNodesByPhysicalNode(const std::vector<Build::NodeGroup>& nodeGroups, const NodeIndexer& indexOf);
   void sortIntraLinks(const std::vector<LinkTriple>& intraLinks, const NodeIndexer& indexOf);
   void sumIntraWeights();

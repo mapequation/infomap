@@ -16,26 +16,51 @@
 
 namespace infomap {
 
+namespace {
+  bool isLinked(const InfoNode& module) { return module.degree() > 0; }
+
+  SuperModules eachModuleAlone(const PartitionTree& tree)
+  {
+    SuperModules alone;
+    alone.numSuperModules = tree.numTopModules();
+    alone.superModules.resize(tree.numTopModules());
+    std::iota(alone.superModules.begin(), alone.superModules.end(), 0U);
+    alone.superModuleCodelengths.assign(tree.numTopModules(), 0.0);
+    return alone;
+  }
+
+  // The modules left out each stay alone, numbered after the super modules found
+  SuperModules superModulesOf(const PartitionTree& tree, PartitionSearch& superSearch, bool leftOutUnlinked)
+  {
+    SuperModules found;
+    found.codelength = superSearch.getCodelength();
+    found.indexCodelength = superSearch.getIndexCodelength();
+    found.numSuperModules = superSearch.tree().numTopModules();
+    found.superModules.reserve(tree.numTopModules());
+    auto searchedModule = superSearch.tree().leafNodes().cbegin();
+    for (const InfoNode& module : tree.root()) {
+      if (leftOutUnlinked && !isLinked(module))
+        found.superModules.push_back(found.numSuperModules++);
+      else
+        found.superModules.push_back((*searchedModule++)->index);
+    }
+    found.superModuleCodelengths.assign(tree.numTopModules(), 0.0);
+    for (const InfoNode& superModule : superSearch.tree().root())
+      found.superModuleCodelengths[superModule.index] = superModule.codelength();
+    return found;
+  }
+} // namespace
+
 SuperModules searchSuperModules(PartitionSearch& search, bool onlyLinkedModules, unsigned int tuneIterationLimit)
 {
-  SuperModules found;
   PartitionTree& tree = search.tree();
   // A module without links to other modules has no flow in or out, and the search groups
   // the modules by that flow. Recorded teleportation moves flow between modules without
   // links, so there every module is searched.
   const bool leaveOutUnlinked = onlyLinkedModules && !search.getConfig().recordsTeleportation();
-  found.superModules.reserve(tree.numTopModules());
-  found.superModuleCodelengths.assign(tree.numTopModules(), 0.0);
-  if (leaveOutUnlinked) {
-    const auto numLinkedModules = std::count_if(tree.root().begin(), tree.root().end(), [](const InfoNode& module) { return module.degree() > 0; });
-    // Nothing to search: every module stays alone
-    if (numLinkedModules < 2) {
-      found.superModules.resize(tree.numTopModules());
-      std::iota(found.superModules.begin(), found.superModules.end(), 0U);
-      found.numSuperModules = tree.numTopModules();
-      return found;
-    }
-  }
+  if (leaveOutUnlinked && std::count_if(tree.root().begin(), tree.root().end(), isLinked) < 2)
+    return eachModuleAlone(tree);
+
   const bool shouldMuteNestedMainRun = search.isMainSearch() && !Log::isThreadMuted();
   // Unmutes again if the search throws InterruptionError.
   Log::ScopedSilentRestore restoreSilent(shouldMuteNestedMainRun);
@@ -44,21 +69,7 @@ SuperModules searchSuperModules(PartitionSearch& search, bool onlyLinkedModules,
   const auto superSearch = search.makeSuperSearch(tuneIterationLimit);
   superSearch->initSuperNetwork(tree, leaveOutUnlinked);
   superSearch->run();
-  restoreSilent.restore();
-  found.codelength = superSearch->getCodelength();
-  found.indexCodelength = superSearch->getIndexCodelength();
-  found.numSuperModules = superSearch->tree().numTopModules();
-  // The modules left out each stay alone, numbered after the super modules found
-  auto searchedModule = superSearch->tree().leafNodes().cbegin();
-  for (const InfoNode& module : tree.root()) {
-    if (leaveOutUnlinked && module.degree() == 0)
-      found.superModules.push_back(found.numSuperModules++);
-    else
-      found.superModules.push_back((*searchedModule++)->index);
-  }
-  for (const InfoNode& superModule : superSearch->tree().root())
-    found.superModuleCodelengths[superModule.index] = superModule.codelength();
-  return found;
+  return superModulesOf(tree, *superSearch, leaveOutUnlinked);
 }
 
 } // namespace infomap

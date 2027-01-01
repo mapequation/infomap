@@ -42,13 +42,13 @@ namespace {
 
 } // namespace
 
-std::unique_ptr<SearchEngine> makeSearchEngine(PartitionSearch& search, const Network& network, bool haveInitialPartition, TimingRegistry& timing)
+std::unique_ptr<SearchEngine> makeSearchEngine(PartitionSearch& search, const Network& network, const NetworkFlow& flow, bool haveInitialPartition, TimingRegistry& timing)
 {
   if (search.getConfig().columnarSearch)
-    return std::make_unique<ColumnarRun>(search, network, haveInitialPartition, timing);
+    return std::make_unique<ColumnarRun>(search, network, flow, haveInitialPartition, timing);
 #if INFOMAP_FEATURE_METADATA_ENCODING
   if (search.getConfig().metaDataEncoding)
-    return std::make_unique<MetaDataEncodingRun>(search, network, timing);
+    return std::make_unique<MetaDataEncodingRun>(search, network, flow, timing);
 #endif
   return std::make_unique<TreeEngine>(search);
 }

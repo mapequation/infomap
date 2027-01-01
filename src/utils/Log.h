@@ -31,7 +31,10 @@ struct hideIf;
 /// upstream, so the sink only ever sees lines that would have been printed.
 class LogSink {
 public:
+  LogSink() = default;
   virtual ~LogSink() = default;
+  LogSink(const LogSink&) = delete;
+  LogSink& operator=(const LogSink&) = delete;
   virtual void writeLine(unsigned int level, const std::string& line) = 0;
 };
 

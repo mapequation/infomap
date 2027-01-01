@@ -19,14 +19,14 @@ namespace infomap {
 // ===================================================
 
 template <typename BaseEquation, typename Delta>
-void RegularizedMultilayerMapEquation<BaseEquation, Delta>::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
+void RegularizedMultilayerMapEquation<BaseEquation, Delta>::initPartition(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   initPartitionLayerTeleFlowData(nodes);
   BaseEquation::initPartition(nodes, moduleFlowData);
 }
 
 template <typename BaseEquation, typename Delta>
-void RegularizedMultilayerMapEquation<BaseEquation, Delta>::initPartitionLayerTeleFlowData(std::vector<InfoNode*>& nodes)
+void RegularizedMultilayerMapEquation<BaseEquation, Delta>::initPartitionLayerTeleFlowData(const std::vector<InfoNode*>& nodes)
 {
   m_moduleLayerTeleFlowData.clear();
   m_moduleLayerTeleFlowData.resize(nodes.size());
@@ -112,7 +112,7 @@ void RegularizedMultilayerMapEquation<BaseEquation, Delta>::removeLayerTeleFlow(
 }
 
 template <typename BaseEquation, typename Delta>
-void RegularizedMultilayerMapEquation<BaseEquation, Delta>::consolidateModules(std::vector<InfoNode*>& modules)
+void RegularizedMultilayerMapEquation<BaseEquation, Delta>::consolidateModules(const std::vector<InfoNode*>& modules)
 {
   BaseEquation::consolidateModules(modules);
 

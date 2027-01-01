@@ -15,10 +15,12 @@
 namespace infomap {
 
 class Network;
+struct NetworkFlow;
 struct PartitionResult;
 
-// Write the files about the network that the settings ask for, before or after the flow is calculated
-void writeNetworkArtifacts(const Network& network, const Config& config, OutputPhase phase);
+// Write the files about the network that the settings ask for, before or after the flow is
+// calculated
+void writeNetworkArtifacts(const Network& network, const NetworkFlow& flow, const Config& config, OutputPhase phase);
 
 // Write the files with the partition that the settings ask for: of the best trial, or with
 // --print-all-trials those of its own for a trial, by its number from 1
