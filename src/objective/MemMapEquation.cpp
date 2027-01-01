@@ -78,6 +78,33 @@ namespace {
     bool m_areConsecutive = true;
   };
 
+  // Makes the entries of one physical node, one for each of its nodes, into one for each module,
+  // sorted by module. The moves and the codelength rely on that for lookups and summation order.
+  void mergeByModule(std::vector<ModuleMemNodes>& moduleToMemNodes)
+  {
+    const auto byModule = [](const ModuleMemNodes& a, const ModuleMemNodes& b) { return a.module < b.module; };
+    if (!std::is_sorted(moduleToMemNodes.begin(), moduleToMemNodes.end(), byModule))
+      std::sort(moduleToMemNodes.begin(), moduleToMemNodes.end(), byModule);
+
+    auto last = moduleToMemNodes.begin();
+    for (auto it = moduleToMemNodes.begin(); it != moduleToMemNodes.end(); ++it) {
+      if (it == last)
+        continue;
+      if (it->module == last->module) {
+        ++last->numMemNodes;
+        last->sumFlow += it->sumFlow;
+      } else {
+        *++last = *it;
+      }
+    }
+    if (last != moduleToMemNodes.end())
+      moduleToMemNodes.erase(last + 1, moduleToMemNodes.end());
+    for (ModuleMemNodes& memNodes : moduleToMemNodes) {
+      if (memNodes.numMemNodes > 1)
+        memNodes.flowLogFlow = infomath::plogp(memNodes.sumFlow);
+    }
+  }
+
   // The entry of the module that a node is in, which each of its physical nodes must have
   std::vector<ModuleMemNodes>::iterator findOldModule(std::vector<ModuleMemNodes>& moduleToMemNodes, unsigned int module, unsigned int physNodeIndex)
   {
@@ -192,41 +219,13 @@ void MemMapEquation::initPartitionOfPhysicalNodes(const std::vector<InfoNode*>& 
   for (auto& moduleToMemNodes : m_physToModuleToMemNodes)
     moduleToMemNodes.clear();
 
-  for (auto& n : nodes) {
-    InfoNode& node = *n;
-    unsigned int moduleIndex = node.index;
-
-    forEachPhysicalNode(node, [&](const PhysData& physData) {
-      m_physToModuleToMemNodes[physData.physNodeIndex].emplace_back(moduleIndex, 1, physData.sumFlowFromM2Node);
+  for (const InfoNode* node : nodes) {
+    forEachPhysicalNode(*node, [&](const PhysData& physData) {
+      m_physToModuleToMemNodes[physData.physNodeIndex].emplace_back(node->index, 1, physData.sumFlowFromM2Node);
     });
   }
-
-  // Keep each physical node's entries sorted by module id; the move and
-  // codelength code relies on this for lookups and summation order.
-  const auto byModule = [](const ModuleMemNodes& a, const ModuleMemNodes& b) { return a.module < b.module; };
-  for (auto& moduleToMemNodes : m_physToModuleToMemNodes) {
-    if (!std::is_sorted(moduleToMemNodes.begin(), moduleToMemNodes.end(), byModule))
-      std::sort(moduleToMemNodes.begin(), moduleToMemNodes.end(), byModule);
-
-    // Sum the nodes that start in the same module
-    auto last = moduleToMemNodes.begin();
-    for (auto it = moduleToMemNodes.begin(); it != moduleToMemNodes.end(); ++it) {
-      if (it == last)
-        continue;
-      if (it->module == last->module) {
-        ++last->numMemNodes;
-        last->sumFlow += it->sumFlow;
-      } else {
-        *++last = *it;
-      }
-    }
-    if (last != moduleToMemNodes.end())
-      moduleToMemNodes.erase(last + 1, moduleToMemNodes.end());
-    for (ModuleMemNodes& memNodes : moduleToMemNodes) {
-      if (memNodes.numMemNodes > 1)
-        memNodes.flowLogFlow = infomath::plogp(memNodes.sumFlow);
-    }
-  }
+  for (auto& moduleToMemNodes : m_physToModuleToMemNodes)
+    mergeByModule(moduleToMemNodes);
 }
 
 // ===================================================
