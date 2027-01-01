@@ -8,7 +8,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <initializer_list>
 #include <limits>
 #include <mutex>
 #include <stdexcept>
@@ -313,84 +312,36 @@ void addMultilayerInterLinksFromNumpy2D(Network& network, PyObject* links, std::
   addMultilayerInterLinks(network, sourceLayerIds, nodeIds, targetLayerIds, weights);
 }
 
-// The values of a result column as bytes in the host's own format, which Python
-// reads back into an array.array of the same C type.
-template <typename T>
-PyObject* columnBytes(const std::vector<T>& values)
-{
-  return PyBytes_FromStringAndSize(reinterpret_cast<const char*>(values.data()), static_cast<Py_ssize_t>(values.size() * sizeof(T)));
-}
+// The typecode of Python's array.array for the C type of a column
+const char* arrayTypecode(const std::vector<unsigned int>&) { return "I"; }
+const char* arrayTypecode(const std::vector<double>&) { return "d"; }
 
-// A tuple of the columns, taking over their references. A column that could not
-// be allocated fails the whole tuple, with Python's error set.
-PyObject* columnTuple(std::initializer_list<PyObject*> columns)
+// A result table as a dict from the name of each column to what array.array() takes: the typecode
+// and the values as bytes in the host's own format. Null with Python's error set if it fails.
+template <typename Table>
+PyObject* columnDict(const Table& table)
 {
-  PyObject* tuple = PyTuple_New(static_cast<Py_ssize_t>(columns.size()));
-  bool failed = tuple == nullptr;
-  Py_ssize_t i = 0;
-  for (PyObject* column : columns) {
-    if (column == nullptr || failed) {
-      failed = true;
-      Py_XDECREF(column);
-    } else if (PyTuple_SetItem(tuple, i++, column) != 0) {
-      failed = true;
-    }
-  }
-  if (failed) {
-    Py_XDECREF(tuple);
-    return nullptr;
-  }
-  return tuple;
+  PyObject* dict = PyDict_New();
+  forEachColumn(table, [&dict](const char* name, const auto& values) {
+    if (dict == nullptr)
+      return;
+    const auto numBytes = static_cast<Py_ssize_t>(values.size() * sizeof(values[0]));
+    PyObject* column = Py_BuildValue("(sN)", arrayTypecode(values), PyBytes_FromStringAndSize(reinterpret_cast<const char*>(values.data()), numBytes));
+    if (column == nullptr || PyDict_SetItemString(dict, name, column) != 0)
+      Py_CLEAR(dict);
+    Py_XDECREF(column);
+  });
+  return dict;
 }
 
 PyObject* nodeColumns(InfomapWrapper& infomap, int level, bool states)
 {
-  const NodeData d = infomap.getNodeData(level, states);
-  return columnTuple({
-      columnBytes(d.node_id),
-      columnBytes(d.state_id),
-      columnBytes(d.module_id),
-      columnBytes(d.flow),
-      columnBytes(d.depth),
-      columnBytes(d.layer_id),
-      columnBytes(d.child_index),
-      columnBytes(d.modular_centrality),
-      columnBytes(d.path_flat),
-      columnBytes(d.path_len),
-  });
+  return columnDict(infomap.getNodeData(level, states));
 }
 
 PyObject* linkColumns(InfomapWrapper& infomap, bool flow)
 {
-  const Network& network = infomap.network();
-  std::vector<unsigned int> sources;
-  std::vector<unsigned int> targets;
-  std::vector<double> values;
-  bool ordered = true;
-  const auto addLink = [&](unsigned int s, unsigned int t, double value) {
-    const auto source = network.nodeId(s);
-    const auto target = network.nodeId(t);
-    ordered = ordered && (sources.empty() || std::make_pair(sources.back(), targets.back()) < std::make_pair(source, target));
-    sources.push_back(source);
-    targets.push_back(target);
-    values.push_back(value);
-  };
-  if (flow)
-    infomap.flow().forEachLinkFlow(network, addLink);
-  else
-    network.forEachLink(addLink);
-  if (!ordered) {
-    // Links kept in factored form are not listed by id: order them as getLinks() does.
-    sources.clear();
-    targets.clear();
-    values.clear();
-    for (const auto& link : infomap.getLinks(flow)) {
-      sources.push_back(link.first.first);
-      targets.push_back(link.first.second);
-      values.push_back(link.second);
-    }
-  }
-  return columnTuple({ columnBytes(sources), columnBytes(targets), columnBytes(values) });
+  return columnDict(flow ? linkFlowColumns(infomap.network(), infomap.flow()) : linkValueColumns(infomap.network()));
 }
 
 } // namespace
