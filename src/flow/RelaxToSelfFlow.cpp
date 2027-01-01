@@ -12,6 +12,7 @@
 #include "../config/Config.h"
 #include <algorithm>
 #include <cstddef>
+#include <numeric>
 #include <vector>
 
 namespace infomap {
@@ -25,28 +26,56 @@ namespace flow {
       return physId[link.source] == physId[link.target] && link.source != link.target;
     }
 
+    // Which links connect layers. A walker on one of those comes to the same physical node in another
+    // layer, which is no visit, and goes on along the intra-layer links from there in the same step.
+    std::vector<char> findInterLayerLinks(const FlowWorkspace& data, const StateNetwork& network)
+    {
+      const auto physId = data.physicalIds(network);
+      std::vector<char> isInterLayer(data.flowLinks.size(), 0);
+      std::transform(data.flowLinks.begin(), data.flowLinks.end(), isInterLayer.begin(), [&](const FlowLink& link) { return connectsLayers(link, physId); });
+      return isInterLayer;
+    }
+
+    std::vector<double> sumIntraLayerLinks(const std::vector<FlowLink>& links, const std::vector<char>& isInterLayer, unsigned int numNodes)
+    {
+      std::vector<double> intraOutSum(numNodes, 0.0);
+      for (std::size_t k = 0; k < links.size(); ++k) {
+        if (!isInterLayer[k])
+          intraOutSum[links[k].source] += links[k].flow;
+      }
+      return intraOutSum;
+    }
+
+    // Add to y where the walkers that have come to each node from other layers go on to: along its
+    // intra-layer links, by their share of intraOutSum.
+    //
+    // A walker that finds no intra-layer links there stays. The layer had only links from the node to
+    // itself, and --no-self-links has left them out.
+    void goOnWithinLayers(const std::vector<FlowLink>& links, const std::vector<char>& isInterLayer, const std::vector<double>& intraOutSum, const std::vector<double>& relaxed, std::vector<double>& y)
+    {
+      for (std::size_t k = 0; k < links.size(); ++k) {
+        const auto& link = links[k];
+        if (!isInterLayer[k] && intraOutSum[link.source] > 0.0)
+          y[link.target] += relaxed[link.source] * link.flow / intraOutSum[link.source];
+      }
+      for (std::size_t i = 0; i < relaxed.size(); ++i) {
+        if (!(intraOutSum[i] > 0.0))
+          y[i] += relaxed[i];
+      }
+    }
+
     /**
-     * One step of the walk of --multilayer-relax-to-self.
-     *
-     * A walker on an intra-layer link takes an ordinary step. One on an inter-layer link comes to
-     * the same physical node in another layer, which is no visit, and goes on along the intra-layer
-     * links from there in the same step. That is the transition of the default model, where every
-     * node that relaxes has a link to each of those targets, so the node flow is the same, with far
-     * fewer links.
-     *
-     * A walker that finds no intra-layer links there stays. The layer had only links from the node to
-     * itself, and --no-self-links has left them out.
+     * One step of the walk of --multilayer-relax-to-self: an ordinary step along an intra-layer link,
+     * or one to another layer and on from there. That is the transition of the default model, where
+     * every node that relaxes has a link to each of those targets, so the node flow is the same, with
+     * far fewer links.
      */
     class RelaxToSelfStep {
     public:
       // The links have their step probability as flow
       RelaxToSelfStep(const std::vector<FlowLink>& links, const std::vector<char>& isInterLayer, unsigned int numNodes)
-          : m_links(links), m_isInterLayer(isInterLayer), m_intraOutSum(numNodes, 0.0), m_relaxed(numNodes, 0.0)
+          : m_links(links), m_isInterLayer(isInterLayer), m_intraOutSum(sumIntraLayerLinks(links, isInterLayer, numNodes)), m_relaxed(numNodes, 0.0)
       {
-        for (std::size_t k = 0; k < links.size(); ++k) {
-          if (!isInterLayer[k])
-            m_intraOutSum[links[k].source] += links[k].flow;
-        }
       }
 
       // Add beta times the flow after a step from x to y
@@ -58,15 +87,7 @@ namespace flow {
           auto& arrived = m_isInterLayer[k] ? m_relaxed : y;
           arrived[link.target] += beta * link.flow * x[link.source];
         }
-        for (std::size_t k = 0; k < m_links.size(); ++k) {
-          const auto& link = m_links[k];
-          if (!m_isInterLayer[k] && m_intraOutSum[link.source] > 0.0)
-            y[link.target] += m_relaxed[link.source] * link.flow / m_intraOutSum[link.source];
-        }
-        for (std::size_t i = 0; i < m_relaxed.size(); ++i) {
-          if (!(m_intraOutSum[i] > 0.0))
-            y[i] += m_relaxed[i];
-        }
+        goOnWithinLayers(m_links, m_isInterLayer, m_intraOutSum, m_relaxed, y);
       }
 
     private:
@@ -76,41 +97,28 @@ namespace flow {
       std::vector<double> m_relaxed; // The flow on its way through each node
     };
 
-    // Lets the teleportation land where it does in the default model: on the nodes by the weight of
-    // the links from them, or to them
-    void teleportToRelaxingLinks(FlowWorkspace& data, const std::vector<char>& isInterLayer, bool toTargets)
-    {
-      if (!toTargets) {
-        // A node has the same out-weight here as in the default model
-        for (const auto& link : data.flowLinks) {
-          data.nodeTeleportWeights[link.source] += link.flow;
-        }
-        normalize(data.nodeTeleportWeights);
-        return;
-      }
+    // The teleportation lands where it does in the default model: on the nodes by the weight of the
+    // links from them, or to them
 
-      // The weight of an inter-layer link lands on the intra-layer out-neighbours of its target in
-      // the default model, and not on the target itself, unless it has none
-      std::vector<double> intraOutWeight(data.numNodes, 0.0);
+    // A node has the same out-weight here as in the default model
+    void teleportToSources(FlowWorkspace& data)
+    {
+      for (const auto& link : data.flowLinks)
+        data.nodeTeleportWeights[link.source] += link.flow;
+      normalize(data.nodeTeleportWeights);
+    }
+
+    // The weight of an inter-layer link lands on the intra-layer out-neighbours of its target in the
+    // default model, and not on the target itself, unless it has none
+    void teleportToTargets(FlowWorkspace& data, const std::vector<char>& isInterLayer)
+    {
       std::vector<double> interInWeight(data.numNodes, 0.0);
       for (std::size_t k = 0; k < data.flowLinks.size(); ++k) {
         const auto& link = data.flowLinks[k];
-        if (isInterLayer[k]) {
-          interInWeight[link.target] += link.flow;
-        } else {
-          intraOutWeight[link.source] += link.flow;
-          data.nodeTeleportWeights[link.target] += link.flow;
-        }
+        auto& landed = isInterLayer[k] ? interInWeight : data.nodeTeleportWeights;
+        landed[link.target] += link.flow;
       }
-      for (std::size_t k = 0; k < data.flowLinks.size(); ++k) {
-        const auto& link = data.flowLinks[k];
-        if (!isInterLayer[k] && intraOutWeight[link.source] > 0.0)
-          data.nodeTeleportWeights[link.target] += interInWeight[link.source] * link.flow / intraOutWeight[link.source];
-      }
-      for (std::size_t i = 0; i < interInWeight.size(); ++i) {
-        if (!(intraOutWeight[i] > 0.0))
-          data.nodeTeleportWeights[i] += interInWeight[i];
-      }
+      goOnWithinLayers(data.flowLinks, isInterLayer, sumIntraLayerLinks(data.flowLinks, isInterLayer, data.numNodes), interInWeight, data.nodeTeleportWeights);
       normalize(data.nodeTeleportWeights);
     }
 
@@ -121,47 +129,37 @@ namespace flow {
     data.method = "directed multilayer relax-to-self (two-step)";
     data.describeTeleportation(config);
 
-    std::vector<char> isInterLayer(data.flowLinks.size(), 0);
-    {
-      const auto physId = data.physicalIds(network);
-      std::transform(data.flowLinks.begin(), data.flowLinks.end(), isInterLayer.begin(), [&](const FlowLink& link) { return connectsLayers(link, physId); });
-    }
-
+    const auto isInterLayer = findInterLayerLinks(data, network);
     if (config.teleportToNodes)
       data.teleportToNodeWeights(network);
+    else if (config.recordedTeleportation)
+      teleportToTargets(data, isInterLayer);
     else
-      teleportToRelaxingLinks(data, isInterLayer, config.recordedTeleportation);
+      teleportToSources(data);
 
-    ListedLinks { data.flowLinks }.divideBySource(data.sumLinkOutWeight);
+    ListedLinks links { data.flowLinks };
+    links.divideBySource(data.sumLinkOutWeight); // To step probabilities
     RelaxToSelfStep step(data.flowLinks, isInterLayer, data.numNodes);
-
-    std::vector<double> nextFlow(data.numNodes, 0.0);
+    std::vector<double> lastFlow(data.numNodes, 0.0);
     double danglingRank = 0.0;
-    const auto iteration = [&](unsigned int iter, const double alpha, const double beta) {
-      danglingRank = data.accumulateDanglingRank();
-      const auto teleportationFlow = alpha + beta * danglingRank;
-      std::transform(data.nodeTeleportWeights.begin(), data.nodeTeleportWeights.end(), nextFlow.begin(), [&](double weight) { return teleportationFlow * weight; });
-      step.addStep(beta, data.nodeFlow, nextFlow);
-      return data.advanceFlow(nextFlow, data.numNodes, iter, "flow");
-    };
-    data.convergence = iterateTeleportingFlow(config, data.nodeFlow, config.teleportationProbability, iteration);
+    data.convergence = iterateTeleportingFlow(config, data.nodeFlow, config.teleportationProbability, [&](unsigned int iter, double alpha, double beta) {
+      danglingRank = data.startStep(alpha, beta, lastFlow);
+      step.addStep(beta, data.nodeFlow, lastFlow);
+      return data.advanceFlow(lastFlow, data.numNodes, iter, "flow");
+    });
 
-    double sumNodeRank = 1.0;
-    double beta = 1.0 - config.teleportationProbability;
-    if (!config.recordedTeleportation) {
-      // Take one last step without teleportation
-      sumNodeRank = flowOfLastStep(danglingRank);
-      data.nodeFlow.assign(data.numNodes, 0.0);
-      step.addStep(1.0, nextFlow, data.nodeFlow);
-      normalize(data.nodeFlow, sumNodeRank);
-      beta = 1.0;
+    // An inter-layer link gets the flow that passes it here, and relayInterLayerFlow() puts that on
+    // the intra-layer links from its target too
+    if (config.recordedTeleportation) {
+      links.multiplyBySource(lastFlow, 1.0 - config.teleportationProbability, 1.0);
+      return;
     }
-
-    // From step probability to flow. An inter-layer link gets the flow that passes it here, and
-    // relayInterLayerFlow() puts that on the intra-layer links from its target too.
-    for (auto& link : data.flowLinks) {
-      link.flow *= beta * nextFlow[link.source] / sumNodeRank;
-    }
+    // Take one last step without the teleportation, and record only that
+    const double stepFlow = flowOfLastStep(danglingRank);
+    data.nodeFlow.assign(data.numNodes, 0.0);
+    step.addStep(1.0, lastFlow, data.nodeFlow);
+    normalize(data.nodeFlow, stepFlow);
+    links.multiplyBySource(lastFlow, 1.0, stepFlow);
   }
 
   // Link flow for --multilayer-relax-to-self. calcDirectedRelaxToSelfFlow gave the
@@ -185,37 +183,25 @@ namespace flow {
   void relayInterLayerFlow(FlowWorkspace& data, const StateNetwork& network)
   {
     const auto physId = data.physicalIds(network);
-    std::vector<std::vector<unsigned int>> outLinks(data.numNodes);
+    std::vector<std::vector<unsigned int>> intraOutLinks(data.numNodes);
     for (unsigned int k = 0; k < data.flowLinks.size(); ++k) {
-      outLinks[data.flowLinks[k].source].push_back(k);
+      if (!connectsLayers(data.flowLinks[k], physId))
+        intraOutLinks[data.flowLinks[k].source].push_back(k);
     }
-    std::vector<double> delta(data.flowLinks.size(), 0.0);
-    for (unsigned int k = 0; k < data.flowLinks.size(); ++k) {
-      const auto& link = data.flowLinks[k];
-      if (!connectsLayers(link, physId)) {
+
+    std::vector<double> relayed(data.flowLinks.size(), 0.0);
+    for (const auto& link : data.flowLinks) {
+      if (!connectsLayers(link, physId))
         continue;
-      }
-      const unsigned int t = link.target;
-      double sumIntra = 0.0;
-      for (const auto l : outLinks[t]) {
-        if (!connectsLayers(data.flowLinks[l], physId)) {
-          sumIntra += data.flowLinks[l].flow;
-        }
-      }
-      if (sumIntra <= 0.0) {
+      const auto& onward = intraOutLinks[link.target];
+      const double sumOnward = std::accumulate(onward.begin(), onward.end(), 0.0, [&](double sum, unsigned int k) { return sum + data.flowLinks[k].flow; });
+      if (sumOnward <= 0.0)
         continue; // dangling target: leave the inter-layer link as is
-      }
-      const double f = link.flow;
-      for (const auto l : outLinks[t]) {
-        if (!connectsLayers(data.flowLinks[l], physId)) {
-          delta[l] += f * data.flowLinks[l].flow / sumIntra;
-        }
-      }
-      // The inter-layer link keeps its own flow (the layer switch); it is not dropped.
+      for (const auto k : onward)
+        relayed[k] += link.flow * data.flowLinks[k].flow / sumOnward;
     }
-    for (unsigned int k = 0; k < data.flowLinks.size(); ++k) {
-      data.flowLinks[k].flow += delta[k];
-    }
+    for (std::size_t k = 0; k < data.flowLinks.size(); ++k)
+      data.flowLinks[k].flow += relayed[k];
   }
 
 } // namespace flow
