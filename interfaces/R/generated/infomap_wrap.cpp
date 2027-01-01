@@ -1697,6 +1697,9 @@ int runCli(const std::string& flags)
   }
   return 0;
 }
+
+// Whether the flags choose a flow model, which a directed igraph graph then leaves as it is
+bool flagsSetFlowModel(const std::string& flags) { return Config(flags).flowModelIsSet; }
 }
 
 
@@ -3183,6 +3186,49 @@ R_swig_runCli ( SEXP flags, SEXP s_swig_copy)
       }
     }
     r_ans = Rf_ScalarInteger(result);
+    if (SWIG_IsNewObj(res1)) delete arg1;
+    vmaxset(r_vmax);
+    if(r_nprotect)  Rf_unprotect(r_nprotect);
+    
+    return r_ans;
+    fail: SWIGUNUSED;
+    if (SWIG_IsNewObj(res1)) delete arg1;
+  }
+  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
+  return R_NilValue;
+}
+
+
+SWIGEXPORT SEXP
+R_swig_flagsSetFlowModel ( SEXP flags, SEXP s_swig_copy)
+{
+  {
+    bool result;
+    std::string *arg1 = 0 ;
+    int res1 = SWIG_OLDOBJ ;
+    unsigned int r_nprotect = 0;
+    SEXP r_ans = R_NilValue ;
+    VMAXTYPE r_vmax = vmaxget() ;
+    
+    {
+      std::string *ptr = (std::string *)0;
+      res1 = SWIG_AsPtr_std_string(flags, &ptr);
+      if (!SWIG_IsOK(res1)) {
+        SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "flagsSetFlowModel" "', argument " "1"" of type '" "std::string const &""'"); 
+      }
+      if (!ptr) {
+        SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "flagsSetFlowModel" "', argument " "1"" of type '" "std::string const &""'"); 
+      }
+      arg1 = ptr;
+    }
+    {
+      try {
+        result = (bool)infomap::flagsSetFlowModel((std::string const &)*arg1);
+      } catch (const std::exception& e) {
+        SWIG_exception(SWIG_RuntimeError, e.what());
+      }
+    }
+    r_ans = Rf_ScalarLogical(result);
     if (SWIG_IsNewObj(res1)) delete arg1;
     vmaxset(r_vmax);
     if(r_nprotect)  Rf_unprotect(r_nprotect);
@@ -6856,6 +6902,7 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_InfomapWrapper_getRelativeCodelengthSavings", (DL_FUNC) &R_swig_InfomapWrapper_getRelativeCodelengthSavings, 2},
    {"R_swig_initRLogging", (DL_FUNC) &R_swig_initRLogging, 0},
    {"R_swig_InfomapWrapper_getLinkResults", (DL_FUNC) &R_swig_InfomapWrapper_getLinkResults, 2},
+   {"R_swig_flagsSetFlowModel", (DL_FUNC) &R_swig_flagsSetFlowModel, 2},
    {"R_swig_InfomapWrapper_numNonTrivialTopModules", (DL_FUNC) &R_swig_InfomapWrapper_numNonTrivialTopModules, 2},
    {"R_swig_InfomapWrapper_writeCsvTree", (DL_FUNC) &R_swig_InfomapWrapper_writeCsvTree, 4},
    {"R_swig_InfomapWrapper_writePajekNetwork", (DL_FUNC) &R_swig_InfomapWrapper_writePajekNetwork, 3},

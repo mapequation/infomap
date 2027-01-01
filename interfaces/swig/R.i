@@ -42,6 +42,9 @@ int runCli(const std::string& flags)
   }
   return 0;
 }
+
+// Whether the flags choose a flow model, which a directed igraph graph then leaves as it is
+bool flagsSetFlowModel(const std::string& flags) { return Config(flags).flowModelIsSet; }
 }
 %}
 

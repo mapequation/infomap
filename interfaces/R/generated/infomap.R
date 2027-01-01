@@ -203,6 +203,19 @@ attr(`runCli`, 'returnType') = 'integer'
 attr(`runCli`, "inputTypes") = c('character')
 class(`runCli`) = c("SWIGFunction", class('runCli'))
 
+# Start of flagsSetFlowModel
+
+`flagsSetFlowModel` = function(flags, .copy = FALSE)
+{
+  flags = as(flags, "character"); 
+  ;.Call('R_swig_flagsSetFlowModel', flags, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`flagsSetFlowModel`, 'returnType') = 'logical'
+attr(`flagsSetFlowModel`, "inputTypes") = c('character')
+class(`flagsSetFlowModel`) = c("SWIGFunction", class('flagsSetFlowModel'))
+
 # Start of initRLogging
 
 `initRLogging` = function()
