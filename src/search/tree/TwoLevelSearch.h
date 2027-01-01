@@ -68,6 +68,20 @@ private:
   void findTopModulesWithinLayers();
   void findTopModulesSimplified();
 
+  // --- Between the steps ---
+
+  // Number the top modules in their order
+  void numberTopModules() noexcept;
+  // The same, and the number of the module that each leaf node is in
+  std::vector<unsigned int> topModuleOfEachLeaf();
+
+  // Start from the leaf nodes again, each in the top module it is in
+  void moveLeafNodesToTopModules();
+
+  // Replace the modules of the tree with those that the optimizer has for the leaf nodes. Where the
+  // invariants are checked, an error names the step that gave them.
+  void rebuildTopModules(const char* step);
+
   // --- Tune ---
 
   // Fine-tune and coarse-tune in turn, as long as the code gets shorter
@@ -76,9 +90,6 @@ private:
 
   // Move the leaf nodes again. Returns the number of effective core loops.
   unsigned int fineTune();
-
-  // Start from the leaf nodes again, each in the top module it is in
-  void moveLeafNodesToTopModules();
 
   // After a fine-tuning, let the next one visit only the leaf nodes in or beside a module
   // that has changed since, and those that the last one did not settle.
