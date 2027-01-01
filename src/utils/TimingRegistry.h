@@ -48,8 +48,11 @@ public:
 
     ~Scope()
     {
-      if (m_active && m_registry != nullptr) {
+      if (!m_active || m_registry == nullptr)
+        return;
+      try {
         m_registry->addPhase(m_phase, m_timer.getElapsedTimeInSec());
+      } catch (...) { // NOLINT(bugprone-empty-catch) -- without memory for its name, a phase is left out of the report
       }
     }
 

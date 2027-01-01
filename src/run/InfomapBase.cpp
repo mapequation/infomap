@@ -32,7 +32,7 @@ namespace {
     ScopedNetworkConfig(Network& network, const Config& config)
         : m_network(network), m_previous(network.config()) { m_network.setConfig(config); }
 
-    ~ScopedNetworkConfig() { m_network.setConfig(m_previous); }
+    ~ScopedNetworkConfig() { m_network.setConfig(std::move(m_previous)); }
 
     ScopedNetworkConfig(const ScopedNetworkConfig&) = delete;
     ScopedNetworkConfig& operator=(const ScopedNetworkConfig&) = delete;

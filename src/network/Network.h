@@ -75,7 +75,7 @@ public:
   Network(Network&&) = delete;
   Network& operator=(Network&&) = delete;
 
-  void setConfig(const Config& config);
+  void setConfig(Config config);
   const Config& config() const { return m_config; }
 
   void clear() override;

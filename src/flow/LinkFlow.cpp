@@ -22,7 +22,7 @@
 namespace infomap {
 namespace flow {
 
-  void calcUndirectedFlow(FlowWorkspace& data) noexcept
+  void calcUndirectedFlow(FlowWorkspace& data)
   {
     data.method = "undirected links";
 
@@ -39,7 +39,7 @@ namespace flow {
     }
   }
 
-  void calcDirdirFlow(FlowWorkspace& data, const Config& config) noexcept
+  void calcDirdirFlow(FlowWorkspace& data, const Config& config)
   {
     data.method = config.flowModel == FlowModel::outdirdir ? "ingoing links only" : "undirected steady state, directed links";
 
@@ -59,7 +59,7 @@ namespace flow {
     }
   }
 
-  void calcRawdirFlow(FlowWorkspace& data) noexcept
+  void calcRawdirFlow(FlowWorkspace& data)
   {
     data.method = "directed links with raw flow";
     data.notes.push_back(fmt::format(FMT_STRING("Total link weight {:g}"), data.sumLinkWeight));

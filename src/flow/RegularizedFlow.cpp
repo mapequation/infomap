@@ -100,7 +100,7 @@ namespace flow {
 
   } // namespace
 
-  void calcDirectedRegularizedFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config) noexcept
+  void calcDirectedRegularizedFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
   {
     data.method = "directed regularized flow";
     data.teleportation = "recorded, Bayesian prior to nodes";
@@ -152,7 +152,7 @@ namespace flow {
     std::transform(data.nodeFlow.begin(), data.nodeFlow.end(), alpha.begin(), data.nodeTeleportFlow.begin(), std::multiplies<double>());
   }
 
-  void calcUndirectedRegularizedFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config) noexcept
+  void calcUndirectedRegularizedFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
   {
     data.method = "undirected regularized flow";
     data.teleportation = "recorded, Bayesian prior to nodes";

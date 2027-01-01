@@ -68,7 +68,7 @@ void ModuleTree::clear() noexcept
   m_root.deleteChildren(); // but not the leaf nodes, which are not theirs
   for (InfoNode* node : m_leafNodesAreModules ? m_collapsedLeafNodes : m_leafNodes)
     m_nodePool.free(node);
-  m_root.ensurePhysicalNodes().clear();
+  m_root.clearPhysicalNodes();
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   m_root.objectiveData.clear();
 #endif

@@ -22,7 +22,7 @@ namespace flow {
 
     // For links listed one by one or kept in factored form
     template <typename Links>
-    void calcFlowAlong(FlowWorkspace& data, const StateNetwork& network, const Config& config, Links links) noexcept
+    void calcFlowAlong(FlowWorkspace& data, const StateNetwork& network, const Config& config, Links links)
     {
       data.method = "directed links";
       data.describeTeleportation(config);
@@ -86,7 +86,7 @@ namespace flow {
 
   } // namespace
 
-  void calcDirectedFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config) noexcept
+  void calcDirectedFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
   {
     calcFlowAlong(data, network, config, ListedLinks { data.flowLinks });
   }
