@@ -12,6 +12,7 @@
 
 #include "../config/Config.h"
 #include "RunMetadata.h"
+#include "../flow/NetworkFlow.h"
 #include "../utils/Date.h"
 #include "../utils/Stopwatch.h"
 
@@ -39,6 +40,9 @@ struct RunRecord {
   // The flow model that the run was asked for, if it ran with the directed one instead
   FlowModel replacedFlowModel = FlowModel::undirected;
   bool isFlowModelReplaced = false;
+
+  // How the iteration for the flow went. It outlives the flow.
+  FlowConvergence flowConvergence;
 
   // Of each trial that has run
   std::vector<double> codelengths;

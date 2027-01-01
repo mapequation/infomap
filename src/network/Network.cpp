@@ -40,7 +40,7 @@ bool Network::haveLinksThatAreLeftOutBy(double weightThreshold, bool noSelfLinks
     return true;
   bool haveLighterLink = false;
   if (weightThreshold > 0.0)
-    forEachLink([&](unsigned int, unsigned int, double weight, double) { haveLighterLink = haveLighterLink || weight < weightThreshold; });
+    forEachLink([&](unsigned int, unsigned int, double weight) { haveLighterLink = haveLighterLink || weight < weightThreshold; });
   return haveLighterLink;
 }
 

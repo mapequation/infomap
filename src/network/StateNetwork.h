@@ -15,8 +15,6 @@
 #include "NetworkSource.h"
 #include "StateLinks.h"
 
-#include <algorithm>
-#include <limits>
 #include <map>
 #include <memory>
 #include <set>
@@ -57,15 +55,8 @@ public:
     unsigned int id = 0;
     unsigned int physicalId = 0;
     unsigned int layerId = 0;
-    // Whether the teleportation out of the node stays in its layer (regularized multilayer flow)
-    bool teleportsWithinLayer = false;
     NodeName name;
-    double weight = 1.0; // as entered: the next run reads it again
-    double teleportWeight = 0.0; // share of the teleportation that lands here, set by the flow
-    double flow = 0.0;
-    double enterFlow = 0.0;
-    double exitFlow = 0.0;
-    double teleFlow = 0.0;
+    double weight = 1.0; // as entered
 
     StateNode(unsigned int id = 0) : id(id), physicalId(id) {}
 
@@ -86,21 +77,6 @@ public:
 
   // Unique state id to state node
   using NodeMap = IdMap<StateNode>;
-
-  // The outcome of the power iteration for the flow, if there was one
-  struct FlowConvergence {
-    bool haveIteration = false;
-    // The error is within tolerance or at the rounding floor, which can be so also when the
-    // last allowed iteration is the one that gets there
-    bool converged = true;
-    unsigned int iterations = 0;
-    double error = 0.0;
-    // The plain iteration's change shrank by this factor per step: an estimate of the
-    // walk's second-largest eigenvalue, so how slowly it mixes. NaN if never measured.
-    double rate = std::numeric_limits<double>::quiet_NaN();
-    // How many steps had their result mixed with earlier ones
-    unsigned int acceleratedIterations = 0;
-  };
 
   using ImplicitLinks = infomap::ImplicitLinks;
 
@@ -146,13 +122,6 @@ protected:
   };
   KnownIds m_knownNodeIds;
   KnownIds m_knownPhysIds;
-
-  // Kept here so that it outlives the flow calculation and reaches the run reports
-  FlowConvergence m_flowConvergence;
-
-  // By node index, and empty when every node has Markov time 1
-  std::vector<double> m_nodeMarkovTimes;
-  bool m_linksTakeSmallerMarkovTime = false;
 
   // Bipartite
   unsigned int m_bipartiteStartId = 0;
@@ -204,7 +173,7 @@ public:
    * Clear link data but keep node data.
    */
   virtual void clearLinks();
-  // Free the weights of the links, for a network that is not used again. The flow stays.
+  // Free the weights of the links, for a network that is not used again
   void releaseLinkWeights() { m_links.releaseWeights(); }
 
   /**
@@ -238,19 +207,19 @@ public:
   {
     return m_links.isFactored() ? !m_links.factored().hasLinks(index) : m_links.rows().outDegree(index) == 0;
   }
-  // fn(srcIndex, targetIndex, weight, flow) in (src,tgt) order
+  // fn(srcIndex, targetIndex, weight) in (src,tgt) order
   template <typename Fn>
   void forEachLink(Fn&& fn) const
   {
     finalizeLinks();
     m_links.forEach(std::forward<Fn>(fn));
   }
-  // fn(srcIndex, targetIndex, flow) in the same order, also when the weights are released
+  // fn(srcIndex, targetIndex) in the same order, also when the weights are released
   template <typename Fn>
-  void forEachLinkFlow(Fn&& fn) const
+  void forEachLinkEnds(Fn&& fn) const
   {
     finalizeLinks();
-    m_links.forEachFlow(std::forward<Fn>(fn));
+    m_links.forEachEnds(std::forward<Fn>(fn));
   }
   // Whether the network has any links, in whichever form
   bool haveStoredLinks() const { return !m_links.empty(); }
@@ -261,49 +230,18 @@ public:
   const ImplicitLinks& implicitLinks() const { return m_links.factored(); }
   // The links listed one by one, by node index. Empty for links in factored form.
   const CsrLinks& links() const { return m_links.rows(); }
-
-  // --- What the flow calculation writes. It changes no nodes or links, only their flow. ---
-  // fn(node, index), in id order
-  template <typename Fn>
-  void updateNodeFlow(Fn&& fn)
+  // Another number when the links or the nodes they are between have changed, or are read in
+  // another view. What is kept by index is of the network as long as this is the same.
+  unsigned long revision() const
   {
-    unsigned int index = 0;
-    for (auto& node : m_nodes)
-      fn(node.second, index++);
-  }
-  void setLinkFlow(std::size_t link, double flow) { m_links.setFlow(link, flow); }
-  // The scales that give the flow of links in factored form
-  ImplicitLinks& implicitLinksToScale() { return m_links.factored(); }
-  void setFlowConvergence(const FlowConvergence& convergence) { m_flowConvergence = convergence; }
-  // The Markov time of each node, by index, or none when it is 1 for all. A link has that of its
-  // source. Under undirected flow it has the smaller one of its two ends, so that it does not
-  // depend on the direction it is listed in.
-  void setNodeMarkovTimes(std::vector<double> markovTimes, bool isUndirected);
-
-  // --- The link flow that the map equation codes, which Markov time scales. The flow of the
-  // network stays that of Markov time 1, as getLinks(flow=True) and the output report it. ---
-  double codedLinkFlow(unsigned int source, unsigned int target, double flow) const
-  {
-    if (m_nodeMarkovTimes.empty())
-      return flow;
-    const double markovTime = m_nodeMarkovTimes[source];
-    return flow * (m_linksTakeSmallerMarkovTime ? std::min(markovTime, m_nodeMarkovTimes[target]) : markovTime);
-  }
-  // fn(srcIndex, targetIndex, codedFlow) in (src,tgt) order
-  template <typename Fn>
-  void forEachCodedLink(Fn&& fn) const
-  {
-    forEachLinkFlow([&](unsigned int source, unsigned int target, double flow) {
-      fn(source, target, codedLinkFlow(source, target, flow));
-    });
+    finalizeLinks();
+    return m_links.revision();
   }
 
   std::shared_ptr<const ImplicitLinks> sharedImplicitLinks() const { return m_links.sharedFactored(); }
   // Replace the factored form by the links it stands for, as links of their own.
   // Everything that edits links or reads them through the CSR arrays calls this first.
   void materializeImplicitLinks() { m_links.listFactoredLinks(); }
-  // The sum of the flow on all links
-  double sumLinkFlow() const;
   // Duplicate links are summed on input only when they have the same direction, so a link
   // a b and its opposite link b a are two links of the stored network. A run with the
   // undirected coding calls this with true before its flow, to read them as one link; any
@@ -329,22 +267,6 @@ public:
     const auto entry = m_names.find(physId);
     return entry != m_names.end() ? &entry->second : nullptr;
   }
-  //! Whether a power iteration ran and recorded its outcome.
-  bool haveFlowConvergence() const { return m_flowConvergence.haveIteration; }
-  //! Whether the power iteration's final error is within the flow tolerance. True also
-  //! when tolerance is reached on the last allowed iteration, and when no iteration ran.
-  bool flowConverged() const { return m_flowConvergence.converged; }
-  unsigned int flowIterations() const { return m_flowConvergence.iterations; }
-  double flowError() const { return m_flowConvergence.error; }
-  //! The plain power iteration's change shrank by this factor per step, before any
-  //! acceleration: an estimate of the walk's second-largest eigenvalue, so how slowly it
-  //! mixes. NaN if no step was measured.
-  double flowRate() const { return m_flowConvergence.rate; }
-  //! Whether the iteration was slow enough to be accelerated.
-  bool flowAccelerated() const { return m_flowConvergence.acceleratedIterations > 0; }
-  //! How many of the iterations were accelerated. Fewer than all of the slow ones when
-  //! acceleration did not pay for its cost and the iteration went on without it.
-  unsigned int flowAcceleratedIterations() const { return m_flowConvergence.acceleratedIterations; }
 
   bool haveNodeWeights() const { return m_input.haveNodeWeights; }
   bool haveStateNodeWeights() const { return m_input.haveStateNodeWeights; }

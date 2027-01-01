@@ -12,6 +12,7 @@
 #include "LossyMapEquation.h"
 #include "../core/InfoEdge.h"
 #include "../core/InfoNode.h"
+#include "../flow/NetworkFlow.h"
 #include "../network/StateNetwork.h"
 #include "../utils/InfomapError.h"
 #include "../utils/Log.h"
@@ -74,15 +75,15 @@ bool LossyMapEquation::isNoiseModule(const InfoNode& module) const
   return loss > m_lambda * module.objectiveData.lossyEntropy + 1e-12;
 }
 
-void LossyMapEquation::initLeafNodes(InfoNode& /*root*/, const StateNetwork& network)
+void LossyMapEquation::initLeafNodes(InfoNode& /*root*/, const StateNetwork& network, const NetworkFlow& flow)
 {
   m_selfLinkFlow.clear();
-  network.forEachCodedLink([&](unsigned int source, unsigned int target, double flow) {
+  flow.forEachCodedLink(network, [&](unsigned int source, unsigned int target, double linkFlow) {
     if (source != target)
       return;
     m_selfLinkFlow.resize(network.numNodes(), 0.0);
     // The flow of a link between two nodes is that of the steps both ways, and a self-link has only one
-    m_selfLinkFlow[source] += 2 * flow;
+    m_selfLinkFlow[source] += 2 * linkFlow;
   });
 }
 

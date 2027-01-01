@@ -113,9 +113,9 @@ public:
     throw std::out_of_range("No state id for (layer " + std::to_string(layerId) + ", node " + std::to_string(nodeId) + "); build the multilayer network before requesting it");
   }
 
-  std::map<std::pair<unsigned int, unsigned int>, double> getLinks(bool flow) const { return linkValues(m_network, flow); }
+  std::map<std::pair<unsigned int, unsigned int>, double> getLinks(bool flow) const { return flow ? linkFlows(m_network, this->flow()) : linkValues(m_network); }
 
-  std::vector<LinkResult> getLinkResults() const { return linkTable(m_network); }
+  std::vector<LinkResult> getLinkResults() const { return linkTable(m_network, flow()); }
 
   std::map<unsigned int, unsigned int> getModules(int level = 1, bool states = false) { return modulesByNode(result(), level, states); }
 

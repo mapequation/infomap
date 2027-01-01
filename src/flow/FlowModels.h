@@ -28,8 +28,8 @@ namespace flow {
   void usePrecomputedFlow(FlowWorkspace&, const StateNetwork&);
 
   void calcDirectedFlow(FlowWorkspace&, const StateNetwork&, const Config&);
-  // For links in factored form (ImplicitLinks), which get their flow in the network
-  void calcDirectedImplicitFlow(FlowWorkspace&, StateNetwork&, const Config&);
+  // For links in factored form (ImplicitLinks), which are not listed
+  void calcDirectedImplicitFlow(FlowWorkspace&, const StateNetwork&, const Config&);
 
   void calcDirectedRegularizedFlow(FlowWorkspace&, const StateNetwork&, const Config&);
   void calcUndirectedRegularizedFlow(FlowWorkspace&, const StateNetwork&, const Config&);

@@ -30,12 +30,12 @@ namespace infomap {
 
 class BestOfTrials;
 
-// One run: it prepares the network and its flow, runs the trials, leaves the search with the best
-// solution and tells about it.
+// One run: it prepares the network, calculates its flow, runs the trials, leaves the search with the
+// best solution and tells about it.
 class RunSession {
 public:
-  RunSession(PartitionSearch& search, RunControl& control, Network& network, const PartitionRows& initialPartition, RunRecord& record)
-      : m_search(search), m_control(control), m_config(search.getConfig()), m_network(network), m_initialPartition(initialPartition), m_record(record), m_threads(m_config) {}
+  RunSession(PartitionSearch& search, RunControl& control, Network& network, NetworkFlow& flow, const PartitionRows& initialPartition, RunRecord& record)
+      : m_search(search), m_control(control), m_config(search.getConfig()), m_network(network), m_flow(flow), m_initialPartition(initialPartition), m_record(record), m_threads(m_config) {}
 
   void run();
 
@@ -120,6 +120,7 @@ private:
   RunControl& m_control;
   Config& m_config;
   Network& m_network;
+  NetworkFlow& m_flow; // From calculateFlow() on
   const PartitionRows& m_initialPartition;
   RunRecord& m_record;
   RunThreads m_threads;

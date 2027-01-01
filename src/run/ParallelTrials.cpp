@@ -154,7 +154,7 @@ void RunSession::runParallelTrial(TrialWorker& worker, unsigned int trialIndex, 
   if (worker.haveLeafNetwork) {
     search.reset();
   } else {
-    search.initNetwork(m_network, m_search.tree(), m_engine->leafLevel());
+    search.initNetwork(m_network, m_flow, m_search.tree(), m_engine->leafLevel());
     worker.haveLeafNetwork = true;
   }
   initTrialPartition(search);

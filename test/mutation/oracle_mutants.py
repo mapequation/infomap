@@ -80,7 +80,7 @@ FLOW_DIRECTED = "src/flow/DirectedFlow.cpp"
 FLOW_OUTPUT = "src/flow/FlowOutput.cpp"
 FLOW_REGULARIZED = "src/flow/RegularizedFlow.cpp"
 FLOW_REGULARIZED_MULTILAYER = "src/flow/RegularizedMultilayerFlow.cpp"
-STATE_NETWORK = "src/network/StateNetwork.h"
+NETWORK_FLOW = "src/flow/NetworkFlow.h"
 LAYERS = "src/network/MultilayerExpansion.cpp"
 
 MUTANTS = [
@@ -224,22 +224,22 @@ MUTANTS = [
     Mutant(
         "F6",
         FLOW_OUTPUT,
-        "data.exitFlow[nodeIndex] = node.teleFlow * (1.0 - node.teleportWeight);",
-        "data.exitFlow[nodeIndex] = node.teleFlow;",
+        "node.exitFlow = node.teleportFlow * (1.0 - node.teleportWeight);",
+        "node.exitFlow = node.teleportFlow;",
         "recorded teleportation: count self-teleportation as exit flow",
     ),
     Mutant(
         "F7",
         FLOW_OUTPUT,
-        "if (srcIdx == targetIdx)",
+        "if (sourceIndex == targetIndex)",
         "if (false)",
         "leaf enter/exit flow: count a self-link",
     ),
     Mutant(
         "F8",
         FLOW_OUTPUT,
-        "data.enterFlow[nodeIndex] = (sumTeleFlow - node.teleFlow) * node.teleportWeight;",
-        "data.enterFlow[nodeIndex] = sumTeleFlow * node.teleportWeight;",
+        "node.enterFlow = (sumTeleportFlow - node.teleportFlow) * node.teleportWeight;",
+        "node.enterFlow = sumTeleportFlow * node.teleportWeight;",
         "recorded teleportation: count self-teleportation as enter flow",
     ),
     Mutant(
@@ -293,8 +293,8 @@ MUTANTS = [
     ),
     Mutant(
         "F16",
-        STATE_NETWORK,
-        "return flow * (m_linksTakeSmallerMarkovTime ? std::min(markovTime, m_nodeMarkovTimes[target]) : markovTime);",
+        NETWORK_FLOW,
+        "return flow * (linksTakeSmallerMarkovTime ? std::min(markovTime, markovTimes[target]) : markovTime);",
         "return flow * markovTime;",
         "variable Markov time: scale a link without direction by one of its ends",
     ),

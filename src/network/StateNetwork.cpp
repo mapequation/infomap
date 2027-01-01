@@ -232,7 +232,6 @@ bool StateNetwork::removeLink(unsigned int sourceId, unsigned int targetId)
 void StateNetwork::clearLinks()
 {
   m_links.release();
-  m_nodeMarkovTimes.clear();
 }
 
 void StateNetwork::clearNodes()
@@ -254,8 +253,6 @@ void StateNetwork::clear()
   m_source.clear();
 
   m_input = InputTraits();
-  m_flowConvergence = FlowConvergence();
-  m_nodeMarkovTimes.clear();
   m_numPhysicalNodesFound = 0;
   m_physNodesAreReleased = false;
   m_bipartiteStartId = 0;
@@ -313,12 +310,6 @@ void StateNetwork::finalizeLinks() const
   compactNodes();
 }
 
-void StateNetwork::setNodeMarkovTimes(std::vector<double> markovTimes, bool isUndirected)
-{
-  m_nodeMarkovTimes = std::move(markovTimes);
-  m_linksTakeSmallerMarkovTime = isUndirected;
-}
-
 void StateNetwork::setImplicitLinks(std::unique_ptr<ImplicitLinks::Build> build, unsigned long long numLinks, unsigned int numSelfLinks)
 {
   m_links.setFactored(std::move(build), numLinks, numSelfLinks, sortedNodeIds());
@@ -348,12 +339,6 @@ void StateNetwork::useUndirectedLinkView(bool undirected)
     finalizeLinks();
   }
   m_links.setUndirectedView(undirected);
-}
-
-double StateNetwork::sumLinkFlow() const
-{
-  finalizeLinks();
-  return m_links.sumFlow();
 }
 
 const StateLinks::Totals& StateNetwork::mergedTotals() const

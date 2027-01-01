@@ -182,9 +182,10 @@ TEST_CASE("The flow calculation without memory fails and leaves nothing behind [
       im.readInputData(infomap::test::repoPath(std::string("examples/networks/") + c.network + ".net"));
       const infomap::Config config = im.getConfig();
       FailingAllocation::start();
-      infomap::flow::calculateFlow(im.network(), config);
+      infomap::flow::arrangeLinks(im.network(), config);
+      const auto flow = infomap::flow::calculateFlow(im.network(), config);
       FailingAllocation::stop();
-      return im.network().sumLinkFlow();
+      return flow.sumLinkFlow;
     });
   }
 }

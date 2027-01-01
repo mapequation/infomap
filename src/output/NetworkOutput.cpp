@@ -12,6 +12,7 @@
 #include "../utils/RowBuffer.h"
 #include "../utils/SafeFile.h"
 #include "../version.h"
+#include "../flow/NetworkFlow.h"
 #include "../network/Network.h"
 
 #include <algorithm>
@@ -64,14 +65,14 @@ void writeStateNetwork(const Network& network, const Config& config, const std::
   }
 
   rows << "*Links\n";
-  network.forEachLink([&](unsigned int s, unsigned int t, double weight, double) {
+  network.forEachLink([&](unsigned int s, unsigned int t, double weight) {
     rows << network.nodeId(s) << " " << network.nodeId(t) << " " << weight << "\n";
   });
   rows.flush();
   outFile.commit();
 }
 
-void writePajekNetwork(const Network& network, const Config& config, const std::string& filename, bool printFlow)
+void writePajekNetwork(const Network& network, const Config& config, const std::string& filename, const NetworkFlow* flow)
 {
   if (filename.empty())
     throw std::runtime_error("writePajekNetwork called with empty filename");
@@ -83,8 +84,9 @@ void writePajekNetwork(const Network& network, const Config& config, const std::
     outFile << "# State network as physical network\n";
 
   outFile << "*Vertices\n";
-  outFile << "#id name " << (printFlow ? "flow" : "weight") << "\n";
+  outFile << "#id name " << (flow != nullptr ? "flow" : "weight") << "\n";
   RowBuffer rows(outFile);
+  std::size_t index = 0;
   for (const auto& nodeIt : network.nodes()) {
     const auto& node = nodeIt.second;
     rows << node.id << " \"";
@@ -94,18 +96,19 @@ void writePajekNetwork(const Network& network, const Config& config, const std::
       rows << *name;
     else
       rows << node.id;
-    rows << "\" " << (printFlow ? node.flow : node.weight) << "\n";
+    rows << "\" " << (flow != nullptr ? flow->node(index).flow : node.weight) << "\n";
+    ++index;
   }
 
   rows << (config.printAsUndirected() ? "*Edges" : "*Arcs") << "\n";
-  rows << "#source target " << (printFlow ? "flow" : "weight") << "\n";
+  rows << "#source target " << (flow != nullptr ? "flow" : "weight") << "\n";
   const auto writeLink = [&](unsigned int s, unsigned int t, double value) {
     rows << network.nodeId(s) << " " << network.nodeId(t) << " " << value << "\n";
   };
-  if (printFlow)
-    network.forEachLinkFlow(writeLink);
+  if (flow != nullptr)
+    flow->forEachLinkFlow(network, writeLink);
   else
-    network.forEachLink([&](unsigned int s, unsigned int t, double weight, double) { writeLink(s, t, weight); });
+    network.forEachLink(writeLink);
   rows.flush();
   outFile.commit();
 }
