@@ -248,8 +248,9 @@ class InfomapIterator(object):
     def isEnd(self):
         return _infomap.InfomapIterator_isEnd(self)
 
+    _firstYielded = False
+
     def __iter__(self):
-        self._firstYielded = False
         return self
 
     def __next__(self):
@@ -475,6 +476,9 @@ class InfomapWrapper(object):
 
     def iterLeafNodes(self, maxClusterLevel):
         return _infomap.InfomapWrapper_iterLeafNodes(self, maxClusterLevel)
+
+    def iterLeafNodesPhysical(self, maxClusterLevel):
+        return _infomap.InfomapWrapper_iterLeafNodesPhysical(self, maxClusterLevel)
 
     def elapsedTime(self):
         return _infomap.InfomapWrapper_elapsedTime(self)

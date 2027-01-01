@@ -115,6 +115,14 @@ belonging to the same physical node within each leaf module.";
 %extend infomap::InfomapIterator { const std::vector<unsigned int> path; }
 %{
 static const std::vector<unsigned int>& infomap_InfomapIterator_path_get(infomap::InfomapIterator* it) { return it->path(); }
+
+// It stays at the end, which C++ does not check
+template <typename Iterator>
+void infomapStepForward(Iterator& it)
+{
+  if (!it.isEnd())
+    ++it;
+}
 %}
 
 namespace infomap {
@@ -145,7 +153,7 @@ struct InfomapIterator {
   %extend {
     // None at the end
     ResultNode* current() { return $self->isEnd() ? nullptr : new infomap::ResultNode(*$self->current()); }
-    void stepForward() { ++*$self; }
+    void stepForward() { infomapStepForward(*$self); }
     // The position alone, for a node that is handed out
     InfomapIterator copy() const { return *$self; }
   }
@@ -153,8 +161,9 @@ struct InfomapIterator {
 
   // The first call to next() yields the element that the iterator starts at
   %insert("python") %{
+        _firstYielded = False
+
         def __iter__(self):
-            self._firstYielded = False
             return self
 
         def __next__(self):
@@ -176,16 +185,16 @@ struct InfomapIterator {
 
 // In C++ the type of an iterator says which nodes it goes over, so each has a step of its own
 struct InfomapLeafModuleIterator : public InfomapIterator {
-  %extend { void stepForward() { ++*$self; } }
+  %extend { void stepForward() { infomapStepForward(*$self); } }
 };
 struct InfomapLeafIterator : public InfomapIterator {
-  %extend { void stepForward() { ++*$self; } }
+  %extend { void stepForward() { infomapStepForward(*$self); } }
 };
 struct InfomapIteratorPhysical : public InfomapIterator {
-  %extend { void stepForward() { ++*$self; } }
+  %extend { void stepForward() { infomapStepForward(*$self); } }
 };
 struct InfomapLeafIteratorPhysical : public InfomapIteratorPhysical {
-  %extend { void stepForward() { ++*$self; } }
+  %extend { void stepForward() { infomapStepForward(*$self); } }
 };
 
 } // namespace infomap

@@ -161,6 +161,11 @@ private:
   InputIdentity readFile(Read read);
 
   void startExpansionOver();
+  // The links within and between the layers, to take apart
+  MultilayerInput inputToExpand();
+  void addLinksExpandedFrom(MultilayerInput& input);
+  // Without memory each physical node is a state node, also one without links
+  void movePhysicalNodesToStateNodes();
   unsigned int registerMultilayerNode(StateNode& stateNode, LayerNode node, double weight);
 
   void printSummary();

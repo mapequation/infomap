@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,"R: a directed igraph graph with a flow model in args that is written together with other flags or with its value, such as -2f undirdir",,codelength partition flow,"The flow model was not noticed and the run was directed instead. --flow-model undirdir and -f undirdir were read as they should.",,1846
