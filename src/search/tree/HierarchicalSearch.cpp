@@ -54,7 +54,7 @@ namespace {
         Path path = m_modules[i].pathToFirstLeaf;
         const auto end = i + 1 < m_modules.size() ? m_modules[i + 1].firstLeaf : m_nodeIds.size();
         for (std::size_t leaf = m_modules[i].firstLeaf; leaf < end; ++leaf) {
-          paths.emplace_back(m_nodeIds[leaf], path);
+          paths.push_back({ m_nodeIds[leaf], path });
           ++path.back();
         }
       }

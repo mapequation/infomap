@@ -311,8 +311,10 @@ void MemMapEquation::addMemoryContributions(InfoNode& current,
         oldModuleDelta.sumPlogpPhysFlow += plogpPhysFlow;
       } else // To where the multiple assigned node is moved
       {
-        double sumDeltaPlogpPhysFlow = infomath::plogp(memNodes.sumFlow + physFlow) - memNodes.flowLogFlow;
-        moduleDeltaFlow.add(moduleIndex, MemDeltaFlow(moduleIndex, 0.0, 0.0, sumDeltaPlogpPhysFlow, plogpPhysFlow));
+        MemDeltaFlow newModuleDelta(moduleIndex);
+        newModuleDelta.sumDeltaPlogpPhysFlow = infomath::plogp(memNodes.sumFlow + physFlow) - memNodes.flowLogFlow;
+        newModuleDelta.sumPlogpPhysFlow = plogpPhysFlow;
+        moduleDeltaFlow.add(moduleIndex, newModuleDelta);
       }
     }
   });

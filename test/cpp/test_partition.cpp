@@ -238,7 +238,7 @@ TEST_CASE("A physical traversal leaves the engine's tree untouched [fast][core][
     // A full physical walk, and positions kept past the end of it.
     std::vector<infomap::InfomapIterator> kept;
     for (auto it = im->iterTreePhysical(); !it.isEnd(); ++it)
-      kept.push_back(it.copy());
+      kept.push_back(it);
     CHECK(kept.size() > 0);
     // Every kept position still resolves, and resolves to what it did when it was taken,
     // rather than pointing into storage the source iterator dropped when it left the leaf
@@ -3599,7 +3599,7 @@ TEST_CASE("A tree row whose path is not positive integers separated by ':' is re
 TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
 {
   infomap::LayerNodes layerNodes;
-  layerNodes.add(1, 2, 7);
+  layerNodes.add({ 1, 2 }, 7);
   const auto read = [&](const std::string& row, bool isMultilayer = false) {
     const auto path = infomap::test::tempFilePath("infomap_unreadable_number.tree");
     {
@@ -3644,7 +3644,7 @@ TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast]
 TEST_CASE("A clu row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
 {
   infomap::LayerNodes layerNodes;
-  layerNodes.add(1, 2, 7);
+  layerNodes.add({ 1, 2 }, 7);
   const auto read = [&](const std::string& row, bool isMultilayer = false) {
     const auto path = infomap::test::tempFilePath("infomap_unreadable_number.clu");
     {
