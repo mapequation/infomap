@@ -461,6 +461,8 @@ private:
   InfomapBase(const Config& conf, std::unique_ptr<Network> network) : m_search(conf, m_runControl), m_ownNetwork(std::move(network)), m_network(*m_ownNetwork) {}
 
   void setInitialParameters(const std::string& flags) { m_initialParameters = m_currentParameters = flags; }
+  void setRunParameters(const std::string& parameters);
+  void readNetwork();
 
 protected:
   RunControl m_runControl;

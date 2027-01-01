@@ -73,11 +73,29 @@ InfomapBase& InfomapBase::setInitialPartitionRows(const std::vector<unsigned int
 
 void InfomapBase::run(const std::string& parameters)
 {
-  Config& config = getConfig();
   m_run.elapsedTime = Stopwatch::started();
   m_run.startDate = Date();
+  setRunParameters(parameters);
+  const Config& config = getConfig();
+  const ScopedNetworkConfig scopedNetworkConfig(m_network, config);
+  Log::init(config.verbosity, config.silent, config.verboseNumberPrecision);
 
-  std::string currentParameters = fmt::format(FMT_STRING("{}{}{}"), m_initialParameters, parameters.empty() ? "" : " ", parameters);
+  printRunStart(config, m_run.startDate, static_cast<unsigned int>(m_initialPartition.size()));
+  readNetwork();
+  const ScopedMetaData scopedMetaData(m_network);
+  if (!config.metaDataFile.empty())
+    initMetaData(config.metaDataFile);
+
+  run(m_network);
+
+  printRunEnd(m_run.endDate, m_run.elapsedTime);
+}
+
+// Those of this run come after those that the instance was made with
+void InfomapBase::setRunParameters(const std::string& parameters)
+{
+  Config& config = getConfig();
+  const std::string currentParameters = fmt::format(FMT_STRING("{}{}{}"), m_initialParameters, parameters.empty() ? "" : " ", parameters);
   if (currentParameters != m_currentParameters) {
     m_currentParameters = currentParameters;
     setConfig(Config(m_currentParameters, config.isCLI));
@@ -87,24 +105,16 @@ void InfomapBase::run(const std::string& parameters)
     config.flowModel = m_run.replacedFlowModel;
   }
   m_run.isFlowModelReplaced = false;
-  const ScopedNetworkConfig scopedNetworkConfig(m_network, config);
+}
 
-  Log::init(config.verbosity, config.silent, config.verboseNumberPrecision);
-
-  printRunStart(config, m_run.startDate, static_cast<unsigned int>(m_initialPartition.size()));
+// From the file in the settings, unless the network has been built already
+void InfomapBase::readNetwork()
+{
   m_network.postProcessInputData();
   if (m_network.numNodes() == 0)
-    m_network.readInputData(config.networkFile);
+    m_network.readInputData(getConfig().networkFile);
   else
-    warnAboutLinksNotLeftOut(config, m_network);
-
-  const ScopedMetaData scopedMetaData(m_network);
-  if (!config.metaDataFile.empty())
-    initMetaData(config.metaDataFile);
-
-  run(m_network);
-
-  printRunEnd(m_run.endDate, m_run.elapsedTime);
+    warnAboutLinksNotLeftOut(getConfig(), m_network);
 }
 
 void InfomapBase::run(Network& network)
