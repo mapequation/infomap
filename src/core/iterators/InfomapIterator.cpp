@@ -21,13 +21,6 @@ InfomapIterator::InfomapIterator(const ModuleTree& tree, int moduleIndexLevel)
   read();
 }
 
-InfomapIterator& InfomapIterator::operator++() noexcept
-{
-  step();
-  read();
-  return *this;
-}
-
 void InfomapIterator::read() noexcept
 {
   if (m_current != nullptr)
@@ -90,112 +83,46 @@ double InfomapIterator::modularCentrality() const noexcept
 }
 
 // -------------------------------------
-// InfomapModuleIterator
-// -------------------------------------
-
-InfomapModuleIterator& InfomapModuleIterator::operator++() noexcept
-{
-  step();
-  while (!isEnd() && m_current->isLeaf())
-    step();
-  read();
-  return *this;
-}
-
-// -------------------------------------
-// InfomapLeafModuleIterator
-// -------------------------------------
-
-void InfomapLeafModuleIterator::init() noexcept
-{
-  while (!isEnd() && !m_current->isLeafModule())
-    step();
-  read();
-}
-
-InfomapLeafModuleIterator& InfomapLeafModuleIterator::operator++() noexcept
-{
-  step();
-  init();
-  return *this;
-}
-
-// -------------------------------------
-// InfomapLeafIterator
-// -------------------------------------
-
-void InfomapLeafIterator::init() noexcept
-{
-  while (!isEnd() && !m_current->isLeaf())
-    step();
-  read();
-}
-
-InfomapLeafIterator& InfomapLeafIterator::operator++() noexcept
-{
-  step();
-  init();
-  return *this;
-}
-
-// -------------------------------------
 // InfomapIteratorPhysical
 // -------------------------------------
 
-void InfomapIteratorPhysical::readPhysicalNode()
-{
-  m_node = m_physIter->second;
-  m_current = &m_node.treeNode();
-}
-
-InfomapIteratorPhysical& InfomapIteratorPhysical::operator++() noexcept
+void InfomapIteratorPhysical::step() noexcept
 {
   if (m_physNodes != nullptr) {
-    // Iterate physical nodes instead of leaf state nodes
+    // Go over physical nodes instead of leaf state nodes
     ++m_physIter;
     if (m_physIter != m_physNodes->end()) {
       ++m_path.back();
-      readPhysicalNode();
-      return *this;
+      m_current = &m_physIter->second.treeNode();
+      return;
     }
     // Go on after the leaf nodes. Copies of this may still be at the physical nodes.
     m_physNodes = nullptr;
-    InfomapIterator::operator=(m_oldIter);
-    return *this;
+    InfomapIterator::operator=(m_afterLeafNodes);
+    return;
   }
 
-  // Iterate modules
-  InfomapIterator::operator++();
+  InfomapIterator::step();
   if (isEnd() || !m_current->isLeaf())
-    return *this;
+    return;
 
   // At the first leaf node of a module, gather all of them by physical node
-  InfomapIterator afterLeafNodes = *this;
+  InfomapIterator::read();
+  InfomapIterator leafNode = *this;
   m_physNodes = std::make_shared<PhysNodes>();
-  for (; !afterLeafNodes.isEnd() && afterLeafNodes->isLeaf(); ++afterLeafNodes)
-    m_physNodes->emplace(afterLeafNodes->physicalId, *afterLeafNodes).first->second.addStateNode(*afterLeafNodes);
-  m_oldIter = std::move(afterLeafNodes);
+  for (; !leafNode.isEnd() && leafNode->isLeaf(); ++leafNode)
+    m_physNodes->emplace(leafNode->physicalId, *leafNode).first->second.addStateNode(*leafNode);
+  m_afterLeafNodes = std::move(leafNode);
   m_physIter = m_physNodes->begin();
-  readPhysicalNode();
-  return *this;
+  m_current = &m_physIter->second.treeNode();
 }
 
-// -------------------------------------
-// InfomapLeafIteratorPhysical
-// -------------------------------------
-
-void InfomapLeafIteratorPhysical::init() noexcept
+void InfomapIteratorPhysical::read() noexcept
 {
-  while (!isEnd() && !m_current->isLeaf()) {
-    InfomapIteratorPhysical::operator++();
-  }
-}
-
-InfomapLeafIteratorPhysical& InfomapLeafIteratorPhysical::operator++() noexcept
-{
-  InfomapIteratorPhysical::operator++();
-  init();
-  return *this;
+  if (m_physNodes != nullptr)
+    m_node = m_physIter->second;
+  else
+    InfomapIterator::read();
 }
 
 // -------------------------------------

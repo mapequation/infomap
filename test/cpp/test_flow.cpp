@@ -2042,8 +2042,8 @@ TEST_CASE("Multilayer state nodes entered before the links keep their ids in fac
   std::map<std::pair<unsigned int, unsigned int>, double> linkWeights[2];
   for (const bool expand : { false, true }) {
     InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level" + (expand ? expandMultilayerFlags : std::string())));
-    im.network().addMultilayerNode(100, 1, 2, 1.0);
-    im.network().addMultilayerNode(sharedId ? 100 : 101, 2, 3, 1.0);
+    im.network().addMultilayerNode(100, { 1, 2 }, 1.0);
+    im.network().addMultilayerNode(sharedId ? 100 : 101, { 2, 3 }, 1.0);
     addMultilayerIntraLinks(im, relaxLayersIntraLinks);
     im.run();
     CHECK(im.network().haveImplicitLinks() == (!expand && !sharedId));
@@ -3414,14 +3414,14 @@ TEST_CASE("Flow stops at its rounding floor when the tolerance is out of reach (
   CHECK(im.network().flowRate() <= 0.85 + 1e-6);
 }
 
-TEST_CASE("Flow acceleration stops where it does not pay for its cost (#1478) [fast][core][flow]")
+TEST_CASE("Flow acceleration costs less than the plain iteration (#1478) [fast][core][flow]")
 {
   // A directed chain of 200 nodes, each with a self-link of weight 30 and a link of
   // weight 1 to the next. At teleportation 0.001 the plain iteration is slow enough to
-  // be accelerated, yet acceleration does not help here: accelerating every step, as
-  // before #1478, took 9,861 steps where the plain iteration takes 8,350, and an
-  // accelerated step costs about two plain ones. The same happened on web-NotreDame at
-  // teleportation 0.01, where the flow took five times as long as the plain iteration.
+  // be accelerated, but one run of accelerated steps does not get far: accelerating every
+  // step takes 9,861 steps where the plain iteration takes 8,350, and an accelerated step
+  // costs about two plain ones. Runs that end when they do not pay, and start again after
+  // some plain steps, cost less than either.
   InfomapWrapper im(infomap::test::defaultFlags("-N 1 --seed 7 --directed --teleportation-probability 0.001"));
   for (unsigned int i = 1; i <= 200; ++i) {
     im.addLink(i, i, 30.0);
@@ -3434,9 +3434,8 @@ TEST_CASE("Flow acceleration stops where it does not pay for its cost (#1478) [f
 
   REQUIRE(im.network().haveFlowConvergence());
   CHECK(im.network().flowConverged());
-  // Acceleration was tried and then given up for most of the iteration.
   CHECK(im.network().flowAccelerated());
-  CHECK(im.network().flowAcceleratedIterations() < im.network().flowIterations() / 2);
+  CHECK(im.network().flowIterations() + im.network().flowAcceleratedIterations() < 8350);
 }
 
 } // namespace

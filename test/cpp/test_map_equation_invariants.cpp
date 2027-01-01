@@ -519,7 +519,7 @@ void addNinetrianglesInTwoLayers(InfomapWrapper& im)
   const auto layerOf = [](unsigned int node) { return (node - 1) / 3 % 3 == 2 ? 2u : 1u; };
   const auto physicalNodeOf = [&](unsigned int node) { return layerOf(node) == 1 ? node : node - 3; };
   for (unsigned int node = 1; node <= 27; ++node)
-    im.network().addMultilayerNode(node, layerOf(node), physicalNodeOf(node), 1.0);
+    im.network().addMultilayerNode(node, { layerOf(node), physicalNodeOf(node) }, 1.0);
 
   InfomapWrapper links(defaultFlags());
   links.readInputData(repoPath("examples/networks/ninetriangles.net"));
@@ -1038,7 +1038,7 @@ void checkRestoredTreeKeepsCodelength(const std::string& network, const std::str
   const double searched = im.getHierarchicalCodelength();
   NodePaths tree;
   for (auto it(im.iterLeafNodes()); !it.isEnd(); ++it)
-    tree.emplace_back(it->stateId, it.path());
+    tree.push_back({ it->stateId, it.path() });
   im.m_search.initTree(tree);
   checkApproxCodelength(im.getHierarchicalCodelength(), searched);
 }

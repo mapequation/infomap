@@ -155,7 +155,7 @@ unsigned int FactoredExpansion::stateIdOf(Layer& layer, unsigned int node)
 {
   auto& stateId = layer.stateIds[node];
   if (stateId == noStateId)
-    stateId = m_network.addMultilayerNode(layer.id, layer.links->nodeId(node));
+    stateId = m_network.addMultilayerNode({ layer.id, layer.links->nodeId(node) });
   return stateId;
 }
 
@@ -192,7 +192,7 @@ void FactoredExpansion::addScales(const Layer& layer, unsigned int node, const P
 void FactoredExpansion::addNodeGroups()
 {
   m_build->nodeGroups.reserve(m_network.numNodes());
-  m_network.layerNodes().forEach([&](unsigned int, unsigned int nodeId, unsigned int stateId) { m_build->nodeGroups.push_back({ nodeId, stateId }); });
+  m_network.layerNodes().forEach([&](LayerNode node, unsigned int stateId) { m_build->nodeGroups.push_back({ node.node, stateId }); });
 }
 
 bool FactoredExpansion::haveSharedStateNodes() const

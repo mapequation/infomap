@@ -427,10 +427,6 @@ public:
 
   // ---------------------------- Operators ----------------------------
 
-  bool operator==(const InfoNode& rhs) const noexcept { return this == &rhs; }
-
-  bool operator!=(const InfoNode& rhs) const noexcept { return this != &rhs; }
-
   friend std::ostream& operator<<(std::ostream& out, const InfoNode& node) noexcept
   {
     if (node.isLeaf())

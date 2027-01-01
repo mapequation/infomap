@@ -56,7 +56,7 @@ namespace {
     if (!partition.hasLayers())
       return nodeId;
     const auto layerId = partition.layerIds[row];
-    if (const auto* stateId = layerNodes->find(layerId, nodeId))
+    if (const auto* stateId = layerNodes->find({ layerId, nodeId }))
       return *stateId;
     throw std::out_of_range("Initial partition references a multilayer node not in the network: (layer " + std::to_string(layerId) + ", node " + std::to_string(nodeId) + ")");
   }

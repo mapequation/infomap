@@ -35,9 +35,11 @@ public:
 
   bool addLink(unsigned int sourceId, unsigned int targetId, double weight);
   bool removeLink(unsigned int sourceId, unsigned int targetId);
-  void addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight);
   void addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsigned int n2, double weight);
-  void addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight);
+  %extend {
+    void addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight) { $self->addMultilayerLink({ layer1, n1 }, { layer2, n2 }, weight); }
+    void addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight) { $self->addMultilayerInterLink({ layer1, n }, layer2, interWeight); }
+  }
 
   // Whole columns
   %extend {
@@ -71,11 +73,11 @@ that already exists keeps its name.";
   %extend {
     unsigned int add_multilayer_node(unsigned int state_id, unsigned int layer_id, unsigned int node_id, double weight = 1.0, const char* name = nullptr)
     {
-      return $self->addMultilayerNode(state_id, layer_id, node_id, weight, name == nullptr ? "" : name);
+      return $self->addMultilayerNode(state_id, { layer_id, node_id }, weight, name == nullptr ? "" : name);
     }
     void add_multilayer_state_link(unsigned int source_state_id, unsigned int source_layer_id, unsigned int source_node_id, unsigned int target_state_id, unsigned int target_layer_id, unsigned int target_node_id, double weight = 1.0)
     {
-      $self->addMultilayerLink(source_state_id, source_layer_id, source_node_id, target_state_id, target_layer_id, target_node_id, weight);
+      $self->addMultilayerLink(source_state_id, { source_layer_id, source_node_id }, target_state_id, { target_layer_id, target_node_id }, weight);
     }
   }
 #endif

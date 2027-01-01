@@ -1,11 +1,15 @@
 #include "vendor/doctest.h"
 
 #include "Infomap.h"
+#include "core/ColumnarBoundaryFlow.h"
+#include "core/ColumnarLeafLevel.h"
+#include "core/ColumnarStack.h"
 #include "network/ClusterMap.h"
 #include "search/PartitionInput.h"
 #include "utils/InfomapError.h"
 #include "output/Output.h"
 #include "output/PerLevelCodelength.h"
+#include "search/columnar/StackNodes.h"
 #include "search/tree/ModuleSnapshot.h"
 
 #include "TestUtils.h"
@@ -234,7 +238,7 @@ TEST_CASE("A physical traversal leaves the engine's tree untouched [fast][core][
     // A full physical walk, and positions kept past the end of it.
     std::vector<infomap::InfomapIterator> kept;
     for (auto it = im->iterTreePhysical(); !it.isEnd(); ++it)
-      kept.push_back(it.copy());
+      kept.push_back(it);
     CHECK(kept.size() > 0);
     // Every kept position still resolves, and resolves to what it did when it was taken,
     // rather than pointing into storage the source iterator dropped when it left the leaf
@@ -1519,6 +1523,64 @@ TEST_CASE("A two-level partition re-initialised after a multi-level one scores t
 
   CHECK(twoLevelCodelength(*reused) == doctest::Approx(expected));
   CHECK(reused->getIndexCodelength() == doctest::Approx(fresh->getIndexCodelength()));
+}
+
+// The search makes its tree straight from the stack. The other way, by the path of each node, is the one
+// for trees that are read or restored.
+TEST_CASE("A tree made from a columnar stack is the one that its paths give [fast][core][partition][columnar]")
+{
+  using namespace infomap;
+  // The module of each triangle, and of each of those, in another order than the nodes come to them
+  const std::vector<std::vector<int>> parents = { { 4, 2, 7, 0, 8, 3, 6, 1, 5 }, { 1, 2, 1, 0, 1, 0, 0, 2, 2 }, { 1, 0, 1 } };
+
+  // Each module and node in the order of the tree: its depth, number, flow and codelength
+  using Rows = std::vector<std::tuple<int, unsigned int, double, double, double>>;
+  const std::function<void(const InfoNode&, int, Rows&)> addRows = [&](const InfoNode& node, int depth, Rows& rows) {
+    rows.emplace_back(depth, node.isLeaf() ? node.number : 0, node.data.flow, node.data.enterFlow, node.codelength());
+    for (const InfoNode& child : node)
+      addRows(child, depth + 1, rows);
+  };
+  const auto rowsOf = [&](const InfoNode& root) {
+    Rows rows;
+    addRows(root, 0, rows);
+    return rows;
+  };
+
+  for (const std::string flags : { "", "--directed", "--two-level" }) {
+    for (int numModuleLevels = 1; numModuleLevels <= 3; ++numModuleLevels) {
+      CAPTURE(flags);
+      CAPTURE(numModuleLevels);
+      test::InfomapWithTestEngine im(test::defaultFlags("--columnar --no-infomap " + flags));
+      im.readInputData(test::repoPath("examples/networks/ninetriangles.net"));
+      im.run();
+
+      const ColumnarLevel leaves = makeColumnarLeafLevel(im.network(), im.getConfig());
+      REQUIRE(leaves.n == 27);
+      const auto flow = ColumnarBoundaryFlow::forLeaves(leaves, im.getConfig().isUndirectedClustering(), im.getConfig().recordsTeleportation());
+      ColumnarStack stack;
+      stack.bind(leaves, flow);
+      IdVector<int> triangleOf;
+      for (int leaf = 0; leaf < leaves.n; ++leaf)
+        triangleOf.push_back(parents[0][leaf / 3]);
+      stack.setFlat(triangleOf, 9);
+      if (numModuleLevels > 1)
+        stack.pushLevel(IdVector<int>(parents[1]), 3);
+      if (numModuleLevels > 2)
+        stack.pushLevel(IdVector<int>(parents[2]), 2);
+
+      PartitionSearch& search = im.m_search;
+      search.initTree(nodePathsOf(stack, search.tree()));
+      const auto expected = rowsOf(search.tree().root());
+      const double codelength = search.tree().getHierarchicalCodelength();
+      REQUIRE(im.maxTreeDepth() == (flags == "--two-level" ? 2 : numModuleLevels + 1));
+      REQUIRE(codelength > 0.0);
+
+      search.reset();
+      search.initTree(stack);
+      CHECK(rowsOf(search.tree().root()) == expected);
+      CHECK(search.tree().getHierarchicalCodelength() == codelength);
+    }
+  }
 }
 
 TEST_CASE("A flat tree materialization scores its modules [fast][core][partition][lifecycle]")
@@ -3537,7 +3599,7 @@ TEST_CASE("A tree row whose path is not positive integers separated by ':' is re
 TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
 {
   infomap::LayerNodes layerNodes;
-  layerNodes.add(1, 2, 7);
+  layerNodes.add({ 1, 2 }, 7);
   const auto read = [&](const std::string& row, bool isMultilayer = false) {
     const auto path = infomap::test::tempFilePath("infomap_unreadable_number.tree");
     {
@@ -3582,7 +3644,7 @@ TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast]
 TEST_CASE("A clu row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
 {
   infomap::LayerNodes layerNodes;
-  layerNodes.add(1, 2, 7);
+  layerNodes.add({ 1, 2 }, 7);
   const auto read = [&](const std::string& row, bool isMultilayer = false) {
     const auto path = infomap::test::tempFilePath("infomap_unreadable_number.clu");
     {

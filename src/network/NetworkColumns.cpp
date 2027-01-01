@@ -47,7 +47,7 @@ void addMultilayerLinks(Network& network, const std::vector<unsigned int>& sourc
 {
   requireSameLength("sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, and weights", sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights);
   for (std::size_t i = 0; i < sourceLayerIds.size(); ++i) {
-    network.addMultilayerLink(sourceLayerIds[i], sourceNodeIds[i], targetLayerIds[i], targetNodeIds[i], weights[i]);
+    network.addMultilayerLink({ sourceLayerIds[i], sourceNodeIds[i] }, { targetLayerIds[i], targetNodeIds[i] }, weights[i]);
   }
 }
 
@@ -63,7 +63,7 @@ void addMultilayerInterLinks(Network& network, const std::vector<unsigned int>& 
 {
   requireSameLength("sourceLayerIds, nodeIds, targetLayerIds, and weights", sourceLayerIds, nodeIds, targetLayerIds, weights);
   for (std::size_t i = 0; i < sourceLayerIds.size(); ++i) {
-    network.addMultilayerInterLink(sourceLayerIds[i], nodeIds[i], targetLayerIds[i], weights[i]);
+    network.addMultilayerInterLink({ sourceLayerIds[i], nodeIds[i] }, targetLayerIds[i], weights[i]);
   }
 }
 

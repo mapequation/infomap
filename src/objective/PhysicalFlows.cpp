@@ -34,21 +34,14 @@ IdVector<std::size_t> PhysicalFlows::tableStarts(const IdVector<int>& numUnits)
   return starts;
 }
 
-void PhysicalFlows::reset(int numModules, const IdVector<std::size_t>& tableStart, bool allowArray)
+void PhysicalFlows::reset(const IdVector<std::size_t>& tableStart)
 {
-  m_numPhysical = static_cast<int>(tableStart.size()) - 1;
   m_tableStart = tableStart;
-  m_isArray = allowArray && static_cast<double>(numModules) * static_cast<double>(m_numPhysical) <= maxArraySize;
-  if (m_isArray)
-    m_array.assign(cellOf(numModules, m_numPhysical, 0), 0.0);
-  else
-    m_entries.assign(tableStart.back(), Entry { -1, 0, 0.0 });
+  m_entries.assign(tableStart.back(), Entry { -1, 0, 0.0 });
 }
 
 double& PhysicalFlows::addUnit(int module, int physical)
 {
-  if (m_isArray)
-    return m_array[cellOf(module, m_numPhysical, physical)];
   const Table table = tableOf(physical);
   Entry& entry = m_entries[table.first + find(table, module)];
   entry.module = module;
@@ -58,11 +51,6 @@ double& PhysicalFlows::addUnit(int module, int physical)
 
 void PhysicalFlows::removeUnit(int module, int physical, double flow)
 {
-  if (m_isArray) {
-    double& inModule = m_array[cellOf(module, m_numPhysical, physical)];
-    inModule = lessFlow(inModule, flow);
-    return;
-  }
   const Table table = tableOf(physical);
   const std::size_t place = find(table, module);
   Entry& entry = m_entries[table.first + place];
@@ -75,11 +63,6 @@ void PhysicalFlows::removeUnit(int module, int physical, double flow)
 
 void PhysicalFlows::merge(int from, int into, int physical, double flow)
 {
-  if (m_isArray) {
-    m_array[cellOf(into, m_numPhysical, physical)] += flow;
-    m_array[cellOf(from, m_numPhysical, physical)] = 0.0;
-    return;
-  }
   const Table table = tableOf(physical);
   const std::size_t place = find(table, from);
   const Entry old = m_entries[table.first + place];
@@ -93,8 +76,6 @@ void PhysicalFlows::merge(int from, int into, int physical, double flow)
 
 void PhysicalFlows::prefetch(int physical) const
 {
-  if (m_isArray)
-    return;
   constexpr std::size_t cacheLine = 64, maxEntries = 32;
   const std::size_t first = m_tableStart[physical];
   const std::size_t last = std::min(m_tableStart[physical + 1], first + maxEntries);

@@ -11,6 +11,7 @@
 #define MULTILAYER_EXPANSION_H_
 
 #include "LayerLinks.h"
+#include "LayerNodes.h"
 #include "RelaxLimits.h"
 #include "../utils/Range.h"
 
@@ -22,17 +23,6 @@ namespace infomap {
 
 struct Config;
 class Network;
-
-// A physical node in a layer
-struct LayerNode {
-  unsigned int layer, node;
-  explicit LayerNode(unsigned int layer = 0, unsigned int node = 0) : layer(layer), node(node) {}
-
-  bool operator<(const LayerNode other) const
-  {
-    return layer == other.layer ? node < other.node : layer < other.layer;
-  }
-};
 
 // A multilayer network as entered: the links within each layer, and the links from a node
 // in one layer to the same node in another
@@ -136,7 +126,7 @@ private:
   void expandGivenInterLinks();
   void addIntraLayerLinks();
   // Spread over the links the node has in the target layer, in proportion to their weights
-  void addInterLayerLink(unsigned int sourceLayer, unsigned int physId, unsigned int targetLayer, double weight);
+  void addInterLayerLink(LayerNode source, unsigned int targetLayer, double weight);
 
   // How much alike the links of a node in one layer are to those it has in others
   struct Similarities {
