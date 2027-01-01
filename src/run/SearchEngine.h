@@ -38,7 +38,10 @@ struct FinishedTrial {
  */
 class TrialSearch {
 public:
+  TrialSearch() = default;
   virtual ~TrialSearch() = default;
+  TrialSearch(const TrialSearch&) = delete;
+  TrialSearch& operator=(const TrialSearch&) = delete;
 
   // Search for the best tree, from the leaf nodes or from the partition the tree has. The index is
   // that of the trial.
@@ -58,11 +61,6 @@ public:
   // Remember what is needed of the trial. `result` is that of the trials before this one, and `tree`
   // makes the list of the tree. Not from several threads at a time.
   virtual void rememberTrial(bool /*isBest*/, RunResult& /*result*/, const std::function<NodePaths()>& /*tree*/) {}
-
-protected:
-  TrialSearch() = default;
-  TrialSearch(const TrialSearch&) = delete;
-  TrialSearch& operator=(const TrialSearch&) = delete;
 };
 
 /**
@@ -71,7 +69,10 @@ protected:
  */
 class SearchEngine {
 public:
+  SearchEngine() = default;
   virtual ~SearchEngine() = default;
+  SearchEngine(const SearchEngine&) = delete;
+  SearchEngine& operator=(const SearchEngine&) = delete;
 
   // The links of the network for PartitionSearch::initNetwork() to read, or null if the tree is to
   // store them itself
@@ -87,11 +88,6 @@ public:
   // Improve the best tree when the trials are done. Returns whether it is another one than before.
   // If so the PartitionSearch of the run has it, and the result is that of the new tree.
   virtual bool improveBest(RunResult& /*result*/, unsigned long /*firstTrialSeed*/) { return false; }
-
-protected:
-  SearchEngine() = default;
-  SearchEngine(const SearchEngine&) = delete;
-  SearchEngine& operator=(const SearchEngine&) = delete;
 };
 
 /**

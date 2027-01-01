@@ -233,7 +233,11 @@ public:
 
   double getCodelength() const { return m_search.getCodelength(); }
 
-  double getMetaCodelength(bool unweighted = false) const { return m_search.tree().objective().getMetaCodelength(unweighted); }
+  double getMetaCodelength(bool unweighted = false) const
+  {
+    const auto& objective = m_search.tree().objective();
+    return unweighted ? objective.getMetaEntropy() : objective.getMetaCodelength();
+  }
 
   double codelength() const { return m_search.tree().getHierarchicalCodelength(); }
 

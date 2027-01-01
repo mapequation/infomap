@@ -10,6 +10,7 @@
 #include "PartitionTree.h"
 #include "SearchLog.h"
 #include "TreeFlow.h"
+#include "../core/FlowData.h"
 #include "../network/LinkStatistics.h"
 #include "../network/Network.h"
 #include "../utils/Console.h"
@@ -328,7 +329,7 @@ void PartitionTree::addNodes(const Network& network)
 
   for (const auto& nodeIt : network.nodes()) {
     const auto& networkNode = nodeIt.second;
-    InfoNode& node = m_tree.addLeafNode(networkNode.flow);
+    InfoNode& node = m_tree.addLeafNode(NodeFlow(networkNode.flow));
     node.data.exitFlow = networkNode.exitFlow;
     node.data.enterFlow = networkNode.enterFlow;
     if (haveLayerTeleportFlow)

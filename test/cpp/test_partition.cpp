@@ -2461,7 +2461,7 @@ TEST_CASE("Consolidate modules preserves aggregated inter-module flow [fast][cor
   const auto expectedFlows = aggregatedInterModuleFlow(im.activeNetwork(), im.getConfig().isUndirectedClustering());
   REQUIRE(expectedFlows.size() == 1);
 
-  im.m_search.consolidateModules(false);
+  im.m_search.consolidateModules(infomap::OldModules::Keep);
 
   CHECK(im.numTopModules() == 2);
   CHECK(im.root().childDegree() == 2);

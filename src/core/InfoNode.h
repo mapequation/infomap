@@ -277,7 +277,7 @@ public:
 #endif
 
   InfoNode() = default;
-  InfoNode(const NodeFlow& flow, unsigned int number = 0) : data(flow), number(number) {}
+  explicit InfoNode(const NodeFlow& flow, unsigned int number = 0) : data(flow), number(number) {}
 
   InfoNode(const InfoNode& other)
       : data(other.data),

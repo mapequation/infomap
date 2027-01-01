@@ -108,7 +108,7 @@ namespace {
 
 void RunSession::run()
 {
-  Stopwatch totalTimer(true);
+  auto totalTimer = Stopwatch::started();
   const auto result = findBestPartition();
   m_record.elapsedTime.stop();
   m_record.endDate = Date();
@@ -424,7 +424,7 @@ void RunSession::runTrial(RunResult& result, BestOfTrials& best)
   seedTrial(m_search, trialIndex);
   m_search.reset();
   const Date startDate;
-  Stopwatch timer(true);
+  auto timer = Stopwatch::started();
 
   Console console;
   Log() << "\n"

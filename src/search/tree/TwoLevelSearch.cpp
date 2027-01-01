@@ -34,7 +34,7 @@ void TwoLevelSearch::run()
   if (m_tree.numTopModules() == 1 && !m_tree.haveModules()) {
     m_search.setActiveNetworkFromLeafs();
     m_search.initActivePartition();
-    m_search.consolidateModules(false);
+    m_search.consolidateModules(OldModules::Keep);
   }
   if (m_config.multilayerLayerwiseStart && m_tree.haveVirtualLeafEdges() && !m_tree.haveModules())
     findTopModulesWithinLayers();
@@ -242,14 +242,14 @@ void TwoLevelSearch::findTopModulesRepeatedly(unsigned int maxLevels)
     // main search keeps the modules, unless they are all single nodes, and tunes on. The
     // end of partition() still returns one module if that is shorter.
     const bool collapsedToOneModule = m_search.isMainSearch() && m_search.numActiveModules() == 1 && m_tree.numTopModules() < m_tree.numLeafNodes();
-    if (m_tree.haveModules() && m_search.optimizer().restoreConsolidatedOptimizationPointIfNoImprovement(mergedNothing || collapsedToOneModule)) {
+    if (m_tree.haveModules() && (mergedNothing || collapsedToOneModule || !m_search.optimizer().hasImprovedSinceConsolidated())) {
+      m_search.optimizer().restoreConsolidatedCodelength();
       Log(3).print("-> Restored to codelength {} in {} modules.\n", m_search.codelengthText(), m_tree.numTopModules());
       break;
     }
 
     // Consolidate modules
-    bool replaceExistingModules = m_tree.haveModules();
-    m_search.consolidateModules(replaceExistingModules);
+    m_search.consolidateModules(m_tree.haveModules() ? OldModules::Replace : OldModules::Keep);
     checkInvariants(m_tree, "consolidating modules");
     ++numLevelsConsolidated;
     ++m_aggregationLevel;
@@ -337,7 +337,7 @@ void TwoLevelSearch::moveLeafNodesTo(const std::vector<unsigned int>& modules)
   m_search.setActiveNetworkFromLeafs();
   m_search.initPartitionFrom(modules);
   m_tree.root().removeModulesOf(m_tree.leafNodes());
-  m_search.consolidateModules(false);
+  m_search.consolidateModules(OldModules::Keep);
   checkInvariants(m_tree, "moving the leaf nodes to the modules above the first pass");
 }
 
@@ -358,7 +358,7 @@ void TwoLevelSearch::findTopModulesWithinLayers()
   checkCodelength(m_tree, codelengthWithinLayers, m_search.getCodelength(), "the search within the layers");
 #endif
   m_tree.root().removeModulesOf(m_tree.leafNodes());
-  m_search.consolidateModules(false);
+  m_search.consolidateModules(OldModules::Keep);
   checkInvariants(m_tree, "the search within the layers");
 }
 
@@ -378,7 +378,7 @@ void TwoLevelSearch::findTopModulesSimplified()
     moveLeafNodesToTopModules();
   m_tree.root().removeModulesOf(m_tree.leafNodes());
   if (foundModules)
-    m_search.consolidateModules(false);
+    m_search.consolidateModules(OldModules::Keep);
   checkInvariants(m_tree, "the search with the simplified objective");
 }
 
@@ -437,12 +437,12 @@ unsigned int TwoLevelSearch::fineTune()
   m_fineTuned.isUnsettled = m_search.optimizer().nodesToVisit();
   if (numEffectiveLoops == 0) {
     // Also after a gain below the threshold, as the tree does not get the moves behind it
-    m_search.optimizer().restoreConsolidatedOptimizationPointIfNoImprovement(true);
+    m_search.optimizer().restoreConsolidatedCodelength();
     Log(4) << "Fine-tune didn't improve solution, restoring last.\n";
   } else {
     // Delete existing modules and consolidate fine-tuned modules
     m_tree.root().removeModulesOf(m_tree.leafNodes());
-    m_search.consolidateModules(false);
+    m_search.consolidateModules(OldModules::Keep);
     checkInvariants(m_tree, "fine-tuning");
     Log(4).print("Fine-tune done in {} effective loops to codelength {} in {} modules.\n", numEffectiveLoops, m_search.codelengthText(), m_tree.numTopModules());
   }
@@ -481,7 +481,7 @@ unsigned int TwoLevelSearch::coarseTune()
   // Replace the modules by their sub-modules, which keep the index of the module they were in
   m_search.setActiveNetworkFromLeafs();
   m_search.initPartitionFrom(m_subModules.subModuleOfEachLeaf());
-  m_search.consolidateModules(true);
+  m_search.consolidateModules(OldModules::Replace);
   Log(4).print("Consolidated {} sub-modules to codelength {}\n", m_tree.numTopModules(), m_search.codelengthText());
 
   // Put the sub-modules in those modules again, and move them from there
@@ -507,7 +507,7 @@ unsigned int TwoLevelSearch::coarseTune()
     m_search.initPartitionFrom(formerModules, formerModuleFlow);
     Log(4) << "Coarse-tune didn't improve solution, restoring last.\n";
   }
-  m_search.consolidateModules(true);
+  m_search.consolidateModules(OldModules::Replace);
   checkInvariants(m_tree, "coarse-tuning");
   Log(4).print("Consolidated tuned sub-modules to codelength {} in {} modules.\n", m_search.codelengthText(), m_tree.numTopModules());
   return numEffectiveLoops;
@@ -561,7 +561,7 @@ unsigned int TwoLevelSearch::mergeSuperModules()
   if (!isImprovement) {
     if (numMerged > 0)
       m_search.initActivePartition();
-    m_search.optimizer().restoreConsolidatedOptimizationPointIfNoImprovement(true);
+    m_search.optimizer().restoreConsolidatedCodelength();
     Console::detail(1, 3, "super-merge: no improvement from {} super modules", numSuperModules);
     keepForSuperLevels();
     return 0;
@@ -573,7 +573,7 @@ unsigned int TwoLevelSearch::mergeSuperModules()
   std::vector<unsigned int> modules(numModules);
   std::transform(network.begin(), network.end(), modules.begin(), [](const InfoNode* module) { return module->index; });
   m_search.initPartitionFrom(modules);
-  m_search.consolidateModules(true);
+  m_search.consolidateModules(OldModules::Replace);
   checkInvariants(m_tree, "merging super modules");
   m_tree.updateNumNonTrivialTopModules();
   Console::detail(1, 3, "super-merge: merged the modules of {} super modules {} codelength {}, {} modules", numMerged, Console::arrow(), m_search.codelengthText(), m_tree.numTopModules());

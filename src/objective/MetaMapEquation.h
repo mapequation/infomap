@@ -31,10 +31,9 @@ public:
 
   double getCodelength() const override;
 
-  double getMetaCodelength(bool unweighted = false) const override
-  {
-    return unweighted ? metaCodelength : metaDataRate * metaCodelength;
-  }
+  double getMetaEntropy() const override { return metaCodelength; }
+
+  double getMetaCodelength() const override { return metaDataRate * metaCodelength; }
 
   double sampleSize() const override { return m_numNodesOfNetwork; }
 

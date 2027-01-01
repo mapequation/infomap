@@ -24,7 +24,7 @@ namespace infomap {
 struct RunRecord {
   Date startDate;
   Date endDate;
-  Stopwatch elapsedTime = Stopwatch(false);
+  Stopwatch elapsedTime;
 
   // The seed that the run was asked for. The settings hold the seed of a trial while it runs.
   unsigned long baseSeed = 0;

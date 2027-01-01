@@ -222,9 +222,9 @@ public:
   void initActivePartition() { m_optimizer->initPartition(); }
   void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow = {}) { m_optimizer->initPartitionFrom(modules, moduleFlow); }
 
-  void consolidateModules(bool replaceExistingModules)
+  void consolidateModules(OldModules oldModules)
   {
-    m_optimizer->consolidateModules(replaceExistingModules);
+    m_optimizer->consolidateModules(oldModules);
     m_tree.setNumNonTrivialTopModules(m_tree.countTopModulesOfManyNodes());
   }
 

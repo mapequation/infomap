@@ -28,7 +28,7 @@ public:
     Scope(TimingRegistry& registry, std::string phase)
         : m_registry(&registry),
           m_phase(std::move(phase)),
-          m_timer(true),
+          m_timer(Stopwatch::started()),
           m_active(true)
     {
     }

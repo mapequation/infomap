@@ -87,8 +87,9 @@ public:
 
   virtual double getCodelength() const { return codelength; }
 
-  // The entropy of the metadata, if the objective codes it
-  virtual double getMetaCodelength(bool /*unweighted*/ = false) const { return 0.0; }
+  // The entropy of the metadata, if the objective codes it, and what it adds to the codelength
+  virtual double getMetaEntropy() const { return 0.0; }
+  virtual double getMetaCodelength() const { return 0.0; }
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   virtual double getLossyRate() const { return 0.0; } // L_lossy (bits/step)

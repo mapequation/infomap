@@ -62,7 +62,7 @@ ResultSummary resultSummary(const PartitionResult& result)
   summary.relative_codelength_savings = partition.relativeCodelengthSavings();
   summary.entropy_rate = partition.entropyRate();
   summary.meta_codelength = partition.objective().getMetaCodelength();
-  summary.meta_entropy = partition.objective().getMetaCodelength(true);
+  summary.meta_entropy = partition.objective().getMetaEntropy();
   summary.codelengths = result.run.codelengths;
 
   summary.num_levels = result.numLevels();
