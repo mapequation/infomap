@@ -18,6 +18,7 @@
 #include "../../objective/LossyMapEquation.h"
 #include "../../objective/MemMapEquation.h"
 #include "../../objective/MetaMapEquation.h"
+#include "../../objective/RegularizedMemoryMapEquation.h"
 #include "../../objective/RegularizedMultilayerMapEquation.h"
 
 #include <memory>
@@ -58,6 +59,8 @@ std::unique_ptr<Optimizer> makeOptimizer(PartitionSearch& search, const Config& 
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
   if (objectiveConfig.haveMemory() && objectiveConfig.isRegularizedMultilayerFlow())
     return makeOptimizerFor<RegularizedMultilayerMemMapEquation>(search, objectiveConfig);
+  if (objectiveConfig.isRegularizedMemoryFlow())
+    return makeOptimizerFor<RegularizedMemoryMemMapEquation>(search, objectiveConfig);
 #endif
   if (objectiveConfig.haveMemory())
     return makeOptimizerFor<MemMapEquation>(search, objectiveConfig);
@@ -76,6 +79,8 @@ std::unique_ptr<Optimizer> makeSuperOptimizer(PartitionSearch& search, const Con
   // The modules keep how much they teleport in each layer, which is not in their flow
   if (config.isRegularizedMultilayerFlow())
     return makeOptimizerFor<RegularizedMultilayerSuperMapEquation>(search, objectiveConfig);
+  if (config.isRegularizedMemoryFlow())
+    return makeOptimizerFor<RegularizedMemorySuperMapEquation>(search, objectiveConfig);
 #endif
   return makeOptimizer(search, objectiveConfig);
 }

@@ -15,6 +15,7 @@
 #include "ObjectPool.h"
 #include "iterators/treeIterators.h"
 #include "MetaCollection.h"
+#include "../network/MemoryTeleportation.h"
 #include "../utils/Range.h"
 
 #include <stdexcept>
@@ -198,12 +199,12 @@ struct ObjectiveData {
   void clear() noexcept { *this = {}; }
 };
 
-// The part of it that is allocated out-of-line, only when meta-data or regularized-multilayer flow
-// is active. Ordinary and higher-order (state) networks never allocate this, so a node pays only
-// the owning pointer.
+// The part of it that is allocated out-of-line, only when meta-data or the regularized flow of a
+// higher-order network is active. No other run allocates this, so a node pays only the owning pointer.
 struct ObjectiveExtras {
   std::vector<int> metaData; // Categorical value for each meta data dimension
   std::vector<LayerTeleFlowData> layerTeleFlowData; // For regularized multilayer flow
+  MemoryTeleportation::Parts teleportParts; // For modules; regularized flow of a memory network only
   std::unique_ptr<MetaCollection> metaCollection; // For modules; meta data only
 
   ObjectiveExtras() = default;
@@ -219,7 +220,7 @@ struct ObjectiveExtras {
     return none;
   }
 
-  bool empty() const noexcept { return metaData.empty() && layerTeleFlowData.empty() && metaCollection == nullptr; }
+  bool empty() const noexcept { return metaData.empty() && layerTeleFlowData.empty() && teleportParts.empty() && metaCollection == nullptr; }
 };
 
 // All that few modules have

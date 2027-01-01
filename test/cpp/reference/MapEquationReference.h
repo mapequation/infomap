@@ -48,6 +48,14 @@ namespace reference {
 
   inline double plogp(double p) { return p > 0.0 ? p * std::log2(p) : 0.0; }
 
+  // How often the walk teleports from a leaf node in a group, and the share of the teleportation in
+  // that group that lands there. The groups can be the layers, or all of the network as one.
+  struct Teleportation {
+    unsigned int group = 0;
+    double flow = 0.0;
+    double weight = 0.0;
+  };
+
   // One leaf node: a node, or a state node in a network of higher order
   struct Leaf {
     double flow = 0.0;
@@ -55,10 +63,7 @@ namespace reference {
     unsigned int layer = 0;
     int category = -1; // Its meta data
     bool isOnRightSide = false; // Of a bipartite network
-    // How often the walk teleports from here, and the share of the teleportation that lands here:
-    // of all in the network, or of that within the layer
-    double teleportFlow = 0.0;
-    double teleportWeight = 0.0;
+    std::vector<Teleportation> teleportation;
   };
 
   // How often a step from one leaf node to another is coded
@@ -71,7 +76,6 @@ namespace reference {
   // What the code is, beside the map equation
   struct Coding {
     bool teleportationIsCoded = false;
-    bool teleportsWithinLayers = false;
     // State nodes of one physical node share a codeword in a module at the bottom
     bool sharesPhysicalCodewords = false;
     // Meta data: this times the codebook of the categories in each module at the bottom
@@ -295,29 +299,25 @@ namespace reference {
       return std::max(0.0, codebook(visits) - m_coding.lambda * notKnown);
     }
 
-    void addTeleportation(const std::vector<unsigned int>& groupOf, std::vector<Crossings>& groups) const
+    void addTeleportation(const std::vector<unsigned int>& moduleOf, std::vector<Crossings>& modules) const
     {
-      struct Teleportation {
-        double flow = 0.0;
-        double weight = 0.0;
-      };
-      // For each layer, or all of the network as one: of all nodes, and of those in each group
-      std::map<unsigned int, Teleportation> layers;
-      std::map<std::pair<unsigned int, unsigned int>, Teleportation> groupsInLayers;
+      // For each group: of all nodes, and of those in each module
+      std::map<unsigned int, Teleportation> groups;
+      std::map<std::pair<unsigned int, unsigned int>, Teleportation> modulesInGroups;
       for (std::size_t i = 0; i < m_leaves.size(); ++i) {
-        const Leaf& leaf = m_leaves[i];
-        const unsigned int layer = m_coding.teleportsWithinLayers ? leaf.layer : 0;
-        for (Teleportation* teleportation : { &layers[layer], &groupsInLayers[{ layer, groupOf[i] }] }) {
-          teleportation->flow += leaf.teleportFlow;
-          teleportation->weight += leaf.teleportWeight;
+        for (const Teleportation& ofLeaf : m_leaves[i].teleportation) {
+          for (Teleportation* teleportation : { &groups[ofLeaf.group], &modulesInGroups[{ ofLeaf.group, moduleOf[i] }] }) {
+            teleportation->flow += ofLeaf.flow;
+            teleportation->weight += ofLeaf.weight;
+          }
         }
       }
-      for (const auto& entry : groupsInLayers) {
-        const Teleportation& layer = layers[entry.first.first];
-        const Teleportation& inGroup = entry.second;
-        Crossings& group = groups[entry.first.second];
-        group.exit.left += inGroup.flow * (layer.weight - inGroup.weight);
-        group.enter.left += (layer.flow - inGroup.flow) * inGroup.weight;
+      for (const auto& entry : modulesInGroups) {
+        const Teleportation& group = groups[entry.first.first];
+        const Teleportation& inModule = entry.second;
+        Crossings& module = modules[entry.first.second];
+        module.exit.left += inModule.flow * (group.weight - inModule.weight);
+        module.enter.left += (group.flow - inModule.flow) * inModule.weight;
       }
     }
 

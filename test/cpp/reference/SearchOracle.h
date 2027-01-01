@@ -15,6 +15,7 @@
 #include "MapEquationReference.h"
 #include "Infomap.h"
 #include "core/InfoNode.h"
+#include "network/MemoryTeleportation.h"
 #include "objective/BipartiteMapEquation.h"
 #include "search/PartitionTree.h"
 #include "search/SearchObserver.h"
@@ -213,6 +214,25 @@ namespace reference {
 #endif
     }
 
+    // As groups of what each physical node teleports: that of its states, which lands on the states that
+    // remember it, or on any state of a physical node where none does
+    static std::vector<Teleportation> memoryTeleportation(const infomap::MemoryTeleportation& from, unsigned int state)
+    {
+      const auto& own = from.states()[state];
+      std::vector<Teleportation> groups(from.numPhysicalNodes());
+      for (unsigned int node = 0; node < groups.size(); ++node)
+        groups[node] = { node, node == own.physicalNode ? own.flow : 0.0, own.weight };
+      for (unsigned int i = 0; i < from.states().size(); ++i) {
+        for (const auto& memory : from.memoriesOf(i)) {
+          if (from.states()[i].physicalNode == own.physicalNode)
+            groups[memory.physicalNode].weight = 0.0;
+        }
+      }
+      for (const auto& memory : from.memoriesOf(state))
+        groups[memory.physicalNode].weight = memory.weight;
+      return groups;
+    }
+
     void readNetwork(const Network& network, const Config& config)
     {
       Coding coding;
@@ -246,9 +266,10 @@ namespace reference {
         if (metaData != network.metaData().end())
           leaf.category = metaData->second.at(0);
         leaf.isOnRightSide = network.isBipartite() && node.physicalId >= network.bipartiteStartId();
-        leaf.teleportFlow = node.teleFlow;
-        leaf.teleportWeight = node.teleportWeight;
-        coding.teleportsWithinLayers = coding.teleportsWithinLayers || node.teleportsInGroups;
+        if (network.memoryTeleportation() == nullptr)
+          leaf.teleportation.push_back({ node.teleportsInGroups ? node.layerId : 0, node.teleFlow, node.teleportWeight });
+        else
+          leaf.teleportation = memoryTeleportation(*network.memoryTeleportation(), static_cast<unsigned int>(leaves.size()));
         leaves.push_back(leaf);
       }
 

@@ -1490,6 +1490,14 @@ TEST_CASE("A memory network runs again with and without the regularized flow [fa
   }
 }
 
+TEST_CASE("The regularized flow of a memory network refuses meta data [fast][core][flow][mem]")
+{
+  InfomapWrapper im(infomap::test::defaultFlags("--directed --regularized"));
+  im.readInputData(infomap::test::repoPath("examples/networks/states.net"));
+  im.network().addMetaData(1, 1);
+  CHECK_THROWS_WITH(im.run(), doctest::Contains("does not support meta data"));
+}
+
 TEST_CASE("Regularized multilayer asymmetric flow matches analytic prior-strength sample [fast][core][flow]")
 {
   const std::vector<MultilayerIntraLink> intraLinks = {

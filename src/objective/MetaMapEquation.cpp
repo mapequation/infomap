@@ -46,9 +46,11 @@ void MetaMapEquation::print(std::ostream& out) const
 
 void MetaMapEquation::checkSupported(const Config& config) const
 {
-  // It does not follow the teleportation within each layer
+  // It does not follow teleportation that depends on where it starts
   if (config.isRegularizedMultilayerFlow() && !config.columnarSearch)
     throw InfomapError(ExitCode::InvalidArguments, "--regularized with multilayer input does not support meta data");
+  if (config.isRegularizedMemoryFlow() && !config.columnarSearch)
+    throw InfomapError(ExitCode::InvalidArguments, "--regularized with a memory network does not support meta data");
 }
 
 void MetaMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network)

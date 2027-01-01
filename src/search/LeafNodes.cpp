@@ -104,10 +104,10 @@ namespace {
     return ids;
   }
 
-  // Whether the per-layer teleportation has any flow. Without it the nodes need no data for the
-  // layers, which takes memory for each and a lookup in every move. It is all or nothing: a node
+  // Whether the teleportation that depends on where it starts has any flow. Without it the nodes need
+  // no data for it, which takes memory for each and a lookup in every move. It is all or nothing: a node
   // that does not teleport itself still pays for the flow that its module teleports away.
-  bool teleportsWithinLayers(const Network& network)
+  bool teleportsInGroups(const Network& network)
   {
     return std::any_of(network.nodes().begin(), network.nodes().end(), [](const auto& node) {
       return node.second.teleportsInGroups && node.second.teleFlow > 0;
@@ -322,7 +322,10 @@ void PartitionTree::addTeleportFlow(const Network& network)
 void PartitionTree::addNodes(const Network& network)
 {
   m_tree.reserveLeafNodes(network.numNodes());
-  const bool haveLayerTeleportFlow = m_config.isRegularizedMultilayerFlow() && teleportsWithinLayers(network);
+  const bool haveGroups = m_config.teleportsInGroups() && teleportsInGroups(network);
+  const bool haveLayers = haveGroups && m_config.isRegularizedMultilayerFlow();
+  if (haveGroups && m_config.isRegularizedMemoryFlow())
+    m_tree.leafData().setMemoryTeleportation(network.memoryTeleportation());
   double sumNodeFlow = 0.0;
   double sumTeleFlow = 0.0;
 
@@ -331,7 +334,7 @@ void PartitionTree::addNodes(const Network& network)
     InfoNode& node = m_tree.addLeafNode(networkNode.flow);
     node.data.exitFlow = networkNode.exitFlow;
     node.data.enterFlow = networkNode.enterFlow;
-    if (haveLayerTeleportFlow)
+    if (haveLayers)
       m_tree.ensureExtras(node).layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.teleFlow, networkNode.teleportWeight);
     sumNodeFlow += node.data.flow;
     sumTeleFlow += teleportFlowOf(networkNode).teleportFlow;
@@ -367,6 +370,11 @@ void PartitionTree::makeLeafNodes(const PartitionTree& source, InfoNode& parent,
   std::vector<TeleportFlow> teleportFlow;
   if (objective().usesTeleportFlow())
     teleportFlow.reserve(cloneIndices.numClones());
+  const LeafData& leafDataOfSource = source.m_tree.leafData();
+  const bool haveStates = leafDataOfSource.memoryTeleportation() != nullptr;
+  std::vector<unsigned int> states;
+  if (haveStates)
+    states.reserve(cloneIndices.numClones());
   unsigned int childIndex = 0;
   for (InfoNode& node : parent) {
     node.index = childIndex;
@@ -386,11 +394,15 @@ void PartitionTree::makeLeafNodes(const PartitionTree& source, InfoNode& parent,
     const ObjectiveExtras& extras = source.m_tree.extras(node);
     if (!extras.empty())
       m_tree.ensureExtras(leafNode) = extras;
+    if (haveStates)
+      states.push_back(node.isModule() ? 0 : leafDataOfSource.stateOf(node.number)); // A module has its parts instead
     if (haveIds)
       ids.add(source.leafIds().stateId(node.number), source.leafIds().physicalId(node.number), source.leafIds().layerId(node.number));
   }
   if (haveIds)
     m_tree.leafData().setIds(std::move(ids));
+  m_tree.leafData().setMemoryTeleportation(leafDataOfSource.memoryTeleportation());
+  m_tree.leafData().setStates(std::move(states));
   if (objective().usesTeleportFlow())
     m_tree.leafData().setTeleportFlow(std::move(teleportFlow));
   if (readsEdgesOfSource)
