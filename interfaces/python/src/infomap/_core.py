@@ -93,8 +93,8 @@ class NetworkInput:
         the engine as a rendered argument string that it re-parses into a fresh
         config, so anything configured outside that string is dropped as soon as
         the string changes -- which any per-run keyword does. The recorded value
-        is instead folded into the options that get rendered
-        (``_with_inferred_flow_model``), so it is authoritative for every run.
+        is instead rendered into the arguments of every run
+        (``_args_after_input_defaults``).
 
         Explicit configuration wins. Nothing is recorded for the network of an
         engine that was constructed with a flow model, and the first inference
@@ -175,29 +175,25 @@ class Core:
         return getattr(self._im, name)
 
 
-def _with_inferred_flow_model(network_input: Any, options):
-    """Fold an adapter's inferred flow model into the options to be rendered.
+def _args_after_input_defaults(network_input: Any, args: str | None, **defaults):
+    """Put the option values that the input stands for before the run's ``args``.
 
-    Shared by ``Infomap.run`` and ``Network.run`` so both entry points agree on
-    the precedence: an inference (recorded by
-    ``NetworkInput.note_inferred_flow_model``) applies only when this run's options carry neither ``flow_model`` nor
-    ``directed``, so explicit configuration always wins -- whether it was given
-    at construction, on the options carrier, or as a per-run keyword.
-
-    Returns ``options`` unchanged when there is nothing to fold in.
+    Shared by ``Infomap.run`` and ``Network.run``. The values are the flow model
+    that an adapter inferred (``NetworkInput.note_inferred_flow_model``) and
+    ``defaults``. The engine lets the last value of an option apply, and the
+    options of the run are rendered after ``args``, so what the caller sets
+    always wins, in ``args`` as well as in an option.
     """
-    inferred = network_input.inferred_flow_model
-    if inferred is None:
-        return options
-    if options.flow_model is not None or options.directed is not None:
-        return options
-    # Re-building the caller's Options with one more field is the package's
-    # own construction; their removed fields were announced where they typed
-    # them (#915).
-    from ._options import _internal_construction
+    if network_input.inferred_flow_model is not None:
+        defaults["flow_model"] = network_input.inferred_flow_model
+    if not defaults:
+        return args
+    from ._options import _construct_args
 
-    with _internal_construction():
-        return options.replace(flow_model=inferred)
+    # silent=False renders no flag: whether the run is silent is not for the
+    # input to say.
+    rendered = _construct_args(silent=False, **defaults).strip()
+    return f"{rendered} {args}" if args else rendered
 
 
 def apply_initial_partition(core: Any, module_ids) -> None:

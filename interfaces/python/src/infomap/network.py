@@ -35,7 +35,7 @@ from ._core import (
     SILENT_ARGS,
     Core,
     NetworkInput,
-    _with_inferred_flow_model,
+    _args_after_input_defaults,
     apply_initial_partition,
 )
 from ._logging import engine_log_routing as _engine_log_routing
@@ -594,7 +594,6 @@ class Network(_NetworkWritersMixin):
         ``silent=False``) or pass the input directly to :func:`infomap.run`.
         """
         from ._options import (
-            _OPTION_DEFAULTS,
             Options,
             _construct_args,
             _internal_construction,
@@ -671,24 +670,13 @@ class Network(_NetworkWritersMixin):
                     stacklevel=2,
                 )
 
-        # An input adapter may have resolved the flow model from the input
-        # itself; render it so it survives this run's argument string.
-        resolved = _with_inferred_flow_model(self._input, resolved)
-        unset = {
-            name: value
-            for name, value in self._run_defaults.items()
-            if getattr(resolved, name) == getattr(_OPTION_DEFAULTS, name)
-        }
-        if unset:
-            with _internal_construction():
-                resolved = resolved.replace(**unset)
-
         # engine_emits stays False: a Network's engine is --silent for its
         # whole lifetime (see the advisory above), so verbosity_level can never
         # take effect here and is correctly flagged inert.
         _warn_inert_output_options(resolved, args, engine_emits=False)
         _warn_links_not_left_out(resolved, self._core)
 
+        args = _args_after_input_defaults(self._input, args, **self._run_defaults)
         rendered_args = _construct_args(args, **resolved.to_kwargs())
         # The run rebuilds the C++ result tree, so the Result of the previous
         # run copies its node tables first, if anybody still holds it, and

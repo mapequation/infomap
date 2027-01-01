@@ -21,7 +21,7 @@ from ._core import (
     InfomapLeafIteratorPhysical,
     InfomapLeafModuleIterator,
     InfoNode,
-    _with_inferred_flow_model,
+    _args_after_input_defaults,
     apply_initial_partition,
 )
 from ._core import build_info as _engine_build_info
@@ -2347,9 +2347,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             self.initial_partition = old_partition
 
     def _run_from_options(self, args, initial_partition, options):
-        # An input adapter may have resolved the flow model from the input
-        # itself; render it so it survives this run's argument string.
-        options = _with_inferred_flow_model(self._input, options)
         kwargs = options.to_kwargs()
         # engine_emits: whether this instance's engine emits at all. It was
         # baked --silent (or not) at construction and cannot be undone per run,
@@ -2374,6 +2371,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
                     stacklevel=3,
                 )
             kwargs = _apply_engine_log_overrides(kwargs)
+        args = _args_after_input_defaults(self._input, args)
         args = _package_construct_args()(args, **kwargs)
 
         # The run rebuilds the C++ result tree, so the Result of the previous
