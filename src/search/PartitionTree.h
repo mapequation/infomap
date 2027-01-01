@@ -294,6 +294,8 @@ private:
 
   // The leaf nodes with their flow, below the root
   void addNodes(const Network& network, const NetworkFlow& flow);
+  // With the entropy of the link weights of each leaf node
+  void setNetworkProperties(const Network& network, const std::vector<double>& linkEntropy);
   // Whether the leaf nodes read their edges from the leaf level or the network, and store none
   bool readsEdgesElsewhere(const Network& network, const NetworkFlow& flow, std::shared_ptr<const ColumnarLevel> leafLevel);
 
