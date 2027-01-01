@@ -224,24 +224,6 @@ def _to_dataframe_sort_columns(sort, dataframe_columns):
     return sort_columns
 
 
-def _to_dataframe_column_getter(requested, resolved, names, state_names):
-    if resolved == "name":
-        return lambda node: names.get(node.node_id, node.node_id)
-
-    if resolved == "state_name":
-        return lambda node: (
-            state_names.get(node.state_id) or names.get(node.node_id, node.node_id)
-        )
-
-    def get_column_value(node):
-        try:
-            return getattr(node, resolved)
-        except AttributeError as exc:
-            raise _unknown_dataframe_column_error(requested) from exc
-
-    return get_column_value
-
-
 class _InfomapResultsMixin:
     # Attributes provided by the composing ``Infomap`` host. Declared under
     # TYPE_CHECKING so pyright resolves these mixin accesses without affecting
@@ -274,6 +256,20 @@ class _InfomapResultsMixin:
 
     def _get_nodes_impl(self, depth_level=1, states=False):
         return self._core.iter_leaf_nodes(depth_level, states)
+
+    def _node_table_impl(self, depth_level, states):
+        from .result import _Snapshot
+
+        return _Snapshot(self._core.get_node_data(depth_level, states))
+
+    def _node_column_impl(self, nodes, column, depth_level, states):
+        """A column of the node table ``nodes``, or another attribute of the
+        iterators, which has to be read from one node at a time."""
+        if column in nodes.COLUMNS:
+            return nodes.pandas_column(column)
+        return [
+            getattr(node, column) for node in self._get_nodes_impl(depth_level, states)
+        ]
 
     def _get_links_impl(self, data="weight"):
         if data not in ("weight", "flow"):
@@ -839,20 +835,18 @@ class _InfomapResultsMixin:
         if columns is None:
             columns = _DEFAULT_DATAFRAME_COLUMNS
 
-        nodes = self._get_nodes_impl(depth_level=depth_level, states=states)
-
-        return pandas.DataFrame(
-            [
-                [
-                    getattr(node, attr)
-                    if attr != "name"
-                    else self._get_name_impl(node.node_id, default=node.node_id)
-                    for attr in columns
-                ]
-                for node in nodes
-            ],
-            columns=columns,
-        )
+        nodes = self._node_table_impl(depth_level, states)
+        names = self._get_names_impl() if "name" in columns else {}
+        data = [
+            [names.get(node_id) or node_id for node_id in nodes.node_id]
+            if column == "name"
+            else self._node_column_impl(nodes, column, depth_level, states)
+            for column in columns
+        ]
+        # Numbered while the frame is built, since a column can be asked for twice
+        dataframe = pandas.DataFrame(dict(enumerate(data)), index=range(len(nodes)))
+        dataframe.columns = columns
+        return dataframe
 
     def to_dataframe(
         self,
@@ -910,22 +904,33 @@ class _InfomapResultsMixin:
         ]
         # "state_name" falls back to the physical name, so it needs both maps.
         need_names = bool({"name", "state_name"} & set(resolved_columns))
-        names = self._get_names_impl() if need_names else None
+        names = self._get_names_impl() if need_names else {}
         state_names = (
-            self._get_state_names_impl() if "state_name" in resolved_columns else None
+            self._get_state_names_impl() if "state_name" in resolved_columns else {}
         )
-        column_getters = [
-            _to_dataframe_column_getter(requested, resolved, names, state_names)
+        nodes = self._node_table_impl(level, states)
+
+        def read(requested, resolved):
+            if resolved == "name":
+                return [names.get(node_id, node_id) for node_id in nodes.node_id]
+            if resolved == "state_name":
+                return [
+                    state_names.get(state_id) or names.get(node_id, node_id)
+                    for state_id, node_id in zip(
+                        nodes.state_id, nodes.node_id, strict=True
+                    )
+                ]
+            try:
+                return self._node_column_impl(nodes, resolved, level, states)
+            except AttributeError as exc:
+                raise _unknown_dataframe_column_error(requested) from exc
+
+        data = {
+            requested: read(requested, resolved)
             for requested, resolved in zip(
                 requested_columns, resolved_columns, strict=True
             )
-        ]
-        data = {column: [] for column in requested_columns}
-
-        for node in self._get_nodes_impl(depth_level=level, states=states):
-            for column, getter in zip(requested_columns, column_getters, strict=True):
-                data[column].append(getter(node))
-
+        }
         dataframe = pandas.DataFrame(data, columns=requested_columns)
 
         if sort:
