@@ -20,7 +20,7 @@ namespace infomap {
 
 /**
  * A map equation with teleportation within each layer of a multilayer network, or to the other side
- * of a bipartite one, where the sides take the place of layers (StateNetwork::forEachTeleportLayer()).
+ * of a bipartite one, where the sides take the place of layers (NetworkFlow::forEachTeleportLayer()).
  *
  * What the codewords are is up to BaseEquation. This class keeps the teleportation flow of each module in
  * each layer, and adds what it brings to the enter and exit flow of a move.
