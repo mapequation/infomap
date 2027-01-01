@@ -285,18 +285,6 @@ void TwoLevelSearch::findTopModulesRepeatedly(unsigned int maxLevels)
   Console::detail(1, 2, "iter {}: codelength {} {} {}, {} modules ({} non-trivial); passes ({}*loops): {}", m_tuneIterationIndex + 1, initialCodelength, Console::arrow(), m_search.codelengthText(), m_tree.numTopModules(), m_tree.numNonTrivialTopModules(), "nodes", text::stringify(passList, ", "));
 }
 
-// The first part of a search with --multilayer-layerwise-start: find modules as
-// findTopModulesRepeatedly() does, but let a node join the modules of its own layer only.
-//
-// A state node has links to its own layer, which are its intra-layer links, and by
-// relaxation to the other layers of its physical node. While every module lies within one
-// layer, all flow between a node and a module of its layer is on the intra-layer links, so
-// they price a move exactly: every other link leaves the node's module before the move and
-// after it, and that flow is in the node's enter and exit flow already. A sweep then reads
-// the intra-layer links instead of that many links times the number of layers.
-//
-// The modules found have the edges of their layers only. They are built again from the
-// leaf nodes with all edges, for the search to go on from them across the layers.
 TwoLevelSearch::ModulesAbove TwoLevelSearch::searchAboveTopModules()
 {
   ModulesAbove above;
@@ -316,12 +304,9 @@ TwoLevelSearch::ModulesAbove TwoLevelSearch::searchAboveTopModules()
   if (found.numSuperModules == 1 || found.numSuperModules == numModules)
     return above;
 
-  unsigned int moduleIndex = 0;
-  for (auto& module : m_tree.root())
-    module.index = moduleIndex++;
-  const auto& leafNodes = m_tree.leafNodes();
-  above.modules.resize(leafNodes.size());
-  std::transform(leafNodes.begin(), leafNodes.end(), above.modules.begin(), [&found](const InfoNode* leaf) { return found.superModules[leaf->parent()->index]; });
+  above.modules = topModuleOfEachLeaf();
+  for (auto& module : above.modules)
+    module = found.superModules[module];
   above.numModules = found.numSuperModules;
 
   // What the modules above cost as modules of this search. The next merge level starts
@@ -336,11 +321,21 @@ void TwoLevelSearch::moveLeafNodesTo(const std::vector<unsigned int>& modules)
 {
   m_search.setActiveNetworkFromLeafs();
   m_search.initPartitionFrom(modules);
-  m_tree.root().removeModulesOf(m_tree.leafNodes());
-  m_search.consolidateModules(OldModules::Keep);
-  checkInvariants(m_tree, "moving the leaf nodes to the modules above the first pass");
+  rebuildTopModules("moving the leaf nodes to the modules above the first pass");
 }
 
+// The first part of a search with --multilayer-layerwise-start: find modules as
+// findTopModulesRepeatedly() does, but let a node join the modules of its own layer only.
+//
+// A state node has links to its own layer, which are its intra-layer links, and by
+// relaxation to the other layers of its physical node. While every module lies within one
+// layer, all flow between a node and a module of its layer is on the intra-layer links, so
+// they price a move exactly: every other link leaves the node's module before the move and
+// after it, and that flow is in the node's enter and exit flow already. A sweep then reads
+// the intra-layer links instead of that many links times the number of layers.
+//
+// The modules found have the edges of their layers only. They are built again from the
+// leaf nodes with all edges, for the search to go on from them across the layers.
 void TwoLevelSearch::findTopModulesWithinLayers()
 {
   {
@@ -357,9 +352,7 @@ void TwoLevelSearch::findTopModulesWithinLayers()
   // The same modules, now priced on all edges
   checkCodelength(m_tree, codelengthWithinLayers, m_search.getCodelength(), "the search within the layers");
 #endif
-  m_tree.root().removeModulesOf(m_tree.leafNodes());
-  m_search.consolidateModules(OldModules::Keep);
-  checkInvariants(m_tree, "the search within the layers");
+  rebuildTopModules("the search within the layers");
 }
 
 // The first part of a search with an objective that starts simplified: find modules as
@@ -373,39 +366,53 @@ void TwoLevelSearch::findTopModulesSimplified()
   objective.endSimplified();
   Console::detail(1, 2, "with the simplified objective: {} modules", m_tree.numTopModules());
 
-  const bool foundModules = m_tree.numTopModules() > 1;
-  if (foundModules)
+  if (m_tree.numTopModules() > 1) {
     moveLeafNodesToTopModules();
-  m_tree.root().removeModulesOf(m_tree.leafNodes());
-  if (foundModules)
-    m_search.consolidateModules(OldModules::Keep);
-  checkInvariants(m_tree, "the search with the simplified objective");
+    rebuildTopModules("the search with the simplified objective");
+  } else {
+    m_tree.root().removeModulesOf(m_tree.leafNodes());
+    checkInvariants(m_tree, "the search with the simplified objective");
+  }
+}
+
+void TwoLevelSearch::numberTopModules() noexcept
+{
+  unsigned int moduleIndex = 0;
+  for (InfoNode& module : m_tree.root())
+    module.index = moduleIndex++;
+}
+
+std::vector<unsigned int> TwoLevelSearch::topModuleOfEachLeaf()
+{
+  numberTopModules();
+  const auto& leafNodes = m_tree.leafNodes();
+  std::vector<unsigned int> modules(leafNodes.size());
+  std::transform(leafNodes.begin(), leafNodes.end(), modules.begin(), [](const InfoNode* leaf) { return leaf->parent()->index; });
+  return modules;
 }
 
 void TwoLevelSearch::moveLeafNodesToTopModules()
 {
   m_search.setActiveNetworkFromLeafs();
 
-  unsigned int moduleIndex = 0;
   std::vector<FlowData> moduleFlow;
   moduleFlow.reserve(m_tree.numTopModules());
-  for (InfoNode& module : m_tree.root()) {
-    module.index = moduleIndex++;
+  for (const InfoNode& module : m_tree.root())
     moduleFlow.push_back(module.flowData());
-  }
 
-  // Put leaf modules in existing modules
-  const auto& leafNodes = m_tree.leafNodes();
-  std::vector<unsigned int> modules(leafNodes.size());
-  std::transform(leafNodes.begin(), leafNodes.end(), modules.begin(), [](const InfoNode* leaf) { return leaf->parent()->index; });
-  m_search.initPartitionFrom(modules, moduleFlow);
+  m_search.initPartitionFrom(topModuleOfEachLeaf(), moduleFlow);
+}
+
+void TwoLevelSearch::rebuildTopModules(const char* step)
+{
+  m_tree.root().removeModulesOf(m_tree.leafNodes());
+  m_search.consolidateModules(OldModules::Keep);
+  checkInvariants(m_tree, step);
 }
 
 bool TwoLevelSearch::indexTwoLevelTree() noexcept
 {
-  unsigned int moduleIndex = 0;
-  for (auto& module : m_tree.root())
-    module.index = moduleIndex++;
+  numberTopModules();
   m_tree.root().index = 0;
   for (InfoNode* leaf : m_tree.leafNodes()) {
     if (leaf->parent()->parent() != &m_tree.root())
@@ -440,10 +447,7 @@ unsigned int TwoLevelSearch::fineTune()
     m_search.optimizer().restoreConsolidatedCodelength();
     Log(4) << "Fine-tune didn't improve solution, restoring last.\n";
   } else {
-    // Delete existing modules and consolidate fine-tuned modules
-    m_tree.root().removeModulesOf(m_tree.leafNodes());
-    m_search.consolidateModules(OldModules::Keep);
-    checkInvariants(m_tree, "fine-tuning");
+    rebuildTopModules("fine-tuning");
     Log(4).print("Fine-tune done in {} effective loops to codelength {} in {} modules.\n", numEffectiveLoops, m_search.codelengthText(), m_tree.numTopModules());
   }
 
