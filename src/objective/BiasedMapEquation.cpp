@@ -110,13 +110,13 @@ void BiasedMapEquation::initSubNetwork(InfoNode& root)
   }
 }
 
-void BiasedMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
+void BiasedMapEquation::initPartition(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   Base::initPartition(nodes, moduleFlowData);
   setNumModules(static_cast<unsigned int>(nodes.size()));
 }
 
-void BiasedMapEquation::initPartitionFromModules(std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules)
+void BiasedMapEquation::initPartitionFromModules(const std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules)
 {
   Base::initPartitionFromModules(nodes, moduleFlowData, numModules);
   setNumModules(numModules);
@@ -290,7 +290,7 @@ void BiasedMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
   setNumModules(numModulesAfterMove(deltaNumModules));
 }
 
-void BiasedMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
+void BiasedMapEquation::consolidateModules(const std::vector<InfoNode*>& modules)
 {
   const auto numEmpty = std::count(modules.begin(), modules.end(), nullptr);
   currentNumModules = static_cast<unsigned int>(modules.size()) - static_cast<unsigned int>(numEmpty);

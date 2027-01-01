@@ -30,7 +30,7 @@ class RegularizedMemoryMapEquation final : public BaseEquation {
 public:
   using DeltaFlowDataType = Delta;
 
-  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
+  void initPartition(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
   // The parts of the modules are only set up for nodes alone in their modules
   bool startsFromModules() const override { return false; }
@@ -44,7 +44,7 @@ public:
                                     std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers) override;
 
-  void consolidateModules(std::vector<InfoNode*>& modules) override;
+  void consolidateModules(const std::vector<InfoNode*>& modules) override;
 
 private:
   using Part = MemoryTeleportation::Part;

@@ -200,7 +200,7 @@ namespace test {
       void compareVisits(const Flow& expected)
       {
         Vector visits(m_input.numNodes(), 0.0); // A run leaves out the nodes that no link in their layer has
-        forEachNode([&](unsigned int a, const StateNetwork::StateNode& node) { visits[a] = node.flow; });
+        forEachNode([&](unsigned int a, const infomap::NetworkFlow::Node& node) { visits[a] = node.flow; });
         for (unsigned int a = 0; a < m_input.numNodes(); ++a)
           compare("visits", a, a, visits[a], expected.visits[a]);
       }
@@ -209,7 +209,7 @@ namespace test {
       {
         const unsigned int n = m_input.numNodes();
         Matrix steps(n);
-        m_infomap.network().forEachCodedLink([&](unsigned int source, unsigned int target, double flow) {
+        m_infomap.flow().forEachCodedLink(m_infomap.network(), [&](unsigned int source, unsigned int target, double flow) {
           const unsigned int a = m_nodes[source];
           const unsigned int b = m_nodes[target];
           // A link without direction has the flow of both, and a self-link is only one
@@ -226,7 +226,7 @@ namespace test {
       // The teleportation between the nodes, if it is not a rate from one times a share to the other
       void compareTeleportSteps(const Flow& expected)
       {
-        const auto& teleportation = m_infomap.network().memoryTeleportation();
+        const auto& teleportation = m_infomap.flow().memoryTeleportation;
         const std::size_t n = expected.teleportSteps.size();
         if (n == 0) {
           compare("memory", 0, 0, teleportation == nullptr ? 0.0 : 1.0, 0.0);
@@ -263,7 +263,7 @@ namespace test {
       void compareCrossings(const Flow& expected)
       {
         const bool isTeleportationCoded = !expected.teleports.empty();
-        forEachNode([&](unsigned int a, const StateNetwork::StateNode& node) {
+        forEachNode([&](unsigned int a, const infomap::NetworkFlow::Node& node) {
           double enter = expected.steps.columnSum(a) - expected.steps(a, a);
           double exit = expected.steps.rowSum(a) - expected.steps(a, a);
           for (unsigned int b = 0; isTeleportationCoded && b < m_input.numNodes(); ++b) {
@@ -279,7 +279,7 @@ namespace test {
           compare("enters", a, a, node.enterFlow, enter);
           compare("exits", a, a, node.exitFlow, exit);
           if (isTeleportationCoded) {
-            compare("teleports", a, a, node.teleFlow, expected.teleports[a]);
+            compare("teleports", a, a, node.teleportFlow, expected.teleports[a]);
             compare("lands", a, a, node.teleportWeight, expected.landings[a]);
           }
         });
@@ -312,8 +312,8 @@ namespace test {
       void forEachNode(Fn&& fn) const
       {
         unsigned int index = 0;
-        for (const auto& entry : m_infomap.network().nodes())
-          fn(m_nodes[index++], entry.second);
+        for (const auto& node : m_infomap.flow().nodes)
+          fn(m_nodes[index++], node);
       }
 
       unsigned int numberOf(const StateNetwork::StateNode& node) const

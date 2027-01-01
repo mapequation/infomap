@@ -47,7 +47,7 @@ std::shared_ptr<const MetaDataEncodingFlow> codedFlow(InfomapWrapper& im)
 {
   Config config = im.getConfig();
   config.seedToRandomNumberGenerator = 123;
-  return calculateMetaDataEncodingFlow(im.network(), config);
+  return calculateMetaDataEncodingFlow(im.network(), im.flow(), config);
 }
 
 // The two-level codelength of a partition, from the coded flow as it is stored and with no part

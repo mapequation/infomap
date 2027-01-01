@@ -56,7 +56,7 @@ private:
  */
 class CsrLinks {
 public:
-  // --- Build: start(), then add() by ascending source and target, then finish() ---
+  // --- Build: start(), then add() by ascending source and target, then endRows() ---
   void start(unsigned int numNodes, std::size_t maxNumLinks);
   void add(unsigned int source, unsigned int target, double weight)
   {
@@ -64,21 +64,17 @@ public:
     m_targets.push_back(target);
     m_weights.push_back(weight);
   }
-  // Ends the rows. The links have no flow.
   void endRows() { endRowsBefore(static_cast<unsigned int>(m_offsets.size()) - 1); }
-  // Ends the rows and gives every link zero flow. The flows are not allocated until then,
-  // so that what the links are built from can be released first.
-  void finish();
 
-  // Builds the rows, without flow, of links given by node index in the order they came, and
-  // frees them. Parallel links are summed in that order. Returns the number of self-links.
+  // Builds the rows of links given by node index in the order they came, and frees them. Parallel
+  // links are summed in that order. Returns the number of self-links.
   unsigned int buildFrom(std::vector<LinkTriple>& links, unsigned int numNodes);
 
   // Remove the links but keep their memory for the next build
   void clear();
   // Remove the links and free their memory
   void release();
-  // Free the weights, when all that needs them has read them. The links keep their targets and flow.
+  // Free the weights, when all that needs them has read them. The links keep their targets.
   void releaseWeights() { std::vector<double>().swap(m_weights); }
 
   // --- Read ---
@@ -92,16 +88,13 @@ public:
   unsigned int outDegree(unsigned int node) const { return m_offsets[node + 1] - m_offsets[node]; }
   unsigned int target(std::size_t link) const { return m_targets[link]; }
   double weight(std::size_t link) const { return m_weights[link]; }
-  double flow(std::size_t link) const { return m_flows[link]; }
-  double& flow(std::size_t link) { return m_flows[link]; }
 
   const std::vector<unsigned int>& targets() const noexcept { return m_targets; }
-  const std::vector<double>& flows() const noexcept { return m_flows; }
 
   // --- Undirected view ---
-  // Sum each link into its opposite link, where there is one. Clears the flows if there was any.
+  // Sum each link into its opposite link, where there is one.
   void sumOppositeLinks();
-  // Bring the links back as entered, bit for bit. Clears the flows if any link was summed.
+  // Bring the links back as entered, bit for bit.
   void restoreOppositeLinks();
   // The number of links summed into their opposite link. Zero for the links as entered.
   unsigned int numSummedLinks() const noexcept { return static_cast<unsigned int>(m_summedLinks.size()); }
@@ -126,7 +119,6 @@ private:
   std::vector<unsigned int> m_offsets; // size numNodes + 1
   std::vector<unsigned int> m_targets;
   std::vector<double> m_weights;
-  std::vector<double> m_flows;
   unsigned int m_currentRow = 0; // while building
   // By ascending source and target. A deque, to not copy them all when it grows.
   std::deque<SummedLink> m_summedLinks;

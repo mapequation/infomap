@@ -21,15 +21,11 @@ namespace infomap {
  * The flow of each physical node in each module, while a search moves units between modules. The
  * units are state nodes or groups of them.
  *
- * It is an array with a value for every module and physical node if that is small enough. Otherwise
- * each physical node has a hash table of the modules that hold it. A visit of a state node asks for
+ * Each physical node has a hash table of the modules that hold it. A visit of a state node asks for
  * one physical node in many modules, so what it reads lies together.
  */
 class PhysicalFlows {
 public:
-  // The largest number of modules times physical nodes for the array, which is then 64 MB
-  static constexpr double maxArraySize = 8e6;
-
   struct Entry {
     int module; // -1 if the entry is free
     int numUnits; // Units in the module that hold the physical node
@@ -40,13 +36,11 @@ public:
   // module has an entry as long as it has such a unit, so a table of twice that size is never full.
   static IdVector<std::size_t> tableStarts(const IdVector<int>& numUnits);
 
-  // Start with no flow. The array can be ruled out, as only the tables give entriesOf().
-  void reset(int numModules, const IdVector<std::size_t>& tableStart, bool allowArray);
+  // Start with no flow
+  void reset(const IdVector<std::size_t>& tableStart);
 
   double flow(int module, int physical) const
   {
-    if (m_isArray)
-      return m_array[cellOf(module, m_numPhysical, physical)];
     const Table table = tableOf(physical);
     for (std::size_t i = table.home(module);; i = table.next(i)) {
       if (m_entries[table.first + i].module == module)
@@ -89,9 +83,6 @@ private:
   std::size_t find(const Table& table, int module) const;
   void erase(const Table& table, std::size_t place);
 
-  int m_numPhysical = 0;
-  bool m_isArray = false;
-  IdVector<double> m_array;
   IdVector<Entry> m_entries;
   IdVector<std::size_t> m_tableStart;
 };

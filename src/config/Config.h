@@ -272,8 +272,6 @@ struct Config {
 
   bool isRegularizedMultilayerFlow() const { return isMultilayerNetwork() && usesRegularizedFlow(); }
   bool isRegularizedMemoryFlow() const { return regularizesMemory; }
-  // Whether where the teleportation of a node lands depends on the node
-  bool teleportsInGroups() const { return isRegularizedMultilayerFlow() || isRegularizedMemoryFlow(); }
 
   // Whether the coded walk has teleportation steps to record. Only the directed model and the
   // regularized prior teleport; under the other flow models the link flow already sums to 1, and

@@ -45,7 +45,7 @@ void MapEquationBase::calculateCodelengthTerms(const std::vector<ModuleFlowData>
   enterFlow_log_enterFlow = infomath::plogp(enterFlow);
 }
 
-void MapEquationBase::calculateCodelengthTerms(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
+void MapEquationBase::calculateCodelengthTerms(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   enter_log_enter = 0.0;
   flow_log_flow = 0.0;

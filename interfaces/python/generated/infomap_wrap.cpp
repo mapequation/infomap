@@ -4405,7 +4405,6 @@ namespace swig {
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <initializer_list>
 #include <limits>
 #include <mutex>
 #include <stdexcept>
@@ -4710,80 +4709,36 @@ void addMultilayerInterLinksFromNumpy2D(Network& network, PyObject* links, std::
   addMultilayerInterLinks(network, sourceLayerIds, nodeIds, targetLayerIds, weights);
 }
 
-// The values of a result column as bytes in the host's own format, which Python
-// reads back into an array.array of the same C type.
-template <typename T>
-PyObject* columnBytes(const std::vector<T>& values)
-{
-  return PyBytes_FromStringAndSize(reinterpret_cast<const char*>(values.data()), static_cast<Py_ssize_t>(values.size() * sizeof(T)));
-}
+// The typecode of Python's array.array for the C type of a column
+const char* arrayTypecode(const std::vector<unsigned int>&) { return "I"; }
+const char* arrayTypecode(const std::vector<double>&) { return "d"; }
 
-// A tuple of the columns, taking over their references. A column that could not
-// be allocated fails the whole tuple, with Python's error set.
-PyObject* columnTuple(std::initializer_list<PyObject*> columns)
+// A result table as a dict from the name of each column to what array.array() takes: the typecode
+// and the values as bytes in the host's own format. Null with Python's error set if it fails.
+template <typename Table>
+PyObject* columnDict(const Table& table)
 {
-  PyObject* tuple = PyTuple_New(static_cast<Py_ssize_t>(columns.size()));
-  bool failed = tuple == nullptr;
-  Py_ssize_t i = 0;
-  for (PyObject* column : columns) {
-    if (column == nullptr || failed) {
-      failed = true;
-      Py_XDECREF(column);
-    } else if (PyTuple_SetItem(tuple, i++, column) != 0) {
-      failed = true;
-    }
-  }
-  if (failed) {
-    Py_XDECREF(tuple);
-    return nullptr;
-  }
-  return tuple;
+  PyObject* dict = PyDict_New();
+  forEachColumn(table, [&dict](const char* name, const auto& values) {
+    if (dict == nullptr)
+      return;
+    const auto numBytes = static_cast<Py_ssize_t>(values.size() * sizeof(values[0]));
+    PyObject* column = Py_BuildValue("(sN)", arrayTypecode(values), PyBytes_FromStringAndSize(reinterpret_cast<const char*>(values.data()), numBytes));
+    if (column == nullptr || PyDict_SetItemString(dict, name, column) != 0)
+      Py_CLEAR(dict);
+    Py_XDECREF(column);
+  });
+  return dict;
 }
 
 PyObject* nodeColumns(InfomapWrapper& infomap, int level, bool states)
 {
-  const NodeData d = infomap.getNodeData(level, states);
-  return columnTuple({
-      columnBytes(d.node_id),
-      columnBytes(d.state_id),
-      columnBytes(d.module_id),
-      columnBytes(d.flow),
-      columnBytes(d.depth),
-      columnBytes(d.layer_id),
-      columnBytes(d.child_index),
-      columnBytes(d.modular_centrality),
-      columnBytes(d.path_flat),
-      columnBytes(d.path_len),
-  });
+  return columnDict(infomap.getNodeData(level, states));
 }
 
 PyObject* linkColumns(InfomapWrapper& infomap, bool flow)
 {
-  const Network& network = infomap.network();
-  std::vector<unsigned int> sources;
-  std::vector<unsigned int> targets;
-  std::vector<double> values;
-  bool ordered = true;
-  network.forEachLink([&](unsigned int s, unsigned int t, double weight, double linkFlow) {
-    const auto source = network.nodeId(s);
-    const auto target = network.nodeId(t);
-    ordered = ordered && (sources.empty() || std::make_pair(sources.back(), targets.back()) < std::make_pair(source, target));
-    sources.push_back(source);
-    targets.push_back(target);
-    values.push_back(flow ? linkFlow : weight);
-  });
-  if (!ordered) {
-    // Links kept in factored form are not listed by id: order them as getLinks() does.
-    sources.clear();
-    targets.clear();
-    values.clear();
-    for (const auto& link : infomap.getLinks(flow)) {
-      sources.push_back(link.first.first);
-      targets.push_back(link.first.second);
-      values.push_back(link.second);
-    }
-  }
-  return columnTuple({ columnBytes(sources), columnBytes(targets), columnBytes(values) });
+  return columnDict(flow ? linkFlowColumns(infomap.network(), infomap.flow()) : linkValueColumns(infomap.network()));
 }
 
 } // namespace
@@ -5385,6 +5340,8 @@ SWIGINTERNINLINE PyObject*
   return PyBool_FromLong(value ? 1 : 0);
 }
 
+SWIGINTERN void infomap_Network_addMultilayerLink(infomap::Network *self,unsigned int layer1,unsigned int n1,unsigned int layer2,unsigned int n2,double weight){ self->addMultilayerLink({ layer1, n1 }, { layer2, n2 }, weight); }
+SWIGINTERN void infomap_Network_addMultilayerInterLink(infomap::Network *self,unsigned int layer1,unsigned int n,unsigned int layer2,double interWeight){ self->addMultilayerInterLink({ layer1, n }, layer2, interWeight); }
 
 namespace swig {
   template <> struct traits< unsigned int > {
@@ -5710,10 +5667,10 @@ SWIGINTERN void infomap_Network_addMultilayerInterLinksFromNumpy2D(infomap::Netw
 
 
 SWIGINTERN unsigned int infomap_Network_add_multilayer_node__SWIG_0(infomap::Network *self,unsigned int state_id,unsigned int layer_id,unsigned int node_id,double weight=1.0,char const *name=nullptr){
-      return self->addMultilayerNode(state_id, layer_id, node_id, weight, name == nullptr ? "" : name);
+      return self->addMultilayerNode(state_id, { layer_id, node_id }, weight, name == nullptr ? "" : name);
     }
 SWIGINTERN void infomap_Network_add_multilayer_state_link__SWIG_0(infomap::Network *self,unsigned int source_state_id,unsigned int source_layer_id,unsigned int source_node_id,unsigned int target_state_id,unsigned int target_layer_id,unsigned int target_node_id,double weight=1.0){
-      self->addMultilayerLink(source_state_id, source_layer_id, source_node_id, target_state_id, target_layer_id, target_node_id, weight);
+      self->addMultilayerLink(source_state_id, { source_layer_id, source_node_id }, target_state_id, { target_layer_id, target_node_id }, weight);
     }
 
 #include "src/core/ResultNode.h"
@@ -5759,7 +5716,21 @@ static const std::vector<unsigned int>& infomap_ResultNode_state_nodes_get(infom
 
 static const std::vector<unsigned int>& infomap_InfomapIterator_path_get(infomap::InfomapIterator* it) { return it->path(); }
 
+// It stays at the end, which C++ does not check
+template <typename Iterator>
+void infomapStepForward(Iterator& it)
+{
+  if (!it.isEnd())
+    ++it;
+}
+
 SWIGINTERN infomap::ResultNode *infomap_InfomapIterator_current(infomap::InfomapIterator *self){ return self->isEnd() ? nullptr : new infomap::ResultNode(*self->current()); }
+SWIGINTERN void infomap_InfomapIterator_stepForward(infomap::InfomapIterator *self){ infomapStepForward(*self); }
+SWIGINTERN infomap::InfomapIterator infomap_InfomapIterator_copy(infomap::InfomapIterator const *self){ return *self; }
+SWIGINTERN void infomap_InfomapLeafModuleIterator_stepForward(infomap::InfomapLeafModuleIterator *self){ infomapStepForward(*self); }
+SWIGINTERN void infomap_InfomapLeafIterator_stepForward(infomap::InfomapLeafIterator *self){ infomapStepForward(*self); }
+SWIGINTERN void infomap_InfomapIteratorPhysical_stepForward(infomap::InfomapIteratorPhysical *self){ infomapStepForward(*self); }
+SWIGINTERN void infomap_InfomapLeafIteratorPhysical_stepForward(infomap::InfomapLeafIteratorPhysical *self){ infomapStepForward(*self); }
 
   namespace swig {
     template <class ValueType>
@@ -6386,74 +6357,6 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_Network_addMultilayerLink(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::Network *arg1 = 0 ;
-  unsigned int arg2 ;
-  unsigned int arg3 ;
-  unsigned int arg4 ;
-  unsigned int arg5 ;
-  double arg6 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  unsigned int val2 ;
-  int ecode2 = 0 ;
-  unsigned int val3 ;
-  int ecode3 = 0 ;
-  unsigned int val4 ;
-  int ecode4 = 0 ;
-  unsigned int val5 ;
-  int ecode5 = 0 ;
-  double val6 ;
-  int ecode6 = 0 ;
-  PyObject *swig_obj[6] ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "Network_addMultilayerLink", 6, 6, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__Network, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerLink" "', argument " "1"" of type '" "infomap::Network *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::Network * >(argp1);
-  ecode2 = SWIG_AsVal_unsigned_SS_int(swig_obj[1], &val2);
-  if (!SWIG_IsOK(ecode2)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "Network_addMultilayerLink" "', argument " "2"" of type '" "unsigned int""'");
-  } 
-  arg2 = static_cast< unsigned int >(val2);
-  ecode3 = SWIG_AsVal_unsigned_SS_int(swig_obj[2], &val3);
-  if (!SWIG_IsOK(ecode3)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode3), "in method '" "Network_addMultilayerLink" "', argument " "3"" of type '" "unsigned int""'");
-  } 
-  arg3 = static_cast< unsigned int >(val3);
-  ecode4 = SWIG_AsVal_unsigned_SS_int(swig_obj[3], &val4);
-  if (!SWIG_IsOK(ecode4)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode4), "in method '" "Network_addMultilayerLink" "', argument " "4"" of type '" "unsigned int""'");
-  } 
-  arg4 = static_cast< unsigned int >(val4);
-  ecode5 = SWIG_AsVal_unsigned_SS_int(swig_obj[4], &val5);
-  if (!SWIG_IsOK(ecode5)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode5), "in method '" "Network_addMultilayerLink" "', argument " "5"" of type '" "unsigned int""'");
-  } 
-  arg5 = static_cast< unsigned int >(val5);
-  ecode6 = SWIG_AsVal_double(swig_obj[5], &val6);
-  if (!SWIG_IsOK(ecode6)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode6), "in method '" "Network_addMultilayerLink" "', argument " "6"" of type '" "double""'");
-  } 
-  arg6 = static_cast< double >(val6);
-  {
-    try {
-      (arg1)->addMultilayerLink(arg2,arg3,arg4,arg5,arg6);
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
 SWIGINTERN PyObject *_wrap_Network_addMultilayerIntraLink(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::Network *arg1 = 0 ;
@@ -6514,6 +6417,74 @@ fail:
 }
 
 
+SWIGINTERN PyObject *_wrap_Network_addMultilayerLink(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::Network *arg1 = 0 ;
+  unsigned int arg2 ;
+  unsigned int arg3 ;
+  unsigned int arg4 ;
+  unsigned int arg5 ;
+  double arg6 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  unsigned int val2 ;
+  int ecode2 = 0 ;
+  unsigned int val3 ;
+  int ecode3 = 0 ;
+  unsigned int val4 ;
+  int ecode4 = 0 ;
+  unsigned int val5 ;
+  int ecode5 = 0 ;
+  double val6 ;
+  int ecode6 = 0 ;
+  PyObject *swig_obj[6] ;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "Network_addMultilayerLink", 6, 6, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__Network, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerLink" "', argument " "1"" of type '" "infomap::Network *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::Network * >(argp1);
+  ecode2 = SWIG_AsVal_unsigned_SS_int(swig_obj[1], &val2);
+  if (!SWIG_IsOK(ecode2)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "Network_addMultilayerLink" "', argument " "2"" of type '" "unsigned int""'");
+  } 
+  arg2 = static_cast< unsigned int >(val2);
+  ecode3 = SWIG_AsVal_unsigned_SS_int(swig_obj[2], &val3);
+  if (!SWIG_IsOK(ecode3)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode3), "in method '" "Network_addMultilayerLink" "', argument " "3"" of type '" "unsigned int""'");
+  } 
+  arg3 = static_cast< unsigned int >(val3);
+  ecode4 = SWIG_AsVal_unsigned_SS_int(swig_obj[3], &val4);
+  if (!SWIG_IsOK(ecode4)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode4), "in method '" "Network_addMultilayerLink" "', argument " "4"" of type '" "unsigned int""'");
+  } 
+  arg4 = static_cast< unsigned int >(val4);
+  ecode5 = SWIG_AsVal_unsigned_SS_int(swig_obj[4], &val5);
+  if (!SWIG_IsOK(ecode5)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode5), "in method '" "Network_addMultilayerLink" "', argument " "5"" of type '" "unsigned int""'");
+  } 
+  arg5 = static_cast< unsigned int >(val5);
+  ecode6 = SWIG_AsVal_double(swig_obj[5], &val6);
+  if (!SWIG_IsOK(ecode6)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode6), "in method '" "Network_addMultilayerLink" "', argument " "6"" of type '" "double""'");
+  } 
+  arg6 = static_cast< double >(val6);
+  {
+    try {
+      infomap_Network_addMultilayerLink(arg1,arg2,arg3,arg4,arg5,arg6);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_Py_Void();
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
 SWIGINTERN PyObject *_wrap_Network_addMultilayerInterLink(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::Network *arg1 = 0 ;
@@ -6562,7 +6533,7 @@ SWIGINTERN PyObject *_wrap_Network_addMultilayerInterLink(PyObject *self, PyObje
   arg5 = static_cast< double >(val5);
   {
     try {
-      (arg1)->addMultilayerInterLink(arg2,arg3,arg4,arg5);
+      infomap_Network_addMultilayerInterLink(arg1,arg2,arg3,arg4,arg5);
     } catch (const std::exception& e) {
       SWIG_exception(SWIG_RuntimeError, e.what());
     }
@@ -9167,12 +9138,42 @@ SWIGINTERN PyObject *_wrap_InfomapIterator_stepForward(PyObject *self, PyObject 
   arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
   {
     try {
-      (arg1)->stepForward();
+      infomap_InfomapIterator_stepForward(arg1);
     } catch (const std::exception& e) {
       SWIG_exception(SWIG_RuntimeError, e.what());
     }
   }
   resultobj = SWIG_Py_Void();
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapIterator_copy(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapIterator *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  SwigValueWrapper< infomap::InfomapIterator > result;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapIterator, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapIterator_copy" "', argument " "1"" of type '" "infomap::InfomapIterator const *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
+  {
+    try {
+      result = infomap_InfomapIterator_copy((infomap::InfomapIterator const *)arg1);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_NewPointerObj((new infomap::InfomapIterator(result)), SWIGTYPE_p_infomap__InfomapIterator, SWIG_POINTER_OWN |  0 );
   return resultobj;
 fail:
   return NULL;
@@ -9203,36 +9204,6 @@ SWIGINTERN PyObject *_wrap_InfomapIterator_isEnd(PyObject *self, PyObject *args)
     }
   }
   resultobj = SWIG_From_bool(static_cast< bool >(result));
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapIterator_copy(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapIterator *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  SwigValueWrapper< infomap::InfomapIterator > result;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapIterator_copy" "', argument " "1"" of type '" "infomap::InfomapIterator const *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
-  {
-    try {
-      result = ((infomap::InfomapIterator const *)arg1)->copy();
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_NewPointerObj((new infomap::InfomapIterator(result)), SWIGTYPE_p_infomap__InfomapIterator, SWIG_POINTER_OWN |  0 );
   return resultobj;
 fail:
   return NULL;
@@ -9425,6 +9396,35 @@ SWIGINTERN PyObject *InfomapIterator_swigregister(PyObject *SWIGUNUSEDPARM(self)
   return SWIG_Py_Void();
 }
 
+SWIGINTERN PyObject *_wrap_InfomapLeafModuleIterator_stepForward(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapLeafModuleIterator *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapLeafModuleIterator, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapLeafModuleIterator_stepForward" "', argument " "1"" of type '" "infomap::InfomapLeafModuleIterator *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapLeafModuleIterator * >(argp1);
+  {
+    try {
+      infomap_InfomapLeafModuleIterator_stepForward(arg1);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_Py_Void();
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
 SWIGINTERN PyObject *_wrap_delete_InfomapLeafModuleIterator(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::InfomapLeafModuleIterator *arg1 = 0 ;
@@ -9460,6 +9460,35 @@ SWIGINTERN PyObject *InfomapLeafModuleIterator_swigregister(PyObject *SWIGUNUSED
   SWIG_TypeNewClientData(SWIGTYPE_p_infomap__InfomapLeafModuleIterator, SWIG_NewClientData(obj));
   return SWIG_Py_Void();
 }
+
+SWIGINTERN PyObject *_wrap_InfomapLeafIterator_stepForward(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapLeafIterator *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapLeafIterator, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapLeafIterator_stepForward" "', argument " "1"" of type '" "infomap::InfomapLeafIterator *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapLeafIterator * >(argp1);
+  {
+    try {
+      infomap_InfomapLeafIterator_stepForward(arg1);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_Py_Void();
+  return resultobj;
+fail:
+  return NULL;
+}
+
 
 SWIGINTERN PyObject *_wrap_delete_InfomapLeafIterator(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
@@ -9497,6 +9526,35 @@ SWIGINTERN PyObject *InfomapLeafIterator_swigregister(PyObject *SWIGUNUSEDPARM(s
   return SWIG_Py_Void();
 }
 
+SWIGINTERN PyObject *_wrap_InfomapIteratorPhysical_stepForward(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapIteratorPhysical *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapIteratorPhysical, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapIteratorPhysical_stepForward" "', argument " "1"" of type '" "infomap::InfomapIteratorPhysical *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapIteratorPhysical * >(argp1);
+  {
+    try {
+      infomap_InfomapIteratorPhysical_stepForward(arg1);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_Py_Void();
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
 SWIGINTERN PyObject *_wrap_delete_InfomapIteratorPhysical(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::InfomapIteratorPhysical *arg1 = 0 ;
@@ -9532,6 +9590,35 @@ SWIGINTERN PyObject *InfomapIteratorPhysical_swigregister(PyObject *SWIGUNUSEDPA
   SWIG_TypeNewClientData(SWIGTYPE_p_infomap__InfomapIteratorPhysical, SWIG_NewClientData(obj));
   return SWIG_Py_Void();
 }
+
+SWIGINTERN PyObject *_wrap_InfomapLeafIteratorPhysical_stepForward(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapLeafIteratorPhysical *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapLeafIteratorPhysical, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapLeafIteratorPhysical_stepForward" "', argument " "1"" of type '" "infomap::InfomapLeafIteratorPhysical *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapLeafIteratorPhysical * >(argp1);
+  {
+    try {
+      infomap_InfomapLeafIteratorPhysical_stepForward(arg1);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_Py_Void();
+  return resultobj;
+fail:
+  return NULL;
+}
+
 
 SWIGINTERN PyObject *_wrap_delete_InfomapLeafIteratorPhysical(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
@@ -11368,6 +11455,43 @@ fail:
 }
 
 
+SWIGINTERN PyObject *_wrap_InfomapWrapper_iterLeafNodesPhysical(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapWrapper *arg1 = 0 ;
+  int arg2 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  int val2 ;
+  int ecode2 = 0 ;
+  PyObject *swig_obj[2] ;
+  SwigValueWrapper< infomap::InfomapLeafIteratorPhysical > result;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "InfomapWrapper_iterLeafNodesPhysical", 2, 2, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_iterLeafNodesPhysical" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
+  ecode2 = SWIG_AsVal_int(swig_obj[1], &val2);
+  if (!SWIG_IsOK(ecode2)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfomapWrapper_iterLeafNodesPhysical" "', argument " "2"" of type '" "int""'");
+  } 
+  arg2 = static_cast< int >(val2);
+  {
+    try {
+      result = (arg1)->iterLeafNodesPhysical(arg2);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_NewPointerObj((new infomap::InfomapLeafIteratorPhysical(result)), SWIGTYPE_p_infomap__InfomapLeafIteratorPhysical, SWIG_POINTER_OWN |  0 );
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
 SWIGINTERN PyObject *_wrap_InfomapWrapper_elapsedTime(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::InfomapWrapper *arg1 = 0 ;
@@ -11768,8 +11892,8 @@ static PyMethodDef SwigMethods[] = {
 	 { "Network_setBipartiteStartId", _wrap_Network_setBipartiteStartId, METH_VARARGS, NULL},
 	 { "Network_addLink", _wrap_Network_addLink, METH_VARARGS, NULL},
 	 { "Network_removeLink", _wrap_Network_removeLink, METH_VARARGS, NULL},
-	 { "Network_addMultilayerLink", _wrap_Network_addMultilayerLink, METH_VARARGS, NULL},
 	 { "Network_addMultilayerIntraLink", _wrap_Network_addMultilayerIntraLink, METH_VARARGS, NULL},
+	 { "Network_addMultilayerLink", _wrap_Network_addMultilayerLink, METH_VARARGS, NULL},
 	 { "Network_addMultilayerInterLink", _wrap_Network_addMultilayerInterLink, METH_VARARGS, NULL},
 	 { "Network_addNodes", _wrap_Network_addNodes, METH_VARARGS, NULL},
 	 { "Network_addStateNodes", _wrap_Network_addStateNodes, METH_VARARGS, NULL},
@@ -11828,8 +11952,8 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfoNode_swigregister", InfoNode_swigregister, METH_O, NULL},
 	 { "InfomapIterator_current", _wrap_InfomapIterator_current, METH_O, NULL},
 	 { "InfomapIterator_stepForward", _wrap_InfomapIterator_stepForward, METH_O, NULL},
-	 { "InfomapIterator_isEnd", _wrap_InfomapIterator_isEnd, METH_O, NULL},
 	 { "InfomapIterator_copy", _wrap_InfomapIterator_copy, METH_O, NULL},
+	 { "InfomapIterator_isEnd", _wrap_InfomapIterator_isEnd, METH_O, NULL},
 	 { "InfomapIterator_module_id_get", _wrap_InfomapIterator_module_id_get, METH_O, "The module id of the node."},
 	 { "InfomapIterator_depth_get", _wrap_InfomapIterator_depth_get, METH_O, "The depth of the node in the tree."},
 	 { "InfomapIterator_child_index_get", _wrap_InfomapIterator_child_index_get, METH_O, "The child index of the node."},
@@ -11837,12 +11961,16 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfomapIterator_path_get", _wrap_InfomapIterator_path_get, METH_O, "The path to the node in the tree, a tuple of ints."},
 	 { "delete_InfomapIterator", _wrap_delete_InfomapIterator, METH_O, NULL},
 	 { "InfomapIterator_swigregister", InfomapIterator_swigregister, METH_O, NULL},
+	 { "InfomapLeafModuleIterator_stepForward", _wrap_InfomapLeafModuleIterator_stepForward, METH_O, NULL},
 	 { "delete_InfomapLeafModuleIterator", _wrap_delete_InfomapLeafModuleIterator, METH_O, NULL},
 	 { "InfomapLeafModuleIterator_swigregister", InfomapLeafModuleIterator_swigregister, METH_O, NULL},
+	 { "InfomapLeafIterator_stepForward", _wrap_InfomapLeafIterator_stepForward, METH_O, NULL},
 	 { "delete_InfomapLeafIterator", _wrap_delete_InfomapLeafIterator, METH_O, NULL},
 	 { "InfomapLeafIterator_swigregister", InfomapLeafIterator_swigregister, METH_O, NULL},
+	 { "InfomapIteratorPhysical_stepForward", _wrap_InfomapIteratorPhysical_stepForward, METH_O, NULL},
 	 { "delete_InfomapIteratorPhysical", _wrap_delete_InfomapIteratorPhysical, METH_O, NULL},
 	 { "InfomapIteratorPhysical_swigregister", InfomapIteratorPhysical_swigregister, METH_O, NULL},
+	 { "InfomapLeafIteratorPhysical_stepForward", _wrap_InfomapLeafIteratorPhysical_stepForward, METH_O, NULL},
 	 { "delete_InfomapLeafIteratorPhysical", _wrap_delete_InfomapLeafIteratorPhysical, METH_O, NULL},
 	 { "InfomapLeafIteratorPhysical_swigregister", InfomapLeafIteratorPhysical_swigregister, METH_O, NULL},
 	 { "InfomapWrapper_network", _wrap_InfomapWrapper_network, METH_O, NULL},
@@ -11886,6 +12014,7 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfomapWrapper_iterTreePhysical", _wrap_InfomapWrapper_iterTreePhysical, METH_VARARGS, NULL},
 	 { "InfomapWrapper_iterLeafModules", _wrap_InfomapWrapper_iterLeafModules, METH_VARARGS, NULL},
 	 { "InfomapWrapper_iterLeafNodes", _wrap_InfomapWrapper_iterLeafNodes, METH_VARARGS, NULL},
+	 { "InfomapWrapper_iterLeafNodesPhysical", _wrap_InfomapWrapper_iterLeafNodesPhysical, METH_VARARGS, NULL},
 	 { "InfomapWrapper_elapsedTime", _wrap_InfomapWrapper_elapsedTime, METH_O, NULL},
 	 { "InfomapWrapper_haveMemory", _wrap_InfomapWrapper_haveMemory, METH_O, NULL},
 	 { "InfomapWrapper_haveStateInput", _wrap_InfomapWrapper_haveStateInput, METH_O, NULL},

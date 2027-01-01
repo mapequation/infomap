@@ -310,8 +310,8 @@ void checkKeepsPartition(infomap::InfomapWrapper& im, const Options& options, co
   } else {
     unsigned int numNotInNetwork = 0;
     for (const auto& nodePath : infomap::normalizeTreePaths(im.search().tree(), clusterMap.treePaths(), numNotInNetwork)) {
-      given[nodePath.first] = nodePath.second;
-      ++rows[nodePath.first];
+      given[nodePath.nodeId] = nodePath.path;
+      ++rows[nodePath.nodeId];
     }
   }
 

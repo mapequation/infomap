@@ -72,7 +72,7 @@ namespace {
   // has it. The state ids of a multilayer file can differ from those of the network.
   bool findStateId(const LayerNodes& layerNodes, unsigned int layerId, unsigned int nodeId, unsigned int& stateId)
   {
-    const unsigned int* found = layerNodes.find(layerId, nodeId);
+    const unsigned int* found = layerNodes.find({ layerId, nodeId });
     if (found == nullptr)
       return false;
     stateId = *found;
@@ -173,6 +173,54 @@ namespace {
     return row;
   }
 
+  void requireNewStateId(const TreeRow& row, const input::RowReader& rows, bool isMultilayer, std::unordered_set<unsigned int>& seenStateIds)
+  {
+    if (seenStateIds.insert(row.id).second)
+      return;
+    const auto node = isMultilayer ? fmt::format(FMT_STRING("Node {} in layer {}"), row.nodeId, row.layerId) : fmt::format(FMT_STRING("State id {}"), row.id);
+    throw std::runtime_error(fmt::format(FMT_STRING("{} appears more than once in the tree, again on line {} ('{}'). "
+                                                    "A tree with state ids has one row per state node."),
+                                         node,
+                                         rows.lineNumber(),
+                                         rows.line()));
+  }
+
+  // One row of a .clu file:
+  //   # state_id module flow node_id layer_id
+  // The flow is optional. The last two are only read on a multilayer network, where they are needed.
+  struct CluRow {
+    unsigned int stateId = 0;
+    unsigned int moduleId = 0;
+    unsigned int nodeId = 0;
+    unsigned int layerId = 0;
+  };
+
+  CluRow parseCluRow(const std::string& line, bool isMultilayer)
+  {
+    CluRow row;
+    // Validated rather than read straight into the unsigneds: `>> unsigned`
+    // accepts a leading '-' and stores the value modulo 2^32.
+    std::string stateId;
+    std::string moduleId;
+    std::size_t position = 0;
+    if (!text::readWord(line, position, stateId) || !text::readWord(line, position, moduleId))
+      throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key and cluster id from line '{}'"), line));
+    if (!text::parseNonNegativeInteger(stateId, row.stateId) || !text::parseNonNegativeInteger(moduleId, row.moduleId))
+      throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key and cluster id from line '{}': expected two non-negative integers, got '{}' and '{}'"), line, stateId, moduleId));
+
+    std::string flow;
+    if (readColumn(line, position, flow))
+      checkFlow(flow, line);
+
+    if (isMultilayer) {
+      if (!readOptionalId(line, position, row.nodeId, "node id"))
+        throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key from line '{}'"), line));
+      if (!readOptionalId(line, position, row.layerId, "layer id"))
+        throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse layer id from line '{}'"), line));
+    }
+    return row;
+  }
+
 } // namespace
 
 void ClusterMap::readTree(InputFile& file, const LayerNodes* layerNodes)
@@ -200,14 +248,7 @@ void ClusterMap::readTree(InputFile& file, const LayerNodes* layerNodes)
       // A repeated state id would put the same leaf into two modules. Physical ids repeat by
       // design on higher-order networks, one for each module that the physical node is in, and
       // are paired with states in normalizeTreePaths.
-      if (!seenStateIds.insert(row.id).second) {
-        const auto node = isMultilayer ? fmt::format(FMT_STRING("Node {} in layer {}"), row.nodeId, row.layerId) : fmt::format(FMT_STRING("State id {}"), row.id);
-        throw std::runtime_error(fmt::format(FMT_STRING("{} appears more than once in the tree, again on line {} ('{}'). "
-                                                        "A tree with state ids has one row per state node."),
-                                             node,
-                                             rows.lineNumber(),
-                                             line));
-      }
+      requireNewStateId(row, rows, isMultilayer, seenStateIds);
     }
     m_treePaths.push_back({ row.id, std::move(row.path), row.idType });
   }
@@ -215,49 +256,20 @@ void ClusterMap::readTree(InputFile& file, const LayerNodes* layerNodes)
 
 void ClusterMap::readClu(InputFile& file, const LayerNodes* layerNodes)
 {
-  auto isMultilayer = layerNodes != nullptr;
+  const bool isMultilayer = layerNodes != nullptr;
 
   Console::detail(1, "reading initial partition from '{}'", file.path());
   input::RowReader rows(file.stream(), input::RowReader::Headings::skip);
   while (rows.next()) {
-    const std::string& line = rows.line();
-    // # state_id module flow node_id layer_id
-
-    unsigned int stateId = 0;
-    unsigned int nodeId = 0;
-    unsigned int moduleId = 0;
-    unsigned int layerId = 0;
-
-    // Validated rather than read straight into the unsigneds: `>> unsigned`
-    // accepts a leading '-' and stores the value modulo 2^32.
-    std::string stateIdToken;
-    std::string moduleIdToken;
-    std::size_t position = 0;
-    if (!text::readWord(line, position, stateIdToken) || !text::readWord(line, position, moduleIdToken))
-      throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key and cluster id from line '{}'"), line));
-    if (!text::parseNonNegativeInteger(stateIdToken, stateId) || !text::parseNonNegativeInteger(moduleIdToken, moduleId))
-      throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key and cluster id from line '{}': expected two non-negative integers, got '{}' and '{}'"), line, stateIdToken, moduleIdToken));
-
-    std::string flowColumn;
-    if (readColumn(line, position, flowColumn))
-      checkFlow(flowColumn, line);
-
-    if (isMultilayer) {
-      if (!readOptionalId(line, position, nodeId, "node id"))
-        throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key from line '{}'"), line));
-
-      if (!readOptionalId(line, position, layerId, "layer id"))
-        throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse layer id from line '{}'"), line));
-
-      if (!findStateId(*layerNodes, layerId, nodeId, stateId))
-        continue; // the network has no such node
-    }
+    CluRow row = parseCluRow(rows.line(), isMultilayer);
+    if (isMultilayer && !findStateId(*layerNodes, row.layerId, row.nodeId, row.stateId))
+      continue; // The network has no such node
 
     // Appended as read: a repeated id is resolved, and reported, where the rows
     // meet the network (resolvePartition), the same way for a file
     // as for a partition set in memory.
-    m_partition.nodeIds.push_back(stateId);
-    m_partition.moduleIds.push_back(moduleId);
+    m_partition.nodeIds.push_back(row.stateId);
+    m_partition.moduleIds.push_back(row.moduleId);
   }
 }
 

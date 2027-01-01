@@ -53,7 +53,7 @@ void MetaMapEquation::checkSupported(const Config& config) const
     throw InfomapError(ExitCode::InvalidArguments, "--regularized with a memory network does not support meta data");
 }
 
-void MetaMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network)
+void MetaMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network, const NetworkFlow& /*flow*/)
 {
   for (InfoNode& node : root) {
     const auto meta = network.metaData().find(tree().leafIds().stateId(node.number));
@@ -85,7 +85,7 @@ void MetaMapEquation::initNetwork(InfoNode& root)
   m_numNodesOfNetwork = root.isLeaf() ? 0.0 : static_cast<double>(std::distance(leafNodes.begin(), leafNodes.end()));
 }
 
-void MetaMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
+void MetaMapEquation::initPartition(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   initPartitionOfMetaNodes(nodes);
   Base::initPartition(nodes, moduleFlowData);
@@ -129,7 +129,7 @@ void MetaMapEquation::initMetaNodes(InfoNode& root)
   }
 }
 
-void MetaMapEquation::initPartitionOfMetaNodes(std::vector<InfoNode*>& nodes)
+void MetaMapEquation::initPartitionOfMetaNodes(const std::vector<InfoNode*>& nodes)
 {
   Log(4) << "MetaMapEquation::initPartitionOfMetaNodes()...\n";
   m_moduleMeta.assign(nodes.size(), ModuleMeta());
@@ -244,7 +244,7 @@ void MetaMapEquation::updateMetaData(InfoNode& current, unsigned int oldModuleIn
   newModule.codelength = newModule.collection.calculateEntropy();
 }
 
-void MetaMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
+void MetaMapEquation::consolidateModules(const std::vector<InfoNode*>& modules)
 {
   // Index by position: modules[i] is the module m_moduleMeta[i] tracked.
   // module->index has already been overwritten with the former module's index when

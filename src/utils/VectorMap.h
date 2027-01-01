@@ -21,7 +21,7 @@ namespace infomap {
 template <typename T>
 class VectorMap {
 public:
-  VectorMap(unsigned int capacity = 0)
+  explicit VectorMap(unsigned int capacity = 0)
       : m_redirect(capacity, 0),
         m_maxOffset(std::numeric_limits<unsigned int>::max() - 1 - capacity)
   {

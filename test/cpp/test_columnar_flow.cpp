@@ -189,7 +189,7 @@ TEST_CASE("Columnar leaf: total enter and exit flow is the leaf's own link plus 
     InfomapWrapper im(infomap::test::defaultFlags("--columnar --num-trials 1 " + flags));
     im.readInputData(infomap::test::repoPath("examples/networks/" + network));
     im.run();
-    const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.getConfig());
+    const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.flow(), im.getConfig());
     REQUIRE(leaf.n == static_cast<int>(im.numLeafNodes()));
     const bool tele = im.getConfig().recordsTeleportation();
     double totalTele = 0.0;
@@ -229,7 +229,7 @@ TEST_CASE("Columnar leaf: total enter and exit flow is the leaf's own link plus 
     InfomapWrapper im(infomap::test::defaultFlags("--columnar --num-trials 1 " + flags));
     im.readInputData(infomap::test::repoPath("examples/networks/" + network));
     im.run();
-    const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.getConfig());
+    const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.flow(), im.getConfig());
     REQUIRE(leaf.n == static_cast<int>(im.numLeafNodes()));
     REQUIRE(leaf.layerStart.size() == static_cast<std::size_t>(leaf.n) + 1);
     std::map<int, double> layerFlow, layerWeight;
@@ -293,7 +293,7 @@ TEST_CASE("Columnar: Markov time scales the coded link flow and leaves the repor
   im.readInputData(infomap::test::repoPath("examples/networks/modular_wd.net"));
   im.run();
   const auto reported = im.getLinks(true);
-  const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.getConfig());
+  const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.flow(), im.getConfig());
   for (int i = 0; i < leaf.n; ++i) {
     for (int e = leaf.outStart[i]; e < leaf.outStart[i + 1]; ++e) {
       const auto source = im.network().nodeId(static_cast<unsigned int>(i));

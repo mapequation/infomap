@@ -28,7 +28,7 @@ namespace {
 // ===================================================
 
 template <typename BaseEquation, typename Delta>
-void RegularizedMemoryMapEquation<BaseEquation, Delta>::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
+void RegularizedMemoryMapEquation<BaseEquation, Delta>::initPartition(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   m_teleportation = this->tree().leafData().memoryTeleportation().get();
   if (m_teleportation != nullptr) {
@@ -170,7 +170,7 @@ void RegularizedMemoryMapEquation<BaseEquation, Delta>::removeFrom(unsigned int 
 }
 
 template <typename BaseEquation, typename Delta>
-void RegularizedMemoryMapEquation<BaseEquation, Delta>::consolidateModules(std::vector<InfoNode*>& modules)
+void RegularizedMemoryMapEquation<BaseEquation, Delta>::consolidateModules(const std::vector<InfoNode*>& modules)
 {
   BaseEquation::consolidateModules(modules);
 
