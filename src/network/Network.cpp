@@ -18,14 +18,15 @@
 #include <algorithm>
 #include <stdexcept>
 #include <unordered_map>
+#include <utility>
 
 namespace infomap {
 
-void Network::setConfig(const Config& config)
+void Network::setConfig(Config config)
 {
-  m_config = config;
-  m_weightThreshold = config.weightThreshold;
-  m_skipSelfLinks = config.noSelfLinks;
+  m_config = std::move(config);
+  m_weightThreshold = m_config.weightThreshold;
+  m_skipSelfLinks = m_config.noSelfLinks;
   m_multilayerStateIdBitShift = m_config.matchableMultilayerIds == 0
       ? 0
       : static_cast<unsigned int>(std::ceil(std::log2(m_config.matchableMultilayerIds)));
@@ -39,7 +40,7 @@ bool Network::haveLinksThatAreLeftOutBy(double weightThreshold, bool noSelfLinks
     return true;
   bool haveLighterLink = false;
   if (weightThreshold > 0.0)
-    forEachLink([&](unsigned int, unsigned int, double weight, double) { haveLighterLink = haveLighterLink || weight < weightThreshold; });
+    forEachLink([&](unsigned int, unsigned int, double weight) { haveLighterLink = haveLighterLink || weight < weightThreshold; });
   return haveLighterLink;
 }
 
@@ -236,7 +237,7 @@ void Network::printSummary()
   }
 }
 
-void Network::addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight)
+void Network::addMultilayerLink(LayerNode source, LayerNode target, double weight)
 {
   m_source.addOther();
   m_input.askedForHigherOrder = true;
@@ -245,20 +246,20 @@ void Network::addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned i
     m_links.countIgnored(weight);
     return;
   }
-  unsigned int stateId1 = addMultilayerNode(layer1, n1);
-  unsigned int stateId2 = addMultilayerNode(layer2, n2);
-  addMultilayerLink(stateId1, layer1, n1, stateId2, layer2, n2, weight);
+  const unsigned int sourceState = addMultilayerNode(source);
+  const unsigned int targetState = addMultilayerNode(target);
+  addMultilayerLink(sourceState, source, targetState, target, weight);
 }
 
-void Network::addMultilayerLink(unsigned int stateId1, unsigned int layer1, unsigned int, unsigned int stateId2, unsigned int layer2, unsigned int, double weight)
+void Network::addMultilayerLink(unsigned int sourceState, LayerNode source, unsigned int targetState, LayerNode target, double weight)
 {
-  if (layer1 == layer2) {
+  if (source.layer == target.layer) {
     ++m_numIntraLayerLinks;
   } else {
     ++m_numInterLayerLinks;
   }
 
-  addLink(stateId1, stateId2, weight);
+  addLink(sourceState, targetState, weight);
 }
 
 void Network::addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsigned int n2, double weight)
@@ -270,66 +271,61 @@ void Network::addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsign
   addPhysicalNodeIfNew(n2);
 }
 
-void Network::addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight)
+void Network::addMultilayerInterLink(LayerNode source, unsigned int targetLayer, double interWeight)
 {
   m_source.addOther();
-  if (layer1 == layer2) {
-    throw std::runtime_error(fmt::format(FMT_STRING("Inter-layer link (layer1, node, layer2): {}, {}, {} must have layer1 != layer2"), layer1, n, layer2));
+  if (source.layer == targetLayer) {
+    throw std::runtime_error(fmt::format(FMT_STRING("Inter-layer link (layer1, node, layer2): {}, {}, {} must have layer1 != layer2"), source.layer, source.node, targetLayer));
   }
   m_input.askedForHigherOrder = true;
-  auto& interLinks = m_multilayerInput.interLinks[LayerNode(layer1, n)];
-  auto it = interLinks.find(layer2);
+  auto& interLinks = m_multilayerInput.interLinks[source];
+  auto it = interLinks.find(targetLayer);
 
   if (it == interLinks.end()) {
     ++m_numInterLayerLinks;
   }
-  interLinks[layer2] += interWeight;
+  interLinks[targetLayer] += interWeight;
 }
 
-unsigned int Network::registerMultilayerNode(StateNode& stateNode, unsigned int layerId, unsigned int physicalId, double weight)
+unsigned int Network::registerMultilayerNode(StateNode& stateNode, LayerNode node, double weight)
 {
-  stateNode.layerId = layerId;
+  stateNode.layerId = node.layer;
   stateNode.weight = weight;
-  m_layerNodes.add(layerId, physicalId, stateNode.id);
-  m_layers.insert(layerId);
+  m_layerNodes.add(node, stateNode.id);
+  m_layers.insert(node.layer);
   return stateNode.id;
 }
 
-unsigned int Network::addMultilayerNode(unsigned int layerId, unsigned int physicalId, double weight)
+unsigned int Network::addMultilayerNode(LayerNode node, double weight)
 {
   m_input.askedForHigherOrder = true;
-  if (const auto* stateId = m_layerNodes.findIndexed(layerId, physicalId)) {
+  if (const auto* stateId = m_layerNodes.findIndexed(node)) {
     if (!m_nodesToWeigh.empty() && m_nodesToWeigh.erase(*stateId) > 0)
-      addStateNode(StateNode(*stateId, physicalId)).first->second.weight = weight;
+      addStateNode(StateNode(*stateId, node.node)).first->second.weight = weight;
     return *stateId;
   }
 
   const bool matchableMultilayerIds = m_config.matchableMultilayerIds != 0;
-  if (matchableMultilayerIds && layerId > m_config.matchableMultilayerIds) {
-    throw std::runtime_error(fmt::format(FMT_STRING("Cannot add node with layer {} to network with matchable multilayer ids using largest layer id {}"), layerId, m_config.matchableMultilayerIds));
+  if (matchableMultilayerIds && node.layer > m_config.matchableMultilayerIds) {
+    throw std::runtime_error(fmt::format(FMT_STRING("Cannot add node with layer {} to network with matchable multilayer ids using largest layer id {}"), node.layer, m_config.matchableMultilayerIds));
   }
 
-  const auto node = matchableMultilayerIds
-      ? addStateNodeWithDeterministicId(physicalId, layerId, m_multilayerStateIdBitShift)
-      : addStateNodeWithAutogeneratedId(physicalId);
+  const auto added = matchableMultilayerIds
+      ? addStateNodeWithDeterministicId(node, m_multilayerStateIdBitShift)
+      : addStateNodeWithAutogeneratedId(node.node);
   if (m_isExpanding)
-    m_expandedNodes.push_back(node.first->second.id);
-  return registerMultilayerNode(node.first->second, layerId, physicalId, weight);
+    m_expandedNodes.push_back(added.first->second.id);
+  return registerMultilayerNode(added.first->second, node, weight);
 }
 
-unsigned int Network::addMultilayerNode(unsigned int stateId, unsigned int layerId, unsigned int physicalId, double weight)
-{
-  return addMultilayerNode(stateId, layerId, physicalId, weight, std::string());
-}
-
-unsigned int Network::addMultilayerNode(unsigned int stateId, unsigned int layerId, unsigned int physicalId, double weight, std::string name)
+unsigned int Network::addMultilayerNode(unsigned int stateId, LayerNode node, double weight, std::string name)
 {
   m_input.askedForHigherOrder = true;
-  if (const auto* existingStateId = m_layerNodes.findIndexed(layerId, physicalId)) {
+  if (const auto* existingStateId = m_layerNodes.findIndexed(node)) {
     return *existingStateId;
   }
-  const auto node = addStateNode(stateId, physicalId, std::move(name));
-  return registerMultilayerNode(node.first->second, layerId, physicalId, weight);
+  const auto added = addStateNode(stateId, node.node, std::move(name));
+  return registerMultilayerNode(added.first->second, node, weight);
 }
 
 void Network::addInitialPartitionPath(unsigned int nodeId, const Path& path, TreeLeafIdType idType)

@@ -18,7 +18,7 @@ LinkStatistics calcLinkStatistics(const StateNetwork& network, bool isUndirected
   const auto numNodes = network.numNodes();
   LinkStatistics links { std::vector<unsigned int>(numNodes, 0), std::vector<unsigned int>(numNodes, 0), std::vector<double>(numNodes, 0.0) };
   std::vector<double> sumWeight(numNodes, 0.0);
-  network.forEachLink([&](unsigned int source, unsigned int target, double weight, double) {
+  network.forEachLink([&](unsigned int source, unsigned int target, double weight) {
     if (source == target)
       return;
     ++links.outDegree[source];

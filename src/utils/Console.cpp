@@ -186,7 +186,7 @@ std::string Console::percent(double value)
 {
   if (std::abs(value) < 1e-9)
     return "0%";
-  return fmt::format(FMT_STRING("{}%"), text::toPrecision(value, 2, true));
+  return fmt::format(FMT_STRING("{}%"), text::toFixed(value, 2));
 }
 
 std::string Console::fixed(double value, unsigned int precision)

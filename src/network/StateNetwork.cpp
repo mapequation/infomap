@@ -224,7 +224,7 @@ bool StateNetwork::removeLink(unsigned int sourceId, unsigned int targetId)
   m_input.haveStateLinks = true;
   if (!m_links.isEditable()) {
     m_links.listFactoredLinks();
-    ensureFinalized();
+    finalizeLinks();
   }
   return m_links.remove(sourceId, targetId);
 }
@@ -232,7 +232,6 @@ bool StateNetwork::removeLink(unsigned int sourceId, unsigned int targetId)
 void StateNetwork::clearLinks()
 {
   m_links.release();
-  m_nodeMarkovTimes.clear();
 }
 
 void StateNetwork::clearNodes()
@@ -254,8 +253,6 @@ void StateNetwork::clear()
   m_source.clear();
 
   m_input = InputTraits();
-  m_flowConvergence = FlowConvergence();
-  m_nodeMarkovTimes.clear();
   m_numPhysicalNodesFound = 0;
   m_physNodesAreReleased = false;
   m_bipartiteStartId = 0;
@@ -268,9 +265,9 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNodeWithA
   return addStateNode(stateId, physId);
 }
 
-std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNodeWithDeterministicId(unsigned int physId, unsigned int layerId, unsigned int numLayersLog2)
+std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNodeWithDeterministicId(LayerNode node, unsigned int numLayersLog2)
 {
-  // The shift has to fit in 32 bits. Only layerId was checked (Network.cpp), so a
+  // The shift has to fit in 32 bits. Only the layer id was checked (Network.cpp), so a
   // physical id at or above this bound wrapped and produced a state id already
   // taken by a smaller id in the same layer -- 2147483748 << 2 is 400, and so is
   // 100 << 2. Network::addMultilayerNode then aliased the second physical node
@@ -288,12 +285,12 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNodeWithD
   }
 
   const unsigned int maxPhysId = 1u << (32 - shift);
-  if (physId >= maxPhysId) {
-    throw std::runtime_error(fmt::format(FMT_STRING("Physical node id {} is too large for matchable multilayer ids: the id is shifted left by {} bits to make room for the layer, so ids must be below {}. Use smaller physical ids, or drop --matchable-multilayer-ids."), physId, shift, maxPhysId));
+  if (node.node >= maxPhysId) {
+    throw std::runtime_error(fmt::format(FMT_STRING("Physical node id {} is too large for matchable multilayer ids: the id is shifted left by {} bits to make room for the layer, so ids must be below {}. Use smaller physical ids, or drop --matchable-multilayer-ids."), node.node, shift, maxPhysId));
   }
 
-  unsigned int stateId = physId << shift | layerId;
-  return addStateNode(stateId, physId);
+  unsigned int stateId = node.node << shift | node.layer;
+  return addStateNode(stateId, node.node);
 }
 
 unsigned int StateNetwork::indexOfId(unsigned int id) const
@@ -305,19 +302,12 @@ unsigned int StateNetwork::indexOfId(unsigned int id) const
 
 // --- Links ---
 
-void StateNetwork::finalizeLinks()
+void StateNetwork::finalizeLinks() const
 {
   if (m_links.isBuilt())
     return;
   m_links.build(sortedNodeIds());
   compactNodes();
-  m_nodeMarkovTimes.clear(); // They are of the nodes there were
-}
-
-void StateNetwork::setNodeMarkovTimes(std::vector<double> markovTimes, bool isUndirected)
-{
-  m_nodeMarkovTimes = std::move(markovTimes);
-  m_linksTakeSmallerMarkovTime = isUndirected;
 }
 
 void StateNetwork::setImplicitLinks(std::unique_ptr<ImplicitLinks::Build> build, unsigned long long numLinks, unsigned int numSelfLinks)
@@ -326,7 +316,7 @@ void StateNetwork::setImplicitLinks(std::unique_ptr<ImplicitLinks::Build> build,
   compactNodes();
 }
 
-void StateNetwork::compactNodes()
+void StateNetwork::compactNodes() const
 {
   m_nodes.compact();
   m_physNodes.compact();
@@ -346,21 +336,15 @@ void StateNetwork::useUndirectedLinkView(bool undirected)
 {
   if (undirected) {
     m_links.listFactoredLinks();
-    ensureFinalized();
+    finalizeLinks();
   }
   m_links.setUndirectedView(undirected);
-}
-
-double StateNetwork::sumLinkFlow() const
-{
-  ensureFinalized();
-  return m_links.sumFlow();
 }
 
 const StateLinks::Totals& StateNetwork::mergedTotals() const
 {
   if (!m_links.isEditable())
-    ensureFinalized();
+    finalizeLinks();
   return m_links.totals();
 }
 
@@ -373,7 +357,7 @@ double StateNetwork::sumSelfLinkWeight() const { return m_links.totals().sumSelf
 std::map<unsigned int, double>& StateNetwork::outWeights()
 {
   if (!m_links.isEditable())
-    ensureFinalized();
+    finalizeLinks();
   return m_links.outWeights();
 }
 

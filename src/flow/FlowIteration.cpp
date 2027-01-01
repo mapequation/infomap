@@ -228,8 +228,9 @@ namespace flow {
       // The factor that the change shrank by per step, over the last ones
       double rate(std::size_t window) const { return std::pow(last() / before(window), 1.0 / static_cast<double>(window)); }
 
+      bool isAboveFloor() const { return last() > m_floor; }
       // Far enough above the floor that rounding has not yet flattened the decay
-      bool isAboveFloor() const { return last() > 1e3 * m_floor; }
+      bool isFarAboveFloor() const { return last() > 1e3 * m_floor; }
       // At or below the rounding floor, a change that has not halved for a while has converged
       bool isAtFloor() const { return last() <= m_floor && numSteps() - m_halvedAt >= 50; }
       // Anywhere, one that has not fallen 1% for long is stuck
@@ -251,8 +252,10 @@ namespace flow {
      * which is cheaper than mixing them. A mixed step costs about two plain steps, so mixing
      * pays only while one mixed step shrinks the change as much as two plain steps would. The
      * plain rate it is compared with dates from before the mixing, when the plain iteration was
-     * at its fastest, so the comparison can stop mixing that would pay. The plain steps that
-     * follow measure the rate afresh, and mixing can start again.
+     * at its fastest, so the comparison can stop mixing that would pay. After some plain steps
+     * mixing starts again if they are still slow, however the last mixing went: how well it goes
+     * varies much between its starts. The iteration goes on from the best of the mixed steps, and a
+     * plain step never increases the change, so a mixing that fails costs its steps and no more.
      */
     class MixingRule {
     public:
@@ -268,7 +271,7 @@ namespace flow {
         m_numPlainSteps = m_nextReadsMix ? 0 : m_numPlainSteps + 1;
         m_nextReadsMix = false;
         const std::size_t window = std::min(m_numPlainSteps, static_cast<unsigned int>(kRateWindow));
-        if (window == 0 || !change.isAboveFloor() || !(change.before(window) > 0.0))
+        if (window == 0 || !isMeasurable(change) || !(change.before(window) > 0.0))
           return;
         m_plainRate = change.rate(window);
         if (!m_isMixing && m_numMixedSteps == 0)
@@ -278,9 +281,9 @@ namespace flow {
       // Call after a plain step
       void startIfSlow(const ChangePerStep& change)
       {
-        if (m_numPlainSteps < kRateWindow || !change.isAboveFloor())
+        if (m_numPlainSteps < m_numStepsToWait || !isMeasurable(change))
           return;
-        m_isMixing = std::isnan(m_mixedRate) ? m_plainRate > kSlowRate : worthOfMixedStep() >= kResumeWorth;
+        m_isMixing = m_plainRate > kSlowRate;
         m_numStepsInRun = 0;
       }
 
@@ -289,8 +292,11 @@ namespace flow {
       {
         ++m_numStepsInRun;
         if (m_numStepsInRun % kMixWindow == 0 && change.isAboveFloor()) {
-          m_mixedRate = change.rate(kMixWindow);
-          m_isMixing = !(worthOfMixedStep() < kMixCost);
+          m_isMixing = !(worthOfMixedStep(change.rate(kMixWindow)) < kMixCost);
+          if (m_isMixing)
+            m_numStepsToWait = kStepsBetweenRuns;
+          else if (m_numStepsInRun == kMixWindow)
+            m_numStepsToWait = std::max(2 * m_numStepsToWait, static_cast<unsigned int>(kStepsBetweenRuns));
         }
         m_nextReadsMix = m_isMixing;
         if (m_isMixing)
@@ -302,27 +308,54 @@ namespace flow {
       static constexpr double kSlowRate = 0.95;
       static constexpr unsigned int kRateWindow = 10;
       static constexpr double kMixCost = 2.0;
-      static constexpr double kResumeWorth = 1.5 * kMixCost;
+      static constexpr unsigned int kStepsBetweenRuns = 30;
       static constexpr unsigned int kMixWindow = 50;
 
+      // Close to the floor a fast iteration looks slow. One that has been mixed is slow.
+      bool isMeasurable(const ChangePerStep& change) const { return m_numMixedSteps == 0 ? change.isFarAboveFloor() : change.isAboveFloor(); }
+
       // How many plain steps shrink the change as much as a mixed one
-      double worthOfMixedStep() const
+      double worthOfMixedStep(double mixedRate) const
       {
-        if (!(m_mixedRate < 1.0))
+        if (!(mixedRate < 1.0))
           return 0.0;
-        if (!(m_plainRate < 1.0) || !(m_mixedRate > 0.0))
+        if (!(m_plainRate < 1.0) || !(mixedRate > 0.0))
           return std::numeric_limits<double>::infinity();
-        return std::log(m_mixedRate) / std::log(m_plainRate);
+        return std::log(mixedRate) / std::log(m_plainRate);
       }
 
       bool m_isMixing = false;
       bool m_nextReadsMix = true;
       unsigned int m_numPlainSteps = 0; // In a row
+      unsigned int m_numStepsToWait = kRateWindow; // Plain ones before the next run
       unsigned int m_numStepsInRun = 0; // Since the mixing started
       unsigned int m_numMixedSteps = 0;
       double m_plainRate = std::numeric_limits<double>::quiet_NaN();
-      double m_mixedRate = std::numeric_limits<double>::quiet_NaN();
       double m_firstPlainRate = std::numeric_limits<double>::quiet_NaN();
+    };
+
+    // What the step of a run of mixed steps that changed the flow the least wrote. The change of a
+    // mixed step can grow, so the last step of a run can be far worse.
+    class BestStep {
+    public:
+      void add(double change, const std::vector<double>& flow)
+      {
+        if (!(change < m_change))
+          return;
+        m_change = change;
+        m_flow = flow;
+      }
+
+      // Ends the run
+      void takeInto(std::vector<double>& flow)
+      {
+        flow.swap(m_flow);
+        m_change = std::numeric_limits<double>::infinity();
+      }
+
+    private:
+      double m_change = std::numeric_limits<double>::infinity();
+      std::vector<double> m_flow;
     };
 
     void warnAboutUnconvergedFlow(const FlowConvergence& result, bool isStuck)
@@ -341,6 +374,7 @@ namespace flow {
     ChangePerStep change(config.flowTolerance);
     MixingRule rule;
     FlowAcceleration acceleration;
+    BestStep best;
     std::vector<double> before;
     bool mayStop = false;
     for (;;) {
@@ -359,10 +393,14 @@ namespace flow {
       if (!isMixing) {
         if (mayStop)
           rule.startIfSlow(change);
-      } else if (rule.isStillWorthIt(change)) {
+        continue;
+      }
+      best.add(change.last(), flow);
+      if (rule.isStillWorthIt(change)) {
         acceleration.mix(before, flow);
       } else {
         acceleration.reset();
+        best.takeInto(flow);
       }
     }
 

@@ -25,23 +25,18 @@
 namespace infomap {
 
 template <typename Objective>
-void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
+void OptimizerFor<Objective>::consolidateModules(OldModules oldModules)
 {
   const auto& network = m_search.activeNetwork();
 #if INFOMAP_CHECK_INVARIANTS
-  for (std::size_t i = 0; i < network.size(); ++i) {
-    if (network[i]->number != i)
-      throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("A node has number {} but is at place {} of the network"), network[i]->number, i));
-    if (m_nodes.module[i] != network[i]->index)
-      throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("A node is in module {} but listed in module {}"), network[i]->index, m_nodes.module[i]));
-  }
+  checkActiveNodes();
 #endif
 
   const unsigned int level = network[0]->depth();
-  if (m_tree.depthOfFirstLeaf() == 1)
-    replaceExistingModules = false; // The nodes are leaf nodes
-  const bool nodesAreTopModules = replaceExistingModules && level == 1;
-  const bool nodesAreSubModules = replaceExistingModules && level == 2;
+  const bool nodesAreLeafs = m_tree.depthOfFirstLeaf() == 1;
+  const bool replacesModules = oldModules == OldModules::Replace && !nodesAreLeafs;
+  const bool nodesAreTopModules = replacesModules && level == 1;
+  const bool nodesAreSubModules = replacesModules && level == 2;
 
   // Take the nodes from their parents, to put the new modules between
   auto nodes = InfoNode::takeFromParents(network);
@@ -69,18 +64,23 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
 
   if (nodesAreSubModules) {
     Log(4) << "Consolidated sub-modules, removing modules...\n";
-    // The sub-modules remember which module they were in
-    unsigned int moduleIndex = 0;
-    for (InfoNode& module : m_tree.root()) {
-      for (InfoNode& subModule : module)
-        subModule.index = moduleIndex;
-      ++moduleIndex;
-    }
-    m_tree.root().replaceChildrenWithGrandChildren();
+    replaceTopModulesByTheirModules();
   }
 
   m_objective.consolidateModules(modules);
   m_consolidatedObjective = m_objective;
+}
+
+template <typename Objective>
+void OptimizerFor<Objective>::replaceTopModulesByTheirModules()
+{
+  unsigned int moduleIndex = 0;
+  for (InfoNode& module : m_tree.root()) {
+    for (InfoNode& subModule : module)
+      subModule.index = moduleIndex;
+    ++moduleIndex;
+  }
+  m_tree.root().replaceChildrenWithGrandChildren();
 }
 
 template <typename Objective>
@@ -181,14 +181,24 @@ void OptimizerFor<Objective>::releaseModuleFlow()
 }
 
 template <typename Objective>
-bool OptimizerFor<Objective>::restoreConsolidatedOptimizationPointIfNoImprovement(bool forceRestore)
+bool OptimizerFor<Objective>::hasImprovedSinceConsolidated() const
 {
-  if (forceRestore || m_objective.getCodelength() >= m_consolidatedObjective.getCodelength() - config().minimumSingleNodeCodelengthImprovement) {
-    m_objective = m_consolidatedObjective;
-    return true;
-  }
-  return false;
+  return m_objective.getCodelength() < m_consolidatedObjective.getCodelength() - config().minimumSingleNodeCodelengthImprovement;
 }
+
+#if INFOMAP_CHECK_INVARIANTS
+template <typename Objective>
+void OptimizerFor<Objective>::checkActiveNodes() const
+{
+  const auto& network = m_search.activeNetwork();
+  for (std::size_t i = 0; i < network.size(); ++i) {
+    if (network[i]->number != i)
+      throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("A node has number {} but is at place {} of the network"), network[i]->number, i));
+    if (m_nodes.module[i] != network[i]->index)
+      throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("A node is in module {} but listed in module {}"), network[i]->index, m_nodes.module[i]));
+  }
+}
+#endif
 
 } // namespace infomap
 

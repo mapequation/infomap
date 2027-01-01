@@ -164,29 +164,22 @@ template <typename Objective>
 INFOMAP_ALWAYS_INLINE inline void OptimizerFor<Objective>::proposeMove(unsigned int visit, ThreadScratch& scratch)
 {
   const auto& network = m_search.activeNetwork();
-  SweptNodes<false>(network, m_nodes).prefetchVisits(m_visits, visit);
+  const SweptNodes<false> nodes(network, m_nodes);
+  nodes.prefetchVisits(m_visits, visit);
   const unsigned int nodeIndex = m_visits[visit];
   InfoNode& current = *network[nodeIndex];
-  if ((m_nodes.dirty[nodeIndex] == 0 && m_noiseModules.empty()) || staysWithJoinedNodes(current))
+  if ((!nodes.isDirty(nodeIndex) && m_noiseModules.empty()) || staysWithJoinedNodes(current))
     return;
 
   auto& deltaFlow = scratch.deltaFlow;
   deltaFlow.startRound();
-  for (const auto& e : current.outEdges()) {
-    const unsigned int module = m_nodes.module[e.neighbour];
-    deltaFlow.add(module, Delta(module, e.flow(), 0.0));
-  }
-  for (const auto& e : current.inEdges()) {
-    const unsigned int module = m_nodes.module[e.neighbour];
-    deltaFlow.add(module, Delta(module, 0.0, e.flow()));
-  }
+  addLinkedModules(nodes, current.outEdges(), current.inEdges(), deltaFlow);
   for (const auto target : rowOf(m_randomMoveTargets, m_randomMoveTargetOffsets, visit)) {
     const unsigned int module = network[target]->index;
-    deltaFlow.add(module, Delta(module, 0.0, 0.0));
+    deltaFlow.add(module, Delta(module));
   }
   Delta& oldModuleDelta = addUnlinkedModules(current, deltaFlow);
-  m_objective.addMemoryContributions(current, oldModuleDelta, deltaFlow);
-  m_objective.addTeleportationFlow(current, m_moduleFlowData, deltaFlow);
+  addFlowWithoutLinks(current, oldModuleDelta, deltaFlow);
 
   auto best = findBestMoveInParallel(current, nodeIndex, oldModuleDelta, scratch);
   MoveProposal& proposal = m_proposals[nodeIndex];
@@ -252,65 +245,71 @@ unsigned int OptimizerFor<Objective>::commitMoves()
   const auto& network = m_search.activeNetwork();
   if (m_moduleTouchedSweep.size() < network.size())
     m_moduleTouchedSweep.resize(network.size(), 0);
-  const auto isTouched = [&](unsigned int module) { return m_moduleTouchedSweep[module] == m_parallelSweep; };
 
   m_movedNodes.clear();
-  unsigned int numProposals = 0;
-  unsigned int numUntouched = 0;
-  unsigned int numInvalidTarget = 0;
-  unsigned int numRejected = 0;
+  CommitCounts counts;
   for (const unsigned int nodeIndex : m_visits) {
     MoveProposal& proposal = m_proposals[nodeIndex];
-    InfoNode& current = *network[nodeIndex];
     if (proposal.kind == MoveProposal::stay)
       m_nodes.dirty[nodeIndex] = 0;
-    if (proposal.kind != MoveProposal::move)
-      continue;
-    ++numProposals;
-
-    if (!isTouched(proposal.oldModule) && !isTouched(proposal.newModule)) {
-      ++numUntouched;
-#if INFOMAP_CHECK_INVARIANTS
-      // The moves made before this one can have changed the total enter flow and the number of
-      // modules, so the change to check is the one from the same flow now
-      makeMove(current, proposal.oldDelta, proposal.newDelta, getDeltaCodelength(current, proposal.oldDelta, proposal.newDelta), "a parallel move");
-#else
-      makeMove(current, proposal.oldDelta, proposal.newDelta);
-#endif
-    } else {
-      const bool isValid = proposal.targetWasEmpty
-          ? m_moduleMembers[proposal.oldModule] > 1 && m_moduleMembers[proposal.newModule] == 0
-          : m_moduleMembers[proposal.newModule] > 0;
-      if (!isValid) {
-        ++numInvalidTarget;
-        continue;
-      }
-      Delta oldModuleDelta(proposal.oldModule, 0.0, 0.0);
-      Delta newModuleDelta(proposal.newModule, 0.0, 0.0);
-      addDeltaFlow(current, oldModuleDelta, newModuleDelta);
-      const double deltaCodelength = getDeltaCodelength(current, oldModuleDelta, newModuleDelta);
-      if (deltaCodelength >= -config().minimumSingleNodeCodelengthImprovement) {
-        ++numRejected;
-        continue;
-      }
-      makeMove(current, oldModuleDelta, newModuleDelta, deltaCodelength, "a parallel move priced again");
-    }
-    m_moduleTouchedSweep[proposal.oldModule] = m_parallelSweep;
-    m_moduleTouchedSweep[proposal.newModule] = m_parallelSweep;
-    m_movedNodes.push_back(nodeIndex);
+    else if (proposal.kind == MoveProposal::move && commitMove(*network[nodeIndex], proposal, counts))
+      m_movedNodes.push_back(nodeIndex);
   }
-
   // When every node that stays has been marked as settled
+  visitNeighboursOfMovedNodes();
+
+  const auto numMoved = static_cast<unsigned int>(m_movedNodes.size());
+  const unsigned int numProposals = numMoved + counts.numInvalidTarget + counts.numRejected;
+  Log(3).print("Inner-parallelization proposals: {}, accepted: {} (fast: {}), skipped after invalid target: {}, rejected by recheck: {}\n", numProposals, numMoved, counts.numUntouched, counts.numInvalidTarget, counts.numRejected);
+  return numMoved;
+}
+
+template <typename Objective>
+bool OptimizerFor<Objective>::commitMove(InfoNode& current, MoveProposal& proposal, CommitCounts& counts)
+{
+  const auto isTouched = [&](unsigned int module) { return m_moduleTouchedSweep[module] == m_parallelSweep; };
+  if (!isTouched(proposal.oldModule) && !isTouched(proposal.newModule)) {
+    ++counts.numUntouched;
+#if INFOMAP_CHECK_INVARIANTS
+    // The moves made before this one can have changed the total enter flow and the number of
+    // modules, so the change to check is the one from the same flow now
+    makeMove(current, proposal.oldDelta, proposal.newDelta, getDeltaCodelength(current, proposal.oldDelta, proposal.newDelta), "a parallel move");
+#else
+    makeMove(current, proposal.oldDelta, proposal.newDelta);
+#endif
+  } else {
+    const bool isValid = proposal.targetWasEmpty
+        ? m_moduleMembers[proposal.oldModule] > 1 && m_moduleMembers[proposal.newModule] == 0
+        : m_moduleMembers[proposal.newModule] > 0;
+    if (!isValid) {
+      ++counts.numInvalidTarget;
+      return false;
+    }
+    Delta oldModuleDelta(proposal.oldModule);
+    Delta newModuleDelta(proposal.newModule);
+    addDeltaFlow(current, oldModuleDelta, newModuleDelta);
+    const double deltaCodelength = getDeltaCodelength(current, oldModuleDelta, newModuleDelta);
+    if (deltaCodelength >= -config().minimumSingleNodeCodelengthImprovement) {
+      ++counts.numRejected;
+      return false;
+    }
+    makeMove(current, oldModuleDelta, newModuleDelta, deltaCodelength, "a parallel move priced again");
+  }
+  m_moduleTouchedSweep[proposal.oldModule] = m_parallelSweep;
+  m_moduleTouchedSweep[proposal.newModule] = m_parallelSweep;
+  return true;
+}
+
+template <typename Objective>
+void OptimizerFor<Objective>::visitNeighboursOfMovedNodes()
+{
+  const auto& network = m_search.activeNetwork();
   for (const unsigned int nodeIndex : m_movedNodes) {
     for (const auto& e : network[nodeIndex]->outEdges())
       m_nodes.dirty[e.neighbour] = 1;
     for (const auto& e : network[nodeIndex]->inEdges())
       m_nodes.dirty[e.neighbour] = 1;
   }
-
-  const auto numMoved = static_cast<unsigned int>(m_movedNodes.size());
-  Log(3).print("Inner-parallelization proposals: {}, accepted: {} (fast: {}), skipped after invalid target: {}, rejected by recheck: {}\n", numProposals, numMoved, numUntouched, numInvalidTarget, numRejected);
-  return numMoved;
 }
 
 } // namespace infomap

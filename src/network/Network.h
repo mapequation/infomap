@@ -75,7 +75,7 @@ public:
   Network(Network&&) = delete;
   Network& operator=(Network&&) = delete;
 
-  void setConfig(const Config& config);
+  void setConfig(Config config);
   const Config& config() const { return m_config; }
 
   void clear() override;
@@ -85,7 +85,7 @@ public:
    * @param filename input network
    * @param accumulate add to possibly existing network data (default), else clear before.
    */
-  virtual void readInputData(std::string filename = "", bool accumulate = true);
+  void readInputData(std::string filename = "", bool accumulate = true);
 
   /**
    * Init categorical meta data on all nodes from a file with the following format:
@@ -97,7 +97,7 @@ public:
    * 5 3
    * @param filename input filename for metadata
    */
-  virtual void readMetaData(const std::string& filename);
+  void readMetaData(const std::string& filename);
 
   unsigned int numMetaDataColumns() const { return m_numMetaDataColumns; }
   const std::map<unsigned int, std::vector<int>>& metaData() const override { return m_metaData; }
@@ -123,20 +123,18 @@ public:
    * Create state node corresponding to this multilayer node if not already exist
    * @return state node id
    */
-  unsigned int addMultilayerNode(unsigned int layerId, unsigned int physicalId, double weight = 1.0);
-
-  unsigned int addMultilayerNode(unsigned int stateId, unsigned int layerId, unsigned int physicalId, double weight);
+  unsigned int addMultilayerNode(LayerNode node, double weight = 1.0);
 
   /**
-   * As above, recording a name on the state node it creates. The multilayer
+   * As above with a given state id, recording a name on the state node it creates. The multilayer
    * import paths in the bindings build their state nodes here rather than via
    * addStateNode, so a per-state name from the source graph comes in here. An already existing state node keeps its
    * name, as with addStateNode.
    */
-  unsigned int addMultilayerNode(unsigned int stateId, unsigned int layerId, unsigned int physicalId, double weight, std::string name);
+  unsigned int addMultilayerNode(unsigned int stateId, LayerNode node, double weight, std::string name = {});
 
-  void addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight);
-  void addMultilayerLink(unsigned int stateId1, unsigned int layer1, unsigned int n1, unsigned int stateId2, unsigned int layer2, unsigned int n2, double weight);
+  void addMultilayerLink(LayerNode source, LayerNode target, double weight);
+  void addMultilayerLink(unsigned int sourceState, LayerNode source, unsigned int targetState, LayerNode target, double weight);
 
   /**
    * Create an intra-layer link
@@ -144,10 +142,10 @@ public:
   void addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsigned int n2, double weight);
 
   /**
-   * Create links between (layer1,n) and (layer2,m) for all m connected to n in layer 2.
+   * Create links between the source (layer, n) and (targetLayer, m) for all m connected to n in the target layer.
    * The weight is distributed proportionally, when the multilayer network is expanded.
    */
-  void addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight);
+  void addMultilayerInterLink(LayerNode source, unsigned int targetLayer, double interWeight);
 
   void addMetaData(unsigned int nodeId, int meta);
 
@@ -163,7 +161,7 @@ private:
   InputIdentity readFile(Read read);
 
   void startExpansionOver();
-  unsigned int registerMultilayerNode(StateNode& stateNode, unsigned int layerId, unsigned int physicalId, double weight);
+  unsigned int registerMultilayerNode(StateNode& stateNode, LayerNode node, double weight);
 
   void printSummary();
 };
