@@ -449,8 +449,7 @@ namespace test {
             input.links = withoutSelfLinks(input.links);
           return regularizedMultilayerFlow(walked(input, isUndirected), input.nodes, priors);
         };
-        // A self-link counts as one between the layers (#1471)
-        compare([](Dice& dice) { return multilayerNetwork(dice, false); }, flags, model);
+        compare(multilayerNetwork, flags, model);
       }
     }
   }
