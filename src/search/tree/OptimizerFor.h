@@ -17,8 +17,10 @@
 #include "../../core/FlowData.h"
 #include "../../core/InfoNode.h"
 #include "../../objective/MapEquation.h"
+#include "../../utils/Range.h"
 #include "../../utils/VectorMap.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -148,9 +150,21 @@ private:
 
   bool staysWithJoinedNodes(const InfoNode& node) const { return m_joinedNodesStay && m_moduleMembers[node.index] > 1; }
 
+  // Offer the modules that the node has links to, with the flow on those
+  template <bool SideBySide>
+  static void addLinkedModules(const SweptNodes<SideBySide>& nodes, const Edges& outEdges, const Edges& inEdges, VectorMap<Delta>& deltaFlow);
+
+  static unsigned int numEdges(const Edges& outEdges, const Edges& inEdges) { return static_cast<unsigned int>((outEdges.end() - outEdges.begin()) + (inEdges.end() - inEdges.begin())); }
+
+  // Offer the modules of random nodes
+  void addRandomModules(unsigned int numRandomModules);
+
   // Offer modules that the node need not have a link to: its own, an empty one, and the noise
   // modules. Returns the flow between the node and its own module.
   Delta& addUnlinkedModules(const InfoNode& current, VectorMap<Delta>& deltaFlow) const;
+
+  // Add what the objective counts beside the links: physical nodes that are shared, and teleportation
+  void addFlowWithoutLinks(InfoNode& current, Delta& oldModuleDelta, VectorMap<Delta>& deltaFlow);
 
   // The best of the modules in m_deltaFlow for a node
   template <bool Factored>
@@ -161,12 +175,19 @@ private:
   template <bool Factored, bool SideBySide>
   unsigned int updateNeighbours(const SweptNodes<SideBySide>& nodes, Edges outEdges, Edges inEdges, unsigned int oldModule, unsigned int newModule);
 
+  // Move the nodes to the module of the first one, and back again if that gains too little or the
+  // codebook of the module gets longer than those of the nodes by maxCodebookIncrease
+  bool mergeNodesIfShorter(Range<const unsigned int*> nodes, double maxCodebookIncrease);
+
   // Lossy map equation: a noise module pays off only above a critical size, so no sequence of
   // single moves starts one. Start it from the nodes that suit it best, if that shortens the code.
   bool startNoiseModule();
 
   // The active nodes that a noise module can hold, the most suited first
   std::vector<unsigned int> rankNodesForNoiseModule() const;
+
+  // Move as many of the ranked nodes from the first as give the shortest code. Returns the number.
+  std::size_t moveBestPrefix(const std::vector<unsigned int>& ranked, unsigned int noiseModule);
 
   // ------------------------------- Parallel sweep ------------------------------
 
@@ -205,7 +226,27 @@ private:
   // Make the moves proposed that still shorten the code, one after another. Returns the number.
   unsigned int commitMoves();
 
+  // How the proposals fared, for the log
+  struct CommitCounts {
+    unsigned int numUntouched = 0; // Made as proposed, since neither module had changed
+    unsigned int numInvalidTarget = 0;
+    unsigned int numRejected = 0;
+  };
+
+  // Price the move again if an earlier one has changed either module. Returns whether it was made.
+  bool commitMove(InfoNode& current, MoveProposal& proposal, CommitCounts& counts);
+
+  void visitNeighboursOfMovedNodes();
+
   // ------------------------------- Consolidation -------------------------------
+
+#if INFOMAP_CHECK_INVARIANTS
+  // The nodes have to know their place in the network and the module they are listed in
+  void checkActiveNodes() const;
+#endif
+
+  // The modules within each top module remember its place as their index
+  void replaceTopModulesByTheirModules();
 
   // The place of each new module among the top modules, by module index
   std::vector<unsigned int> numberModules() const;
