@@ -333,7 +333,7 @@ MUTANTS = [
     Mutant(
         "S5",
         LEAF_NODES,
-        "      leafNode.ensurePhysicalNodes() = node.physicalNodes();\n",
+        "      clone.ensurePhysicalNodes() = node.physicalNodes();\n",
         "",
         "search within a module of hard modules: lose their physical nodes",
     ),
