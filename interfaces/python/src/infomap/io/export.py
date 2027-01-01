@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import warnings
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
 from .._optional import require_igraph, require_networkx
@@ -42,31 +42,37 @@ def _import_igraph() -> Any:
     return require_igraph("igraph export support")
 
 
-def _node_attributes(
-    path: tuple[int, ...],
+def _node_attribute_reader(
     *,
     module_attribute: str | None,
     path_attribute: str | None,
     include_hierarchy: bool,
-    flow: Any = None,
-    flow_attribute: str | None = None,
+    flow_attribute: str | None,
     stringify: bool = False,
-) -> dict[str, Any]:
+) -> Callable[[tuple[int, ...], Any], dict[str, Any]]:
+    """A function from the path and the flow of a node to its attributes."""
     # The annotate family stringifies every value (its documented contract);
     # the to_* builders keep native ints and floats. The path is a string
     # either way.
-    coerce = str if stringify else (lambda value: value)
-    attributes: dict[str, Any] = {}
-    if module_attribute is not None:
-        attributes[module_attribute] = coerce(path[0])
-    if include_hierarchy:
-        if path_attribute is not None:
-            attributes[path_attribute] = ":".join(str(module_id) for module_id in path)
-        for level, module_id in enumerate(path, start=1):
-            attributes[f"infomap_level_{level}"] = coerce(module_id)
-    if flow_attribute is not None and flow is not None:
-        attributes[flow_attribute] = coerce(flow)
-    return attributes
+    level_attributes: list[str] = []
+
+    def read(path: tuple[int, ...], flow: Any) -> dict[str, Any]:
+        names = [*map(str, path)]
+        values = names if stringify else path
+        attributes: dict[str, Any] = {}
+        if module_attribute is not None:
+            attributes[module_attribute] = values[0]
+        if include_hierarchy:
+            if path_attribute is not None:
+                attributes[path_attribute] = ":".join(names)
+            while len(level_attributes) < len(path):
+                level_attributes.append(f"infomap_level_{len(level_attributes) + 1}")
+            attributes.update(zip(level_attributes, values, strict=False))
+        if flow_attribute is not None and flow is not None:
+            attributes[flow_attribute] = str(flow) if stringify else flow
+        return attributes
+
+    return read
 
 
 def _attribute_columns(
@@ -197,18 +203,16 @@ def _annotate_networkx(
         strict=strict,
     )
 
+    read_attributes = _node_attribute_reader(
+        module_attribute=module_attribute,
+        path_attribute=path_attribute,
+        include_hierarchy=include_hierarchy,
+        flow_attribute=flow_attribute,
+        stringify=True,
+    )
+    node_data = output_graph.nodes
     for node in matching_nodes:
-        output_graph.nodes[node].update(
-            _node_attributes(
-                assignments[node],
-                module_attribute=module_attribute,
-                path_attribute=path_attribute,
-                include_hierarchy=include_hierarchy,
-                flow=flows.get(node),
-                flow_attribute=flow_attribute,
-                stringify=True,
-            )
-        )
+        node_data[node].update(read_attributes(assignments[node], flows.get(node)))
 
     return output_graph
 
@@ -308,20 +312,16 @@ def _annotate_igraph(
         strict=strict,
     )
 
+    read_attributes = _node_attribute_reader(
+        module_attribute=module_attribute,
+        path_attribute=path_attribute,
+        include_hierarchy=include_hierarchy,
+        flow_attribute=flow_attribute,
+        stringify=True,
+    )
     columns = _attribute_columns(
         (
-            (
-                vertex_id,
-                _node_attributes(
-                    assignments[vertex_id],
-                    module_attribute=module_attribute,
-                    path_attribute=path_attribute,
-                    include_hierarchy=include_hierarchy,
-                    flow=flows.get(vertex_id),
-                    flow_attribute=flow_attribute,
-                    stringify=True,
-                ),
-            )
+            (vertex_id, read_attributes(assignments[vertex_id], flows.get(vertex_id)))
             for vertex_id in matching_nodes
         ),
         n_vertices,
@@ -394,9 +394,18 @@ def annotate_igraph(
     )
 
 
-def _result_nodes(result: Any):
-    """Yield the leaf state nodes of a ``Result`` (generation-guarded)."""
-    return result.nodes(states=True)
+def _result_nodes(result: Any) -> Iterator[tuple[int, Any, tuple[int, ...], float]]:
+    """Yield ``(state_id, name, path, flow)`` of the leaf state nodes of a
+    ``Result`` (generation-guarded), as ``Result.nodes`` has them."""
+    nodes = result._snapshot(1, True)
+    names = result._names
+    return zip(
+        nodes.state_id,
+        (names.get(node_id, node_id) for node_id in nodes.node_id),
+        nodes.path,
+        nodes.flow,
+        strict=True,
+    )
 
 
 def _result_links(result: Any):
@@ -458,19 +467,14 @@ def to_networkx(
     directed = result._summary["directed"]
     graph = nx.DiGraph() if directed else nx.Graph()
 
-    for node in _result_nodes(result):
-        attributes = {"name": node.name}
-        attributes.update(
-            _node_attributes(
-                node.path,
-                module_attribute=module_attribute,
-                path_attribute=path_attribute,
-                include_hierarchy=include_hierarchy,
-                flow=node.flow,
-                flow_attribute=flow_attribute,
-            )
-        )
-        graph.add_node(node.state_id, **attributes)
+    read_attributes = _node_attribute_reader(
+        module_attribute=module_attribute,
+        path_attribute=path_attribute,
+        include_hierarchy=include_hierarchy,
+        flow_attribute=flow_attribute,
+    )
+    for state_id, name, path, flow in _result_nodes(result):
+        graph.add_node(state_id, **{"name": name, **read_attributes(path, flow)})
 
     graph.add_weighted_edges_from(_result_links(result))
 
@@ -514,31 +518,23 @@ def to_igraph(
     ig = _import_igraph()
 
     nodes = list(_result_nodes(result))
-    state_ids = [node.state_id for node in nodes]
     # igraph vertices are dense 0..n-1; map state ids onto that range.
-    index_by_state_id = {state_id: index for index, state_id in enumerate(state_ids)}
+    index_by_state_id = {state_id: index for index, (state_id, *_) in enumerate(nodes)}
     n_vertices = len(nodes)
 
     directed = result._summary["directed"]
     graph = ig.Graph(n=n_vertices, directed=directed)
 
+    read_attributes = _node_attribute_reader(
+        module_attribute=module_attribute,
+        path_attribute=path_attribute,
+        include_hierarchy=include_hierarchy,
+        flow_attribute=flow_attribute,
+    )
     columns = _attribute_columns(
         (
-            (
-                index,
-                {
-                    "name": node.name,
-                    **_node_attributes(
-                        node.path,
-                        module_attribute=module_attribute,
-                        path_attribute=path_attribute,
-                        include_hierarchy=include_hierarchy,
-                        flow=node.flow,
-                        flow_attribute=flow_attribute,
-                    ),
-                },
-            )
-            for index, node in enumerate(nodes)
+            (index, {"name": name, **read_attributes(path, flow)})
+            for index, (_, name, path, flow) in enumerate(nodes)
         ),
         n_vertices,
     )
