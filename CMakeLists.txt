@@ -147,7 +147,7 @@ if("/utf-8" IN_LIST INFOMAP_COMPILE_FLAGS)
     target_compile_options(infomap_core PUBLIC /utf-8)
 endif()
 target_compile_definitions(infomap_core PUBLIC ${INFOMAP_ENABLED_FEATURE_DEFINES})
-# PUBLIC: InfomapBase.h declares checkInvariants differently with and without it, so every
+# PUBLIC: SearchInvariants.h declares checkInvariants differently with and without it, so every
 # consumer of the headers has to see the same value. Never set for release builds.
 if(INFOMAP_CHECK_INVARIANTS OR INFOMAP_ENABLE_SANITIZERS OR INFOMAP_BUILD_FUZZERS OR INFOMAP_MODE STREQUAL "debug")
     target_compile_definitions(infomap_core PUBLIC INFOMAP_CHECK_INVARIANTS=1)
