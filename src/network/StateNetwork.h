@@ -71,10 +71,6 @@ public:
     StateNode(unsigned int id, unsigned int physicalId) : id(id), physicalId(physicalId) {}
 
     StateNode(unsigned int id, unsigned int physicalId, std::string name) : id(id), physicalId(physicalId), name(std::move(name)) {}
-
-    bool operator==(const StateNode& rhs) const { return id == rhs.id; }
-    bool operator!=(const StateNode& rhs) const { return id != rhs.id; }
-    bool operator<(const StateNode& rhs) const { return id < rhs.id; }
   };
 
   struct PhysNode {
@@ -83,9 +79,8 @@ public:
     // replace a weight already set on the state node.
     bool hasWeight = false;
     double weight = 1.0;
-    PhysNode(unsigned int physId) : physId(physId) {}
-    PhysNode(unsigned int physId, double weight) : physId(physId), weight(weight) {}
-    PhysNode(double weight = 1.0) : weight(weight) {}
+
+    explicit PhysNode(unsigned int physId) : physId(physId) {}
   };
 
   // Unique state id to state node
