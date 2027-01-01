@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <tuple>
 
 namespace infomap {
 
@@ -44,6 +45,39 @@ namespace {
       table.path_flat.insert(table.path_flat.end(), path.begin(), path.end());
     }
     return table;
+  }
+
+  // The links that forEachLink(fn) lists with fn(sourceIndex, targetIndex, value), by id. They
+  // come in that order except in factored form, and only then is the map needed.
+  template <typename ForEachLink>
+  LinkColumns linkColumnsById(const StateNetwork& network, ForEachLink forEachLink)
+  {
+    LinkColumns links;
+    const auto add = [&links](unsigned int source, unsigned int target, double value) {
+      links.source.push_back(source);
+      links.target.push_back(target);
+      links.value.push_back(value);
+    };
+    links.source.reserve(network.numLinks());
+    links.target.reserve(network.numLinks());
+    links.value.reserve(network.numLinks());
+    bool ordered = true;
+    forEachLink([&](unsigned int sourceIndex, unsigned int targetIndex, double value) {
+      const auto source = network.nodeId(sourceIndex);
+      const auto target = network.nodeId(targetIndex);
+      ordered = ordered && (links.source.empty() || std::tie(links.source.back(), links.target.back()) < std::tie(source, target));
+      add(source, target, value);
+    });
+    if (ordered)
+      return links;
+
+    std::map<std::pair<unsigned int, unsigned int>, double> byId;
+    for (std::size_t i = 0; i < links.value.size(); ++i)
+      byId[{ links.source[i], links.target[i] }] = links.value[i];
+    links = {};
+    for (const auto& link : byId)
+      add(link.first.first, link.first.second, link.second);
+    return links;
   }
 
 } // namespace
@@ -145,6 +179,16 @@ std::map<std::pair<unsigned int, unsigned int>, double> linkFlows(const StateNet
     links[{ network.nodeId(source), network.nodeId(target) }] = linkFlow;
   });
   return links;
+}
+
+LinkColumns linkValueColumns(const StateNetwork& network)
+{
+  return linkColumnsById(network, [&](const auto& fn) { network.forEachLink(fn); });
+}
+
+LinkColumns linkFlowColumns(const StateNetwork& network, const NetworkFlow& flow)
+{
+  return linkColumnsById(network, [&](const auto& fn) { flow.forEachLinkFlow(network, fn); });
 }
 
 std::vector<LinkResult> linkTable(const StateNetwork& network, const NetworkFlow& flow)

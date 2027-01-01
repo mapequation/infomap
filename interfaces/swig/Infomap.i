@@ -123,6 +123,7 @@ public:
   InfomapIteratorPhysical iterTreePhysical(int maxClusterLevel);
   InfomapLeafModuleIterator iterLeafModules(int maxClusterLevel = 1);
   InfomapLeafIterator iterLeafNodes(int maxClusterLevel);
+  InfomapLeafIteratorPhysical iterLeafNodesPhysical(int maxClusterLevel);
 
   %extend {
     double elapsedTime() { return $self->getElapsedTime().getElapsedTimeInSec(); }
@@ -144,30 +145,6 @@ public:
 #endif
 
 #ifdef SWIGR
-  // Python builds the network with the functions of Network
-  void readInputData(std::string filename, bool accumulate);
-
-  void addNodes(const std::vector<unsigned int>& ids);
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names);
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<double>& weights);
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names, const std::vector<double>& weights);
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds);
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names);
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<double>& weights);
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names, const std::vector<double>& weights);
-  void addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names);
-  void addMetaData(unsigned int nodeId, int meta);
-  void setBipartiteStartId(unsigned int startId);
-
-  void addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights);
-  bool removeLink(unsigned int sourceId, unsigned int targetId);
-  void addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight);
-  void addMultilayerLinks(const std::vector<unsigned int>& sourceLayerIds, const std::vector<unsigned int>& sourceNodeIds, const std::vector<unsigned int>& targetLayerIds, const std::vector<unsigned int>& targetNodeIds, const std::vector<double>& weights);
-  void addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsigned int n2, double weight);
-  void addMultilayerIntraLinks(const std::vector<unsigned int>& layerIds, const std::vector<unsigned int>& sourceNodeIds, const std::vector<unsigned int>& targetNodeIds, const std::vector<double>& weights);
-  void addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight);
-  void addMultilayerInterLinks(const std::vector<unsigned int>& sourceLayerIds, const std::vector<unsigned int>& nodeIds, const std::vector<unsigned int>& targetLayerIds, const std::vector<double>& weights);
-
   double getMaxEntropy();
   NodeData getNodeData(int level, bool states);
   std::vector<LinkResult> getLinkResults() const;

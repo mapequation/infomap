@@ -30,13 +30,15 @@ from ._logging import apply_engine_log_overrides as _apply_engine_log_overrides
 from ._logging import disable_log, enable_log
 from ._logging import engine_log_routing as _engine_log_routing
 from ._logging import is_routed as _is_log_routed
-from ._network_input import add_bulk_links as _add_bulk_links
+from ._network_input import LINKS as _LINKS
+from ._network_input import MULTILAYER_INTER_LINKS as _MULTILAYER_INTER_LINKS
+from ._network_input import MULTILAYER_INTRA_LINKS as _MULTILAYER_INTRA_LINKS
+from ._network_input import MULTILAYER_LINKS as _MULTILAYER_LINKS
+from ._network_input import add_link as _add_link
+from ._network_input import add_links as _add_links
 from ._network_input import add_nodes as _add_nodes
 from ._network_input import add_state_nodes as _add_state_nodes
-from ._network_input import first_order_unpacker as _first_order_unpacker
-from ._network_input import flat_multilayer_unpacker as _flat_multilayer_unpacker
-from ._network_input import link_type_error as _link_type_error
-from ._network_input import paired_multilayer_unpacker as _paired_multilayer_unpacker
+from ._network_input import set_meta_data as _set_meta_data
 from ._network_input import set_names as _set_names
 from ._options import (
     _UNSET,
@@ -1470,15 +1472,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         target_id : int
         weight : float, optional
         """
-        try:
-            self._input.addLink(source_id, target_id, weight)
-        except (TypeError, OverflowError):
-            explained = _link_type_error(
-                "link", ((source_id,), (target_id,)), (weight,)
-            )
-            if explained is None:
-                raise
-            raise explained from None
+        _add_link(self._input, source_id, target_id, weight)
 
     def add_links(self, links: Any) -> None:
         """Add several links.
@@ -1510,18 +1504,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             2-dimensional with 2 or 3 columns, where the first two columns are
             source and target ids and the optional third column is link weight.
         """
-        _add_bulk_links(
-            links,
-            numpy_method=self._input.addLinksFromNumpy2D,
-            list_method=self._input.addLinks,
-            name="link",
-            valid_columns=(2, 3),
-            column_description="(source_id, target_id, [weight])",
-            valid_lengths=(2, 3),
-            unpack=_first_order_unpacker(),
-            length_description="2 or 3 values",
-            require_32_or_64_bit=True,
-        )
+        _add_links(self._input, links, _LINKS)
 
     def remove_link(self, source_id: int, target_id: int) -> bool:
         """Remove a link.
@@ -1698,19 +1681,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             ``(layer_id, source_node_id, target_node_id, [weight])``.
             NumPy arrays must be 2-dimensional with 3 or 4 columns.
         """
-        _add_bulk_links(
-            links,
-            numpy_method=self._input.addMultilayerIntraLinksFromNumpy2D,
-            list_method=self._input.addMultilayerIntraLinks,
-            name="multilayer intra-link",
-            valid_columns=(3, 4),
-            column_description="(layer_id, source_node_id, target_node_id, [weight])",
-            valid_lengths=(3, 4),
-            unpack=_flat_multilayer_unpacker(
-                ("layer_id", "source_node_id", "target_node_id"),
-            ),
-            length_description="3 or 4 values",
-        )
+        _add_links(self._input, links, _MULTILAYER_INTRA_LINKS)
 
     def add_multilayer_inter_link(
         self,
@@ -1787,19 +1758,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             ``(source_layer_id, node_id, target_layer_id, [weight])``.
             NumPy arrays must be 2-dimensional with 3 or 4 columns.
         """
-        _add_bulk_links(
-            links,
-            numpy_method=self._input.addMultilayerInterLinksFromNumpy2D,
-            list_method=self._input.addMultilayerInterLinks,
-            name="multilayer inter-link",
-            valid_columns=(3, 4),
-            column_description="(source_layer_id, node_id, target_layer_id, [weight])",
-            valid_lengths=(3, 4),
-            unpack=_flat_multilayer_unpacker(
-                ("source_layer_id", "node_id", "target_layer_id"),
-            ),
-            length_description="3 or 4 values",
-        )
+        _add_links(self._input, links, _MULTILAYER_INTER_LINKS)
 
     def add_multilayer_links(self, links: Any) -> None:
         """Add several multilayer links.
@@ -1829,20 +1788,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             ``(source_layer_id, source_node_id, target_layer_id,
             target_node_id, [weight])``.
         """
-        _add_bulk_links(
-            links,
-            numpy_method=self._input.addMultilayerLinksFromNumpy2D,
-            list_method=self._input.addMultilayerLinks,
-            name="multilayer link",
-            valid_columns=(4, 5),
-            column_description=(
-                "(source_layer_id, source_node_id, target_layer_id, "
-                "target_node_id, [weight])"
-            ),
-            valid_lengths=(2, 3),
-            unpack=_paired_multilayer_unpacker(),
-            length_description="2 or 3 values",
-        )
+        _add_links(self._input, links, _MULTILAYER_LINKS)
 
     def remove_multilayer_link(self):
         """Unsupported operation kept for interface parity.
@@ -1890,11 +1836,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             The meta category, when ``node_id`` is a single node id (ignored
             when ``node_id`` is a mapping).
         """
-        if meta_category is None and hasattr(node_id, "items"):
-            for nid, category in node_id.items():
-                self._input.addMetaData(nid, category)
-            return
-        self._input.addMetaData(node_id, meta_category)
+        _set_meta_data(self._input, node_id, meta_category)
 
     def add_networkx_graph(
         self,
@@ -2498,11 +2440,9 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
     def network(self):
         """Get the internal network.
 
-        An escape hatch, not the supported build surface. Mutating through it
-        bypasses this class, so the run's input file identity is not dropped
-        and the published artifacts keep naming a file that no longer
-        describes the network (#1026). Build with the ``add_*`` and
-        ``remove_*`` methods instead.
+        An escape hatch, not the supported build surface. Its functions do not
+        explain what is wrong with an id or a weight that they refuse. Build
+        with the ``add_*`` and ``remove_*`` methods instead.
         """
         return self._input.network
 

@@ -102,23 +102,8 @@ void Network::postProcessInputData()
   const NetworkSource sourceBefore = m_source;
   generateStateNetworkFromMultilayer();
 
-  if (!haveMemoryInput()) {
-    // If no memory input, add physical nodes as state nodes to not miss unconnected nodes.
-    // Only a weight given for the physical node replaces the state node's, so a
-    // weight set through addNode(id, weight) survives.
-    for (const auto& it : m_physNodes) {
-      const auto& physNode = it.second;
-      if (physNode.hasWeight) {
-        addNode(physNode.physId, physNode.weight);
-      } else {
-        addNodeIfNew(physNode.physId); // skips the m_nodes lookup for ids the links added
-      }
-    }
-    // The physical nodes now mirror the state nodes 1:1, and nothing reads
-    // m_physNodes' contents past this point (only numPhysicalNodes(), which is
-    // backed by a counter). Release it to cut the build peak.
-    releasePhysicalNodes();
-  }
+  if (!haveMemoryInput())
+    movePhysicalNodesToStateNodes();
   m_layerNodes.compact();
   m_source = sourceBefore;
 }
@@ -142,15 +127,7 @@ void Network::generateStateNetworkFromMultilayer()
   if (m_multilayerInput.layers.empty())
     return;
 
-  // The expansion takes its input apart
-  MultilayerInput input;
-  if (m_config.isCLI) {
-    std::swap(input, m_multilayerInput);
-  } else {
-    for (auto& layer : m_multilayerInput.layers)
-      layer.second.build();
-    input = m_multilayerInput;
-  }
+  MultilayerInput input = inputToExpand();
 
   m_haveSimulatedInterLayerLinks = input.interLinks.empty();
   if (m_config.isUndirectedFlow()) {
@@ -159,22 +136,7 @@ void Network::generateStateNetworkFromMultilayer()
     m_input.isDirected = true;
   }
   m_input.isExpanded = true;
-  m_isExpanding = true;
-  const auto endExpansion = [&] {
-    m_isExpanding = false;
-    m_nodesToWeigh.clear();
-    // The expansion adds its links between state nodes as well
-    m_input.haveStateLinks = !canExpandAgain;
-  };
-  try {
-    const auto numLinks = MultilayerExpansion(*this, input, m_config).expand();
-    m_numIntraLayerLinks += numLinks.intraLayer;
-    m_numInterLayerLinks += numLinks.interLayer;
-  } catch (...) {
-    endExpansion();
-    throw;
-  }
-  endExpansion();
+  addLinksExpandedFrom(input);
 
   if (canExpandAgain)
     std::swap(m_expandedInput, m_multilayerInput);
@@ -194,6 +156,59 @@ void Network::startExpansionOver()
   // Only the expansion by layer similarity gives its state nodes weights
   if (m_config.multilayerRelaxByJensenShannonDivergence || m_expandedWith.multilayerRelaxByJensenShannonDivergence)
     m_nodesToWeigh.insert(m_expandedNodes.begin(), m_expandedNodes.end());
+}
+
+MultilayerInput Network::inputToExpand()
+{
+  // The expansion takes its input apart, so a network that can be expanded again keeps a copy
+  MultilayerInput input;
+  if (m_config.isCLI) {
+    std::swap(input, m_multilayerInput);
+  } else {
+    for (auto& layer : m_multilayerInput.layers)
+      layer.second.build();
+    input = m_multilayerInput;
+  }
+  return input;
+}
+
+void Network::addLinksExpandedFrom(MultilayerInput& input)
+{
+  const bool hadStateLinks = m_input.haveStateLinks;
+  m_isExpanding = true;
+  const auto endExpansion = [&] {
+    m_isExpanding = false;
+    m_nodesToWeigh.clear();
+    // The expansion adds its links between state nodes as well
+    m_input.haveStateLinks = hadStateLinks;
+  };
+  try {
+    const auto numLinks = MultilayerExpansion(*this, input, m_config).expand();
+    m_numIntraLayerLinks += numLinks.intraLayer;
+    m_numInterLayerLinks += numLinks.interLayer;
+  } catch (...) {
+    endExpansion();
+    throw;
+  }
+  endExpansion();
+}
+
+void Network::movePhysicalNodesToStateNodes()
+{
+  // Only a weight given for the physical node replaces the state node's, so a
+  // weight set through addNode(id, weight) survives.
+  for (const auto& it : m_physNodes) {
+    const auto& physNode = it.second;
+    if (physNode.hasWeight) {
+      addNode(physNode.physId, physNode.weight);
+    } else {
+      addNodeIfNew(physNode.physId); // skips the m_nodes lookup for ids the links added
+    }
+  }
+  // The physical nodes now mirror the state nodes 1:1, and nothing reads
+  // m_physNodes' contents past this point (only numPhysicalNodes(), which is
+  // backed by a counter). Release it to cut the build peak.
+  releasePhysicalNodes();
 }
 
 void Network::readMetaData(const std::string& filename)
