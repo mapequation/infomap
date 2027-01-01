@@ -265,7 +265,7 @@ public:
   const Date& getStartDate() const { return m_run.startDate; }
   const Stopwatch& getElapsedTime() const { return m_run.elapsedTime; }
 
-  std::vector<InfoNode*>& activeNetwork() const { return m_search.activeNetwork(); }
+  const std::vector<InfoNode*>& activeNetwork() const { return m_search.activeNetwork(); }
 
   std::map<unsigned int, std::vector<unsigned int>> getMultilevelModules(bool states = false);
 

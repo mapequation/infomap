@@ -151,7 +151,7 @@ public:
   const PartitionTree& tree() const noexcept { return m_tree; }
 
   // The nodes that the optimizer moves, and the number of modules that it has them in
-  std::vector<InfoNode*>& activeNetwork() const noexcept { return *m_activeNetwork; }
+  const std::vector<InfoNode*>& activeNetwork() const noexcept { return *m_activeNetwork; }
   unsigned int numActiveModules() const { return m_optimizer->numActiveModules(); }
 
   // The codelength of those modules. That of the tree is in the tree.

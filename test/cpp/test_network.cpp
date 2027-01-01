@@ -813,7 +813,7 @@ TEST_CASE("The intra-layer links to a node are kept once in an undirected networ
         network.addMultilayerIntraLink(link[0], link[2], link[1], c.weightBack);
     }
     network.postProcessInputData();
-    network.ensureFinalized();
+    network.finalizeLinks();
     REQUIRE(network.haveImplicitLinks());
     const auto& links = network.implicitLinks();
     CHECK(links.isSymmetric == c.isSymmetric);
@@ -838,7 +838,7 @@ TEST_CASE("Simulated multilayer relaxation stores the intra-layer links only [fa
   Network network(Config("--silent --directed", false));
   addRelaxLayers(network);
   network.postProcessInputData();
-  network.ensureFinalized();
+  network.finalizeLinks();
 
   REQUIRE(network.haveImplicitLinks());
   const auto& links = network.implicitLinks();

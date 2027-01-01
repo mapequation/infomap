@@ -239,7 +239,7 @@ public:
   double getOneLevelCodelength() const noexcept { return m_oneLevelCodelength; }
 
   // The one-level codelength to compare the partition with
-  double referenceOneLevelCodelength() const { return objective().referenceOneLevelCodelength(getOneLevelCodelength()); }
+  double referenceOneLevelCodelength() const noexcept { return m_referenceOneLevelCodelength; }
 
   // How much shorter the codelength is than with one module, as a part of the latter
   double relativeCodelengthSavings() const
@@ -313,6 +313,7 @@ private:
   std::unique_ptr<MapEquationBase> m_objective;
   bool m_objectiveTermsAreForLeafNetwork = false;
   double m_oneLevelCodelength = 0.0;
+  double m_referenceOneLevelCodelength = 0.0;
   double m_hierarchicalCodelength = 0.0;
   double m_indexCodelengthOfTree = 0.0;
   bool m_haveIndexCodelengthOfTree = false;

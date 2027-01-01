@@ -56,7 +56,7 @@ public:
 
   void initNetwork(InfoNode& root) override;
 
-  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
+  void initPartition(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
   OldSideTerms hoistOldSide(InfoNode& current,
                             DeltaFlow& oldModuleDelta,
@@ -78,7 +78,7 @@ public:
                                     std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers) override;
 
-  void consolidateModules(std::vector<InfoNode*>& modules) override;
+  void consolidateModules(const std::vector<InfoNode*>& modules) override;
 
 private:
   double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
@@ -92,7 +92,7 @@ private:
 
   void initMetaNodes(InfoNode& root);
 
-  void initPartitionOfMetaNodes(std::vector<InfoNode*>& nodes);
+  void initPartitionOfMetaNodes(const std::vector<InfoNode*>& nodes);
 
   void updateMetaData(InfoNode& current, unsigned int oldModuleIndex, unsigned int bestModuleIndex);
 

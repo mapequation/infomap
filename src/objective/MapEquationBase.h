@@ -93,13 +93,13 @@ public:
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   virtual double getLossyRate() const { return 0.0; } // L_lossy (bits/step)
   virtual double getLossyDistortion() const { return 0.0; } // D = sum over noise modules of H_i
-  virtual double getOneLevelLossless() const { return 0.0; } // L_1 = H(p_alpha), independent of lambda
   // Whether a module of leaf nodes shares one codeword between them
   virtual bool isNoiseModule(const InfoNode& /*module*/) const { return false; }
 #endif
 
-  // The one-level codelength to compare a partition with, given that of this objective
-  virtual double referenceOneLevelCodelength(double oneLevelCodelength) const { return oneLevelCodelength; }
+  // The one-level codelength to compare a partition with, given that of this objective and the root
+  // of the leaf nodes
+  virtual double calcReferenceOneLevelCodelength(const InfoNode& /*root*/, double oneLevelCodelength) const { return oneLevelCodelength; }
 
   // ===================================================
   // IO
@@ -186,7 +186,7 @@ public:
   }
 
   // Start with each node in a module of its own
-  virtual void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
+  virtual void initPartition(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
   {
     calculateCodelengthTerms(nodes, moduleFlowData);
     calculateCodelengthFromCodelengthTerms();
@@ -197,7 +197,7 @@ public:
   // nodes there one at a time.
   virtual bool startsFromModules() const { return false; }
 
-  virtual void initPartitionFromModules(std::vector<InfoNode*>& /*nodes*/, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int /*numModules*/)
+  virtual void initPartitionFromModules(const std::vector<InfoNode*>& /*nodes*/, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int /*numModules*/)
   {
     calculateCodelengthTerms(moduleFlowData);
     calculateCodelengthFromCodelengthTerms();
@@ -225,7 +225,7 @@ public:
   virtual double plogpOfEnterFlow(const InfoNode& module) const { return infomath::plogp(module.data.enterFlow); }
 
   // Hand over what the objective keeps per module to the new module nodes
-  virtual void consolidateModules(std::vector<InfoNode*>& /*modules*/) {}
+  virtual void consolidateModules(const std::vector<InfoNode*>& /*modules*/) {}
 
 protected:
   MapEquationBase() = default;
@@ -240,7 +240,7 @@ protected:
 
   virtual double calcCodelengthOnModuleOfModules(const InfoNode& parent) const;
 
-  void calculateCodelengthTerms(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
+  void calculateCodelengthTerms(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
   // The terms for modules that hold more than one node each
   void calculateCodelengthTerms(const std::vector<ModuleFlowData>& moduleFlowData);

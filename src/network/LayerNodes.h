@@ -58,12 +58,8 @@ public:
   void add(LayerNode node, unsigned int stateId) { m_stateIds.emplace(keyOf(node), stateId); }
   void clear() noexcept { m_stateIds.clear(); }
 
-  // Free what only insertions need, and put the nodes in order, so that threads can read them
-  void compact()
-  {
-    m_stateIds.compact();
-    m_stateIds.begin();
-  }
+  // When the nodes are all there, so that threads can read them
+  void compact() const { m_stateIds.compact(); }
 
   // Call fn(layerNode, stateId) for each node
   template <typename Fn>

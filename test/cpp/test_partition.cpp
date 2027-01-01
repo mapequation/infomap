@@ -63,7 +63,7 @@ std::vector<unsigned int> childStateIds(const InfoNode& node)
   return ids;
 }
 
-std::map<EdgeKey, double> aggregatedInterModuleFlow(std::vector<InfoNode*>& nodes, bool undirected)
+std::map<EdgeKey, double> aggregatedInterModuleFlow(const std::vector<InfoNode*>& nodes, bool undirected)
 {
   std::map<EdgeKey, double> flows;
   for (auto* node : nodes) {

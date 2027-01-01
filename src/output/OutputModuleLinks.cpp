@@ -26,16 +26,16 @@ namespace {
   // Where a module sits in the tree. Reading its index or depth off the tree walks
   // the siblings at every level, which is too slow to do for each link.
   struct ModulePosition {
-    const ModulePosition* parent = nullptr; // null for the root
+    ModulePosition* parent = nullptr; // null for the root
     const InfoNode* module = nullptr;
     unsigned int childIndex = 0;
     unsigned int depth = 0;
-    mutable OutputModuleLinks* links = nullptr; // set by the first link within the module
+    OutputModuleLinks* links = nullptr; // set by the first link within the module
   };
 
   class ModulePositions {
   public:
-    const ModulePosition& at(const InfoNode* module)
+    ModulePosition& at(const InfoNode* module)
     {
       const auto known = m_positions.find(module);
       if (known != m_positions.end())
@@ -49,7 +49,7 @@ namespace {
 
       // Number all the siblings in one walk.
       const InfoNode& parentModule = *module->parent();
-      const auto& parent = at(&parentModule);
+      ModulePosition& parent = at(&parentModule);
       unsigned int index = 0;
       for (const InfoNode& sibling : parentModule) {
         auto& position = m_positions[&sibling];
@@ -92,7 +92,7 @@ namespace {
   }
 
   struct LeafPosition {
-    const ModulePosition* parent = nullptr;
+    ModulePosition* parent = nullptr;
     unsigned int childIndex = 0;
   };
 
@@ -175,8 +175,8 @@ OutputModuleLinksByPath aggregateModuleLinks(const PartitionResult& result, bool
   const auto addLink = [&](const LeafPosition& sourceLeaf, const LeafPosition& targetLeaf, double flow) {
     auto sourceChildIndex = sourceLeaf.childIndex;
     auto targetChildIndex = targetLeaf.childIndex;
-    const auto* sourceParent = sourceLeaf.parent;
-    const auto* targetParent = targetLeaf.parent;
+    auto* sourceParent = sourceLeaf.parent;
+    auto* targetParent = targetLeaf.parent;
 
     while (sourceParent != targetParent) {
       const bool stepSource = sourceParent->depth >= targetParent->depth;

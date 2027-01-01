@@ -37,14 +37,14 @@ void MemMapEquation::initNetwork(InfoNode& root)
   initPhysicalNodes(root);
 }
 
-void MemMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
+void MemMapEquation::initPartition(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   initPartitionOfPhysicalNodes(nodes);
   calculateNodeFlow_log_nodeFlow();
   Base::initPartition(nodes, moduleFlowData);
 }
 
-void MemMapEquation::initPartitionFromModules(std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules)
+void MemMapEquation::initPartitionFromModules(const std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules)
 {
   initPartitionOfPhysicalNodes(nodes);
   calculateNodeFlow_log_nodeFlow();
@@ -184,7 +184,7 @@ void MemMapEquation::initPhysicalNodes(InfoNode& root)
     addPhysicalNodesOfModules(root);
 }
 
-void MemMapEquation::initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes)
+void MemMapEquation::initPartitionOfPhysicalNodes(const std::vector<InfoNode*>& nodes)
 {
   Log(4) << "MemMapEquation::initPartitionOfPhysicalNodes()...\n";
   // Keep the memory of the lists, which a trial fills again many times
@@ -374,7 +374,7 @@ void MemMapEquation::updatePhysicalNodes(InfoNode& current, unsigned int oldModu
   });
 }
 
-void MemMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
+void MemMapEquation::consolidateModules(const std::vector<InfoNode*>& modules)
 {
   for (unsigned int i = 0; i < m_numPhysicalNodes; ++i) {
     ModuleToMemNodes& modToMemNodes = m_physToModuleToMemNodes[i];
