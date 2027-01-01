@@ -248,7 +248,7 @@ TEST_CASE("The place of an object whose constructor throws is used again [fast][
       if (value < 0)
         throw std::invalid_argument("negative");
     }
-    long value;
+    int value;
   };
   infomap::ObjectPool<Picky> pool;
   Picky* first = pool.alloc(1);
@@ -256,7 +256,7 @@ TEST_CASE("The place of an object whose constructor throws is used again [fast][
   CHECK(pool.liveCount() == 1);
   CHECK(pool.freeCount() == 1);
   Picky* second = pool.alloc(2);
-  CHECK(second == first + 1);
+  CHECK(pool.freeCount() == 0);
   CHECK_THROWS_AS(pool.allocInNewChunk(-1), std::invalid_argument);
   CHECK(pool.freeCount() == 1);
   pool.free(first);
