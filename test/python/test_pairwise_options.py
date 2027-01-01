@@ -63,8 +63,7 @@ anything else, so its pair is left out of the array and checked on its own
 
 - ``precomputed`` flow on multilayer input, which has no field for state flow;
 - ``--regularized`` on multilayer input, which needs a build with
-  ``FEATURES=regularized-multilayer`` and is refused for ``*Multilayer`` input
-  in any build.
+  ``FEATURES=regularized-multilayer``.
 
 Some are refused per network rather than per pair:
 
@@ -102,7 +101,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from flattening import flattenings
-from infomap import Infomap, Options
+from infomap import Infomap, Options, build_info
 from infomap._logging import engine_log_routing
 from infomap.errors import InfomapError, _translate_engine_errors
 from infomap.result import build_result
@@ -150,8 +149,7 @@ REFUSED_PAIRS = {
         "Missing node flow",
         0,
     ),
-    # Needs FEATURES=regularized-multilayer for *Intra/*Inter input, so it is shown
-    # on *Multilayer input, which is refused in any build.
+    # Runs in a build with FEATURES=regularized-multilayer
     (("network", "multilayer"), ("regularized", True)): (
         "Regularized multilayer flow requires",
         1,
@@ -933,6 +931,10 @@ def test_covering_array_holds_every_allowed_pair():
 )
 def test_refused_pair(pair, refusal, networks):
     (fa, a), (fb, b) = pair
+    if ("regularized", True) in pair and (
+        "regularized-multilayer" in build_info()["enabled_features"]
+    ):
+        pytest.skip("this build has the regularized multilayer flow")
     message, network = refusal
     row = {name: levels[0] for name, levels in FACTORS.items()} | {fa: a, fb: b}
     net = networks[row["network"]][network]

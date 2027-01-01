@@ -259,6 +259,7 @@ void StateNetwork::clear()
   m_numPhysicalNodesFound = 0;
   m_physNodesAreReleased = false;
   m_bipartiteStartId = 0;
+  m_interLayerPriorWeight = 0.0;
   m_layers.clear();
 }
 
