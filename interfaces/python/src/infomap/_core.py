@@ -63,20 +63,9 @@ def _with_owner(proxy, owner):
     return proxy
 
 
-# The columns of the engine's node table, in the order it hands them over, with
-# their C types (``unsigned int`` and ``double``) as ``array`` typecodes.
-_NODE_COLUMNS = {
-    "node_id": "I",
-    "state_id": "I",
-    "module_id": "I",
-    "flow": "d",
-    "depth": "I",
-    "layer_id": "I",
-    "child_index": "I",
-    "modular_centrality": "d",
-    "path_flat": "I",
-    "path_len": "I",
-}
+def _arrays(columns):
+    """The columns of an engine table as ``array`` objects of the engine's own C types."""
+    return {name: array(*column) for name, column in columns.items()}
 
 
 class NetworkInput:
@@ -152,22 +141,13 @@ class Core:
         bulk-extraction entry point for ``Result``; mirrors the iterator choice
         of the legacy per-node accessors.
         """
-        columns = self._im.nodeColumns(level, states)
-        return SimpleNamespace(
-            **{
-                name: array(typecode, column)
-                for (name, typecode), column in zip(
-                    _NODE_COLUMNS.items(), columns, strict=True
-                )
-            }
-        )
+        return SimpleNamespace(**_arrays(self._im.nodeColumns(level, states)))
 
     def get_link_columns(self, flow=False):
         """The links as ``(source, target, weight)`` columns, or with their flow
         as the third, ordered by source and target id. ``array`` objects, as in
         ``get_node_data``."""
-        sources, targets, values = self._im.linkColumns(flow)
-        return array("I", sources), array("I", targets), array("d", values)
+        return tuple(_arrays(self._im.linkColumns(flow)).values())
 
     def __getattr__(self, name: str) -> Any:
         # Only called for attributes missing on Core itself. Guard against
