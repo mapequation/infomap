@@ -23,7 +23,8 @@
 
 namespace infomap {
 
-// Wrapper class for the Python API
+// Infomap for a program that uses it as a library. Python and R have it as their engine, and build
+// the network with the functions of Network and those in network/NetworkColumns.h.
 struct InfomapWrapper : public InfomapBase {
 public:
   InfomapWrapper() {}
@@ -36,7 +37,6 @@ public:
   // Wrapper methods
   // ===================================================
 
-  // Python builds the network itself, with the functions of Network
   void readInputData(std::string filename = "", bool accumulate = true) { m_network.readInputData(std::move(filename), accumulate); }
 
   bool removeLink(unsigned int sourceId, unsigned int targetId) { return m_network.removeLink(sourceId, targetId); }
@@ -47,23 +47,13 @@ public:
   void addNode(unsigned int id, std::string name) { m_network.addNode(id, std::move(name)); }
   void addNode(unsigned int id, double weight) { m_network.addNode(id, weight); }
   void addNode(unsigned int id, std::string name, double weight) { m_network.addNode(id, std::move(name), weight); }
-  // The functions that take columns are in network/NetworkColumns.h
-  void addNodes(const std::vector<unsigned int>& ids) { infomap::addNodes(m_network, ids); }
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names) { infomap::addNodes(m_network, ids, names); }
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<double>& weights) { infomap::addNodes(m_network, ids, weights); }
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names, const std::vector<double>& weights) { infomap::addNodes(m_network, ids, names, weights); }
 
   void addName(unsigned int id, const std::string& name) { m_network.addName(id, name); }
-  void addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names) { infomap::addNames(m_network, ids, names); }
   void addPhysicalNode(unsigned int id, const std::string& name = "") { m_network.addPhysicalNode(id, name); }
   void addStateNode(unsigned int id, unsigned int physId) { m_network.addStateNode(id, physId); }
   void addStateNode(unsigned int id, unsigned int physId, std::string name) { m_network.addStateNode(id, physId, std::move(name)); }
   void addStateNode(unsigned int id, unsigned int physId, double weight) { m_network.addStateNode(id, physId, weight); }
   void addStateNode(unsigned int id, unsigned int physId, std::string name, double weight) { m_network.addStateNode(id, physId, std::move(name), weight); }
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds) { infomap::addStateNodes(m_network, ids, physIds); }
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names) { infomap::addStateNodes(m_network, ids, physIds, names); }
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<double>& weights) { infomap::addStateNodes(m_network, ids, physIds, weights); }
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names, const std::vector<double>& weights) { infomap::addStateNodes(m_network, ids, physIds, names, weights); }
 
   void addLink(unsigned int sourceId, unsigned int targetId, double weight = 1.0) { m_network.addLink(sourceId, targetId, weight); }
   void addLink(unsigned int sourceId, unsigned int targetId, unsigned long weight) { m_network.addLink(sourceId, targetId, weight); }

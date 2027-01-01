@@ -1884,6 +1884,20 @@ struct MultilayerFlowResult {
   bool factored = false;
 };
 
+// The columns list the links as the map does, also when the network lists them in another order
+void checkLinkColumns(const infomap::LinkColumns& columns, const std::map<std::pair<unsigned int, unsigned int>, double>& links)
+{
+  infomap::LinkColumns expected;
+  for (const auto& link : links) {
+    expected.source.push_back(link.first.first);
+    expected.target.push_back(link.first.second);
+    expected.value.push_back(link.second);
+  }
+  CHECK(columns.source == expected.source);
+  CHECK(columns.target == expected.target);
+  CHECK(columns.value == expected.value);
+}
+
 MultilayerFlowResult multilayerFlow(const std::string& flags, const std::vector<MultilayerIntraLink>& intraLinks)
 {
   InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level " + flags));
@@ -1900,6 +1914,8 @@ MultilayerFlowResult multilayerFlow(const std::string& flags, const std::vector<
   }
   result.linkWeights = im.getLinks(false);
   result.linkFlows = im.getLinks(true);
+  checkLinkColumns(infomap::linkValueColumns(im.network()), result.linkWeights);
+  checkLinkColumns(infomap::linkFlowColumns(im.network(), im.flow()), result.linkFlows);
   result.codelength = im.codelength();
   result.factored = im.network().haveImplicitLinks();
   return result;
