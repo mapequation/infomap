@@ -38,6 +38,8 @@ void observeCodebook(const PartitionTree& tree, const InfoNode& module, double c
 #else
 
 inline void checkInvariants(const PartitionTree& /*tree*/, const char* /*phase*/) {}
+inline void checkCodelength(const PartitionTree& /*tree*/, double /*tracked*/, double /*priced*/, const char* /*phase*/) {}
+inline void checkPartitionCodelength(const PartitionTree& /*tree*/) {}
 inline void observeStart(const PartitionTree& /*tree*/) {}
 inline void observeStartWithin(const PartitionTree& /*tree*/, const InfoNode& /*parent*/, bool /*nodesAreModules*/, bool /*onlyLinked*/) {}
 inline void observeTree(const PartitionTree& /*tree*/, double /*codelength*/, const char* /*phase*/) {}
