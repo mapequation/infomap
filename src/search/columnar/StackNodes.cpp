@@ -37,7 +37,7 @@ namespace {
     for (unsigned int leaf = 0; leaf < tree.numLeafNodes(); ++leaf) {
       modules.assign(1, leafPlace);
       modulesFromLowest(static_cast<int>(leaf), modules);
-      paths.emplace_back(tree.leafIds().stateId(leaf), std::vector<unsigned int>(modules.rbegin(), modules.rend()));
+      paths.push_back({ tree.leafIds().stateId(leaf), Path(modules.rbegin(), modules.rend()) });
     }
     return paths;
   }
@@ -65,10 +65,10 @@ ModulePaths modulePathsOf(const NodePaths& nodePaths, const PartitionTree& tree)
 
   ModulePaths paths(tree.numLeafNodes());
   for (const auto& node : nodePaths) {
-    const auto leaf = leafOfState.find(node.first);
-    if (leaf == leafOfState.end() || node.second.size() < 2)
+    const auto leaf = leafOfState.find(node.nodeId);
+    if (leaf == leafOfState.end() || node.path.size() < 2)
       return {};
-    paths[leaf->second].assign(node.second.begin(), node.second.end() - 1);
+    paths[leaf->second].assign(node.path.begin(), node.path.end() - 1);
   }
   const bool isAnyMissing = std::any_of(paths.begin(), paths.end(), [](const std::vector<int>& path) { return path.empty(); });
   return isAnyMissing ? ModulePaths() : paths;

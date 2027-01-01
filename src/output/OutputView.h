@@ -55,7 +55,7 @@ struct OutputModuleRow {
   double exitFlow = 0.0;
   unsigned int numChildren = 0;
   double codelength = 0.0;
-  const OutputModuleLinkFlows& links;
+  const OutputModuleLinks& links;
 };
 
 class OutputView {
@@ -81,7 +81,7 @@ public:
   // OutputModuleRow::links is valid only for the duration of the callback.
   void forEachModule(const ModuleCallback& callback);
 
-  OutputModuleLinks moduleLinks() const { return aggregateModuleLinks(m_result, isHigherOrderPhysicalLevel()); }
+  OutputModuleLinksByPath moduleLinks() const { return aggregateModuleLinks(m_result, isHigherOrderPhysicalLevel()); }
 
 private:
   bool shouldIncludeLeaf(const ResultNode& node, OutputLeafPolicy filter) const;

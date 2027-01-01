@@ -14,9 +14,11 @@
 #include "../utils/format.h"
 
 #include <algorithm>
+#include <array>
 #include <iomanip>
 #include <ostream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace infomap {
@@ -57,6 +59,33 @@ namespace {
     }
   }
 
+  // The columns of the table, as text
+  using Row = std::array<std::string, 7>;
+
+  Row makeRow(std::string name, const PerLevelStat& stat, double codelength, std::string averageChildDegree)
+  {
+    return { {
+        std::move(name),
+        fmt::to_string(stat.numModules),
+        fmt::to_string(stat.numLeafNodes),
+        std::move(averageChildDegree),
+        Console::fixed(stat.indexLength),
+        Console::fixed(stat.leafLength),
+        Console::fixed(codelength),
+    } };
+  }
+
+  void printRow(const Row& row, std::ostream& out)
+  {
+    out << "  " << std::setw(5) << row[0]
+        << "  " << std::setw(7) << row[1]
+        << "  " << std::setw(6) << row[2]
+        << "  " << std::setw(12) << row[3]
+        << "  " << std::setw(11) << row[4]
+        << "  " << std::setw(9) << row[5]
+        << "  " << std::setw(10) << row[6] << "\n";
+  }
+
 } // namespace
 
 std::vector<PerLevelStat> perLevelCodelength(const InfoNode& root)
@@ -68,58 +97,26 @@ std::vector<PerLevelStat> perLevelCodelength(const InfoNode& root)
 
 void printPerLevelCodelength(const std::vector<PerLevelStat>& levels, std::ostream& out)
 {
-  unsigned int numLevels = static_cast<unsigned int>(levels.size());
-
-  std::vector<std::vector<std::string>> rows;
-  rows.reserve(numLevels + 1);
-  unsigned int sumNumModules = 0;
-  unsigned int sumNumLeafNodes = 0;
-  double sumAverageChildDegree = 0.0;
-  double sumIndexLengths = 0.0;
-  double sumLeafLengths = 0.0;
-  double sumCodelengths = 0.0;
-  for (unsigned int i = 0; i < numLevels; ++i) {
-    double averageChildDegree = levels[i].numNodes();
-    if (i > 0 && levels[i - 1].numModules > 0) {
-      averageChildDegree = levels[i].numNodes() * 1.0 / levels[i - 1].numModules;
-    }
-    sumNumModules += levels[i].numModules;
-    sumNumLeafNodes += levels[i].numLeafNodes;
-    sumAverageChildDegree += averageChildDegree * levels[i].numNodes();
-    sumIndexLengths += levels[i].indexLength;
-    sumLeafLengths += levels[i].leafLength;
-    sumCodelengths += levels[i].codelength();
-    rows.push_back({
-        fmt::to_string(i + 1),
-        fmt::to_string(levels[i].numModules),
-        fmt::to_string(levels[i].numLeafNodes),
-        text::toPrecision(averageChildDegree, 2, true),
-        Console::fixed(levels[i].indexLength),
-        Console::fixed(levels[i].leafLength),
-        Console::fixed(levels[i].codelength()),
-    });
-  }
-  const unsigned int sumNumNodes = sumNumModules + sumNumLeafNodes;
-  rows.push_back({
-      "Total",
-      fmt::to_string(sumNumModules),
-      fmt::to_string(sumNumLeafNodes),
-      sumNumNodes > 0 ? text::toPrecision(sumAverageChildDegree / sumNumNodes, 2, true) : "0",
-      Console::fixed(sumIndexLengths),
-      Console::fixed(sumLeafLengths),
-      Console::fixed(sumCodelengths),
-  });
   out << "\nLevels\n";
   out << "  Level  Modules  Leaves  Avg children  Module bits  Leaf bits  Total bits\n";
-  for (const auto& row : rows) {
-    out << "  " << std::setw(5) << row[0]
-        << "  " << std::setw(7) << row[1]
-        << "  " << std::setw(6) << row[2]
-        << "  " << std::setw(12) << row[3]
-        << "  " << std::setw(11) << row[4]
-        << "  " << std::setw(9) << row[5]
-        << "  " << std::setw(10) << row[6] << "\n";
+
+  PerLevelStat total;
+  double codelength = 0.0;
+  double sumAverageChildDegree = 0.0;
+  for (std::size_t i = 0; i < levels.size(); ++i) {
+    const auto& level = levels[i];
+    const unsigned int numParents = i > 0 && levels[i - 1].numModules > 0 ? levels[i - 1].numModules : 1;
+    const double averageChildDegree = static_cast<double>(level.numNodes()) / numParents;
+    printRow(makeRow(fmt::to_string(i + 1), level, level.codelength(), text::toFixed(averageChildDegree, 2)), out);
+
+    total.numModules += level.numModules;
+    total.numLeafNodes += level.numLeafNodes;
+    total.indexLength += level.indexLength;
+    total.leafLength += level.leafLength;
+    codelength += level.codelength();
+    sumAverageChildDegree += averageChildDegree * level.numNodes();
   }
+  printRow(makeRow("Total", total, codelength, total.numNodes() > 0 ? text::toFixed(sumAverageChildDegree / total.numNodes(), 2) : "0"), out);
 }
 
 } // namespace infomap

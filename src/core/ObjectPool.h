@@ -32,7 +32,8 @@ namespace infomap {
  * Chunks are never reallocated, so any pointer returned by alloc() stays valid
  * until that object is free()d (or the pool is destroyed). Objects are
  * placement-constructed on alloc and their destructor is run on free; freed
- * slots are recycled via an explicit free list.
+ * slots are recycled via a free list that lies in the slots themselves, so to free
+ * an object takes no memory and cannot fail.
  *
  * Teardown contract: by the time the pool is destroyed, every object must have
  * been free()d already (the owner reclaims its whole object graph first). The
@@ -44,16 +45,22 @@ namespace infomap {
  * its own pools, which gives every parallel partition/trial worker a private,
  * lock-free allocator. Do NOT share one pool across instances that may run
  * concurrently (e.g. parallel recursive search) — concurrent alloc/free
- * races on m_chunks/m_free and corrupts the heap. Making it shareable would
+ * races on m_chunks/m_firstFree and corrupts the heap. Making it shareable would
  * require locking every alloc/free, serializing the hot path and negating the
  * point of the per-instance design.
  */
 template <typename T>
 class ObjectPool {
   // Chunk storage comes from operator new[], which only guarantees alignment
-  // for ordinary types. The slot arithmetic below relies on that guarantee.
+  // for ordinary types.
   static_assert(alignof(T) <= alignof(std::max_align_t),
                 "ObjectPool does not support over-aligned types");
+
+  // Room for an object, or while there is none for the place of the slot that was freed before it
+  union Slot {
+    Slot* nextFree;
+    alignas(T) unsigned char object[sizeof(T)];
+  };
 
   // A small initial chunk keeps the many tiny per-module sub-searches
   // (each with its own node pool) close to their real footprint —
@@ -65,27 +72,23 @@ class ObjectPool {
   static constexpr std::size_t kMaxChunk = 1024;
 
   struct Chunk {
-    std::unique_ptr<unsigned char[]> storage;
+    std::unique_ptr<Slot[]> slots;
     std::size_t capacity = 0;
     std::size_t used = 0;
 
     explicit Chunk(std::size_t cap)
-        : storage(new unsigned char[cap * sizeof(T)]), capacity(cap)
+        : slots(new Slot[cap]), capacity(cap) // Not make_unique, which would write to all of it
     {
-      adviseHugePages(storage.get(), cap * sizeof(T));
-    }
-
-    T* slot(std::size_t i) noexcept
-    {
-      return reinterpret_cast<T*>(storage.get() + i * sizeof(T));
+      adviseHugePages(slots.get(), cap * sizeof(Slot));
     }
   };
 
   std::vector<Chunk> m_chunks;
-  std::vector<T*> m_free;
+  Slot* m_firstFree = nullptr; // The last one freed
+  std::size_t m_freeCount = 0;
   std::size_t m_liveCount = 0;
 
-  T* nextRawSlot()
+  Slot* nextRawSlot()
   {
     if (m_chunks.empty() || m_chunks.back().used == m_chunks.back().capacity) {
       std::size_t cap = m_chunks.empty()
@@ -94,7 +97,36 @@ class ObjectPool {
       m_chunks.emplace_back(cap);
     }
     Chunk& c = m_chunks.back();
-    return c.slot(c.used++);
+    return &c.slots[c.used++];
+  }
+
+  Slot* takeFreeSlot() noexcept
+  {
+    Slot* slot = m_firstFree;
+    m_firstFree = slot->nextFree;
+    --m_freeCount;
+    return slot;
+  }
+
+  void addFreeSlot(void* place) noexcept
+  {
+    Slot* slot = ::new (place) Slot;
+    slot->nextFree = m_firstFree;
+    m_firstFree = slot;
+    ++m_freeCount;
+  }
+
+  template <typename... Args>
+  T* construct(void* place, Args&&... args)
+  {
+    try {
+      T* obj = ::new (place) T(std::forward<Args>(args)...);
+      ++m_liveCount;
+      return obj;
+    } catch (...) {
+      addFreeSlot(place);
+      throw;
+    }
   }
 
 public:
@@ -113,16 +145,8 @@ public:
   template <typename... Args>
   T* alloc(Args&&... args)
   {
-    T* slot;
-    if (!m_free.empty()) {
-      slot = m_free.back();
-      m_free.pop_back();
-    } else {
-      slot = nextRawSlot();
-    }
-    T* obj = ::new (static_cast<void*>(slot)) T(std::forward<Args>(args)...);
-    ++m_liveCount;
-    return obj;
+    Slot* place = m_firstFree != nullptr ? takeFreeSlot() : nextRawSlot();
+    return construct(place, std::forward<Args>(args)...);
   }
 
   void free(T* obj) noexcept
@@ -131,7 +155,7 @@ public:
       return;
     assert(m_liveCount > 0 && "ObjectPool::free without a matching alloc (double free?)");
     obj->~T();
-    m_free.push_back(obj);
+    addFreeSlot(obj);
     --m_liveCount;
   }
 
@@ -142,7 +166,7 @@ public:
   // most impactful for the swarm of small pools of sub-searches.
   void reserve(std::size_t n)
   {
-    std::size_t available = m_free.size();
+    std::size_t available = m_freeCount;
     if (!m_chunks.empty())
       available += m_chunks.back().capacity - m_chunks.back().used;
     if (available >= n)
@@ -150,7 +174,7 @@ public:
     // Appending a chunk strands the current back chunk's unused tail
     // (allocations only come from the back chunk), so size the new chunk
     // against the free list alone to actually guarantee room for n.
-    m_chunks.emplace_back(n - m_free.size());
+    m_chunks.emplace_back(n - m_freeCount);
   }
 
   // Room for n objects side by side in a chunk of their own, for allocInNewChunk()
@@ -160,9 +184,7 @@ public:
   template <typename... Args>
   T* allocInNewChunk(Args&&... args)
   {
-    T* obj = ::new (static_cast<void*>(nextRawSlot())) T(std::forward<Args>(args)...);
-    ++m_liveCount;
-    return obj;
+    return construct(nextRawSlot(), std::forward<Args>(args)...);
   }
 
   // Give back the memory of the chunks where every object has been freed
@@ -171,28 +193,39 @@ public:
     std::vector<std::size_t> numFree(m_chunks.size(), 0);
     std::vector<std::size_t> byAddress(m_chunks.size());
     std::iota(byAddress.begin(), byAddress.end(), std::size_t { 0 });
-    std::sort(byAddress.begin(), byAddress.end(), [this](std::size_t a, std::size_t b) { return std::less<const T*>()(m_chunks[a].slot(0), m_chunks[b].slot(0)); });
-    const auto chunkIndexOf = [&](const T* object) {
-      const auto next = std::upper_bound(byAddress.begin(), byAddress.end(), object, [this](const T* o, std::size_t i) { return std::less<const T*>()(o, m_chunks[i].slot(0)); });
+    const std::less<const Slot*> isBefore;
+    std::sort(byAddress.begin(), byAddress.end(), [&](std::size_t a, std::size_t b) { return isBefore(m_chunks[a].slots.get(), m_chunks[b].slots.get()); });
+    const auto chunkIndexOf = [&](const Slot* slot) {
+      const auto next = std::upper_bound(byAddress.begin(), byAddress.end(), slot, [&](const Slot* address, std::size_t i) { return isBefore(address, m_chunks[i].slots.get()); });
       return *(next - 1);
     };
-    for (const T* slot : m_free)
+    for (const Slot* slot = m_firstFree; slot != nullptr; slot = slot->nextFree)
       ++numFree[chunkIndexOf(slot)];
     const auto isEmpty = [&](std::size_t i) { return numFree[i] == m_chunks[i].used; };
 
-    std::vector<T*> keptFree;
-    std::copy_if(m_free.begin(), m_free.end(), std::back_inserter(keptFree), [&](const T* slot) { return !isEmpty(chunkIndexOf(slot)); });
-    std::vector<Chunk> keptChunks;
-    for (std::size_t i = 0; i < m_chunks.size(); ++i) {
-      if (!isEmpty(i))
-        keptChunks.push_back(std::move(m_chunks[i]));
+    // Take the slots of those chunks out of the list, and keep the order of the others. From here
+    // on nothing can throw.
+    for (Slot** link = &m_firstFree; *link != nullptr;) {
+      if (isEmpty(chunkIndexOf(*link))) {
+        *link = (*link)->nextFree;
+        --m_freeCount;
+      } else {
+        link = &(*link)->nextFree;
+      }
     }
-    m_free = std::move(keptFree);
-    m_chunks = std::move(keptChunks);
+    std::size_t numKept = 0;
+    for (std::size_t i = 0; i < m_chunks.size(); ++i) {
+      if (isEmpty(i))
+        continue;
+      if (i != numKept)
+        m_chunks[numKept] = std::move(m_chunks[i]);
+      ++numKept;
+    }
+    m_chunks.erase(m_chunks.begin() + static_cast<std::ptrdiff_t>(numKept), m_chunks.end());
   }
 
   std::size_t liveCount() const noexcept { return m_liveCount; }
-  std::size_t freeCount() const noexcept { return m_free.size(); }
+  std::size_t freeCount() const noexcept { return m_freeCount; }
   std::size_t chunkCount() const noexcept { return m_chunks.size(); }
 };
 

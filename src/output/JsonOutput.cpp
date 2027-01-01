@@ -160,14 +160,14 @@ namespace {
     });
   }
 
-  void writeModuleLinks(const OutputModuleLinkFlows& links, std::ostream& out)
+  void writeModuleLinks(const OutputModuleLinks& links, std::ostream& out)
   {
     JsonRowWriter link(out);
     for (const auto& moduleLink : links) {
       link.beginRow();
-      link.field("source", moduleLink.first.first);
-      link.field("target", moduleLink.first.second);
-      link.field("flow", sixDigits(moduleLink.second));
+      link.field("source", moduleLink.source);
+      link.field("target", moduleLink.target);
+      link.field("flow", sixDigits(moduleLink.flow));
       link.endRow();
     }
   }

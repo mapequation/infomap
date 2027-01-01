@@ -17,12 +17,14 @@
 #include "../../utils/FaultInjection.h"
 #include "../../utils/Log.h"
 #include "../../utils/ThreadConfig.h"
+#include "../../utils/format.h"
 
 #include <algorithm>
 #include <exception>
 #include <memory>
 #include <numeric>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -99,6 +101,15 @@ namespace {
     return bottom;
   }
 
+  // The codelength that a search within a module gave its sub-modules, and a record for each
+  void recordSubModules(ModuleRecord& record, PartitionTree& subTree)
+  {
+    record.leafCodelength = 0.0;
+    record.moduleCodelength = subTree.getHierarchicalCodelength() - subTree.root().codelength();
+    record.subModuleFlow = topModules(subTree.root()).flow;
+    record.subModules.resize(subTree.numTopModules());
+  }
+
   // The places of the modules with the largest first. The threads then do not wait for one of
   // them at the end.
   std::vector<std::size_t> orderLargestFirst(const std::vector<InfoNode*>& modules)
@@ -117,6 +128,20 @@ namespace {
     return module.childDegree() > 2 && !subModules.keptWhole(module);
   }
 
+#if INFOMAP_CHECK_INVARIANTS
+  // The sub-modules were kept for the codelength that the search gave them, so they must price to
+  // it in the tree
+  void checkSubModules(const PartitionTree& tree, const InfoNode& module, const std::vector<InfoNode*>& subModules, double codelengthOfSearch)
+  {
+    double codelength = module.codelength();
+    for (const InfoNode* subModule : subModules)
+      codelength += tree.calcCodelength(*subModule);
+    checkCodelength(tree, codelengthOfSearch, codelength, "keeping a sub-partition");
+  }
+#else
+  void checkSubModules(const PartitionTree& /*tree*/, const InfoNode& /*module*/, const std::vector<InfoNode*>& /*subModules*/, double /*codelengthOfSearch*/) {}
+#endif
+
   /**
    * Searches within modules, and within the modules that it finds there.
    *
@@ -130,6 +155,9 @@ namespace {
     void search(const ModulesToSearch& start, std::vector<ModuleRecord>& records) const;
 
   private:
+    // Start the tasks of search() and wait for all of them to end
+    void runPartitionTasks(const ModulesToSearch& start, const std::vector<std::size_t>& order, std::vector<ModuleRecord>& records) const;
+
     // Search within each module in the order given, each with its own record. Those with fewer
     // children than minChildDegree get no task of their own.
     void spawnPartitionTasks(const std::vector<InfoNode*>& modules, const std::vector<std::size_t>& order, unsigned int level, std::vector<ModuleRecord>& records, unsigned int minChildDegree) const noexcept;
@@ -139,6 +167,8 @@ namespace {
 
     // Search for modules within a module, and then within those
     void partitionModule(InfoNode& module, unsigned int level, ModuleRecord& record) const;
+
+    std::unique_ptr<PartitionSearch> searchWithin(InfoNode& module) const;
 
     bool isBetterWithSubModules(const InfoNode& module, const PartitionTree& subTree, unsigned int subModuleLevel) const;
 
@@ -151,10 +181,6 @@ namespace {
     const Config& m_config;
   };
 
-  // Every module is a task, which starts a task for each of the sub-modules it finds. The threads
-  // then go on from the branches that are done to those that are not, and never wait for a level.
-  // A search within a module takes its random numbers from the seed of the run, so what it finds
-  // does not depend on the order.
   void RecursiveSearch::search(const ModulesToSearch& start, std::vector<ModuleRecord>& records) const
   {
     const bool shouldSilence = m_search.isMainSearch() && !Log::isThreadMuted();
@@ -162,8 +188,21 @@ namespace {
     if (shouldSilence)
       Log::setSilent(true);
 
-    // Sorted here, since it takes memory and no exception may leave a parallel region
-    const auto order = orderLargestFirst(start.modules);
+    runPartitionTasks(start, orderLargestFirst(start.modules), records);
+
+    restoreSilent.restore();
+    rethrowFirstError(records);
+    m_search.throwIfInterrupted();
+  }
+
+  // Every module is a task, which starts a task for each of the sub-modules it finds. The threads
+  // then go on from the branches that are done to those that are not, and never wait for a level.
+  // A search within a module takes its random numbers from the seed of the run, so what it finds
+  // does not depend on the order.
+  //
+  // The order is given, as sorting takes memory and no exception may leave a parallel region.
+  void RecursiveSearch::runPartitionTasks(const ModulesToSearch& start, const std::vector<std::size_t>& order, std::vector<ModuleRecord>& records) const
+  {
 #ifdef _OPENMP
     if (omp_in_parallel()) {
       // A trial beside others. Its tasks go to the threads that have no trial left.
@@ -180,10 +219,6 @@ namespace {
 #else
     spawnPartitionTasks(start.modules, order, start.level, records, 0);
 #endif
-
-    restoreSilent.restore();
-    rethrowFirstError(records);
-    m_search.throwIfInterrupted();
   }
 
   // Does nothing but spawn, as test/tsan.supp hides what ThreadSanitizer reports in here
@@ -227,13 +262,7 @@ namespace {
     if (m_search.isInterruptRequested() || !canHaveSubModules(module, m_subModules))
       return;
 
-    faultinjection::inject(faultinjection::Site::RecursiveSubNetwork);
-    auto subSearch = m_search.makeSubSearch();
-    subSearch->initSubNetwork(m_tree, module);
-    // Two-level partition and super modules, without the recursion
-    subSearch->getConfig().onlySuperModules = true;
-    subSearch->run();
-
+    auto subSearch = searchWithin(module);
     // The two that are compared
     observeCodebook(m_tree, module, module.codelength(), "the module before a search within it");
     observeTree(subSearch->tree(), subSearch->tree().getHierarchicalCodelength(), "the search within a module");
@@ -242,28 +271,26 @@ namespace {
       return;
     }
 
-    record.leafCodelength = 0.0;
-    record.moduleCodelength = subSearch->tree().getHierarchicalCodelength() - subSearch->tree().root().codelength();
-    record.subModuleFlow = topModules(subSearch->tree().root()).flow;
-    record.subModules.resize(subSearch->tree().numTopModules());
-#if INFOMAP_CHECK_INVARIANTS
+    recordSubModules(record, subSearch->tree());
     const double codelengthOfSearch = subSearch->tree().getHierarchicalCodelength();
-#endif
     // The search is freed here, and not when the recursion within its modules ends
     const auto subModules = moveIntoSubModules(module, std::move(subSearch));
     module.setCodelength(m_tree.calcCodelength(module));
     record.indexCodelength = module.codelength();
-
-#if INFOMAP_CHECK_INVARIANTS
-    // The sub-modules were kept for the codelength that the search gave them, so they must price
-    // to it here
-    double codelengthHere = record.indexCodelength;
-    for (const InfoNode* subModule : subModules)
-      codelengthHere += m_tree.calcCodelength(*subModule);
-    checkCodelength(m_tree, codelengthOfSearch, codelengthHere, "keeping a sub-partition");
-#endif
+    checkSubModules(m_tree, module, subModules, codelengthOfSearch);
 
     spawnPartitionTasks(subModules, orderLargestFirst(subModules), level + 1, record.subModules, minChildDegreeForTask);
+  }
+
+  std::unique_ptr<PartitionSearch> RecursiveSearch::searchWithin(InfoNode& module) const
+  {
+    faultinjection::inject(faultinjection::Site::RecursiveSubNetwork);
+    auto subSearch = m_search.makeSubSearch();
+    subSearch->initSubNetwork(m_tree, module);
+    // Two-level partition and super modules, without the recursion
+    subSearch->getConfig().onlySuperModules = true;
+    subSearch->run();
+    return subSearch;
   }
 
   bool RecursiveSearch::isBetterWithSubModules(const InfoNode& module, const PartitionTree& subTree, unsigned int subModuleLevel) const
@@ -277,33 +304,47 @@ namespace {
     return subTree.getHierarchicalCodelength() < module.codelength() - m_config.minimumCodelengthImprovement + bias;
   }
 
+  // New modules like the top modules of a tree, which get their place among them as index
+  std::vector<NodePtr> makeModulesLike(PartitionTree& subTree)
+  {
+    // Not from the pool of the search with the tree, which the tasks cannot share. They are few.
+    std::vector<NodePtr> modules;
+    modules.reserve(subTree.numTopModules());
+    for (InfoNode& found : subTree.root()) {
+      found.index = static_cast<unsigned int>(modules.size());
+      modules.push_back(InfoNode::newModule(found.flowData()));
+      modules.back()->setCodelength(found.codelength());
+      modules.back()->copyObjectiveData(found);
+    }
+    return modules;
+  }
+
+  // The leaf nodes of the search have to be copies of the nodes of the module, and in its top modules
+  void requireSearchOf(const InfoNode& module, PartitionTree& subTree)
+  {
+    const auto& copies = subTree.leafNodes();
+    if (copies.size() != module.childDegree())
+      throw std::logic_error("RecursiveSearch::moveIntoSubModules(): the search has another number of leaf nodes than the module has nodes");
+    for (const InfoNode* copy : copies) {
+      if (copy->parent()->parent() != &subTree.root())
+        throw std::logic_error("RecursiveSearch::moveIntoSubModules(): a leaf node of the search is not in one of its top modules");
+    }
+  }
+
   // Everything that can throw runs before the module lets go of its nodes, so that a failure leaves
   // the tree as it was and frees what was made.
   std::vector<InfoNode*> RecursiveSearch::moveIntoSubModules(InfoNode& module, std::unique_ptr<PartitionSearch> subSearch) const
   {
-    // Not from the pool of this search, which the tasks cannot share. They are few.
-    std::vector<NodePtr> newModules;
-    newModules.reserve(subSearch->tree().numTopModules());
+    auto newModules = makeModulesLike(subSearch->tree());
     std::vector<InfoNode*> subModules;
-    subModules.reserve(subSearch->tree().numTopModules());
-    for (InfoNode& found : subSearch->tree().root()) {
-      found.index = static_cast<unsigned int>(newModules.size());
-      newModules.push_back(InfoNode::newModule(found.flowData()));
-      subModules.push_back(newModules.back().get());
-      subModules.back()->setCodelength(found.codelength());
-      subModules.back()->copyObjectiveData(found);
-    }
-
-    // The leaf nodes of the search are copies of the nodes of the module, in the same order
-    const auto& copies = subSearch->tree().leafNodes();
-    if (copies.size() != module.childDegree())
-      throw std::logic_error("RecursiveSearch::moveIntoSubModules(): the search has another number of leaf nodes than the module has nodes");
-    for (const InfoNode* copy : copies) {
-      if (copy->parent()->parent() != &subSearch->tree().root())
-        throw std::logic_error("RecursiveSearch::moveIntoSubModules(): a leaf node of the search is not in one of its top modules");
-    }
+    subModules.reserve(newModules.size());
+    for (const auto& newModule : newModules)
+      subModules.push_back(newModule.get());
+    requireSearchOf(module, subSearch->tree());
     faultinjection::inject(faultinjection::Site::RecursiveMaterialize);
 
+    // The copies are in the same order as the nodes
+    const auto& copies = subSearch->tree().leafNodes();
     auto nodes = module.takeChildren();
     for (std::size_t i = 0; i < nodes.size(); ++i) {
       InfoNode& node = subModules[copies[i]->parent()->index]->addChild(std::move(nodes[i]));
@@ -311,6 +352,28 @@ namespace {
     }
     for (auto& newModule : newModules)
       module.addChild(std::move(newModule));
+    return subModules;
+  }
+
+  ModuleRecord sumOf(const std::vector<const ModuleRecord*>& records)
+  {
+    ModuleRecord sum;
+    for (const auto* record : records) {
+      sum.indexCodelength += record->indexCodelength;
+      sum.moduleCodelength += record->moduleCodelength;
+      sum.leafCodelength += record->leafCodelength;
+      sum.subModuleFlow += record->subModuleFlow;
+    }
+    return sum;
+  }
+
+  std::vector<const ModuleRecord*> subModulesOf(const std::vector<const ModuleRecord*>& records)
+  {
+    std::vector<const ModuleRecord*> subModules;
+    for (const auto* record : records) {
+      for (const auto& subModule : record->subModules)
+        subModules.push_back(&subModule);
+    }
     return subModules;
   }
 
@@ -327,17 +390,7 @@ namespace {
     // Of what no deeper level changes
     double settledCodelength = tree.getHierarchicalCodelength() - start.codelength;
     for (; !onLevel.empty(); ++level) {
-      ModuleRecord sum;
-      std::vector<const ModuleRecord*> onNextLevel;
-      for (const auto* record : onLevel) {
-        sum.indexCodelength += record->indexCodelength;
-        sum.moduleCodelength += record->moduleCodelength;
-        sum.leafCodelength += record->leafCodelength;
-        sum.subModuleFlow += record->subModuleFlow;
-        for (const auto& subModule : record->subModules)
-          onNextLevel.push_back(&subModule);
-      }
-
+      const ModuleRecord sum = sumOf(onLevel);
       settledCodelength += sum.indexCodelength + sum.leafCodelength;
       const double codelength = settledCodelength + sum.moduleCodelength;
       progress.addStep(tree.getHierarchicalCodelength(), codelength);
@@ -346,7 +399,7 @@ namespace {
 
       tree.setHierarchicalCodelength(codelength);
       flow = sum.subModuleFlow;
-      onLevel = std::move(onNextLevel);
+      onLevel = subModulesOf(onLevel);
     }
     return level;
   }
@@ -362,10 +415,8 @@ void recursivePartition(PartitionSearch& search)
   const ModulesToSearch start = startFromLeafModules ? leafModules(tree.root()) : topModules(tree.root());
   const double indexCodelength = search.getIndexCodelength();
   const double codelength = startFromLeafModules ? tree.getHierarchicalCodelength() : indexCodelength + start.codelength + tree.calcTreeCodelengthCost(tree.numTopModules());
-  if (startFromLeafModules)
-    Console::detail(1, "recursive: from {} sub modules on level {}, codelength {:g} + {:g} = {}", start.modules.size(), start.level, indexCodelength, codelength - indexCodelength, logText(codelength));
-  else
-    Console::detail(1, "recursive: from {} top modules, codelength {:g} + {:g} = {}", start.modules.size(), indexCodelength, codelength - indexCodelength, logText(codelength));
+  const std::string from = startFromLeafModules ? fmt::format(FMT_STRING("sub modules on level {}"), start.level) : "top modules";
+  Console::detail(1, "recursive: from {} {}, codelength {:g} + {:g} = {}", start.modules.size(), from, indexCodelength, codelength - indexCodelength, logText(codelength));
 
   std::vector<ModuleRecord> records(start.modules.size());
   search.subModules().prepare(tree.numLeafNodes());

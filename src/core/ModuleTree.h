@@ -175,7 +175,7 @@ public:
   void shareLeafEdges(const ModuleTree& other);
 
   // Make them when asked for, from links in factored form. flowScale multiplies the flow of each.
-  void useVirtualLeafEdges(std::shared_ptr<const VirtualLeafEdges::ImplicitLinks> links, double flowScale);
+  void useVirtualLeafEdges(std::shared_ptr<const VirtualLeafEdges::ImplicitLinks> links, std::shared_ptr<const VirtualLeafEdges::ImplicitLinks::FlowScales> flow, double flowScale);
 
   // Read them from the leaf level of the columnar search
   void useLeafLevelEdges(std::shared_ptr<const ColumnarLevel> level);

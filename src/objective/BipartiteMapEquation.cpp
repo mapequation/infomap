@@ -78,7 +78,7 @@ void BipartiteMapEquation::init(const Config& config)
   m_flippingRate = config.nodeTypeFlippingRate;
 }
 
-void BipartiteMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network)
+void BipartiteMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network, const NetworkFlow& /*flow*/)
 {
   std::vector<TeleportFlow> differences(tree().numLeafNodes());
   double sumFlowDifference = 0.0;
@@ -136,7 +136,7 @@ void BipartiteMapEquation::initSubNetwork(InfoNode& root)
   exitNetworkFlow_log_exitNetworkFlow = plogpOfEnterFlow(root);
 }
 
-void BipartiteMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
+void BipartiteMapEquation::initPartition(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   std::transform(nodes.begin(), nodes.end(), moduleFlowData.begin(), [this](const InfoNode* node) {
     ModuleFlowData module(flowOf(*node));
