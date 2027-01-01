@@ -72,7 +72,7 @@ namespace {
   // has it. The state ids of a multilayer file can differ from those of the network.
   bool findStateId(const LayerNodes& layerNodes, unsigned int layerId, unsigned int nodeId, unsigned int& stateId)
   {
-    const unsigned int* found = layerNodes.find(layerId, nodeId);
+    const unsigned int* found = layerNodes.find({ layerId, nodeId });
     if (found == nullptr)
       return false;
     stateId = *found;

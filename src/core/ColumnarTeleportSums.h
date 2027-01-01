@@ -14,8 +14,9 @@
 #include "ColumnarLevel.h"
 #include "IdVector.h"
 
-#include <cstdint>
-#include <unordered_map>
+#include <algorithm>
+#include <cstddef>
+#include <vector>
 
 namespace infomap {
 
@@ -106,8 +107,11 @@ private:
   {
     if (m_isTable)
       return { m_flow[cellOf(module, m_numLayers, layer)], m_weight[cellOf(module, m_numLayers, layer)] };
-    const auto it = m_sparse.find(keyOf(module, layer));
-    return it == m_sparse.end() ? Teleportation {} : it->second;
+    const auto& layers = m_layersOf[module];
+    const auto it = positionOf(layers, layer);
+    if (it == layers.end() || it->layer != layer)
+      return {};
+    return *it;
   }
 
   void add(int module, int layer, double flow, double weight)
@@ -117,20 +121,38 @@ private:
       m_weight[cellOf(module, m_numLayers, layer)] += weight;
       return;
     }
-    Teleportation& sum = m_sparse[keyOf(module, layer)];
+    auto& layers = m_layersOf[module];
+    const auto position = positionOf(layers, layer);
+    if (position != layers.end() && position->layer == layer)
+      add(layers[static_cast<std::size_t>(position - layers.begin())], flow, weight);
+    else
+      layers.insert(position, { { flow, weight }, layer });
+  }
+
+  static void add(Teleportation& sum, double flow, double weight)
+  {
     sum.flow += flow;
     sum.weight += weight;
   }
 
-  std::int64_t keyOf(int module, int layer) const { return static_cast<std::int64_t>(module) * m_numLayers + layer; }
+  struct InLayer : Teleportation {
+    InLayer(const Teleportation& teleportation, int layer) : Teleportation(teleportation), layer(layer) {}
+    int layer;
+  };
+  using Layers = std::vector<InLayer>; // By ascending layer
+
+  static Layers::const_iterator positionOf(const Layers& layers, int layer)
+  {
+    return std::lower_bound(layers.begin(), layers.end(), layer, [](const InLayer& a, int b) { return a.layer < b; });
+  }
 
   TeleportKind m_kind = TeleportKind::none;
   // One value for each module, or with layers a table with a row for each module. Most modules have
-  // few of the layers, so if the table would be large the values are in the map instead.
+  // few of the layers, so if the table would be large each module has a list of its layers instead.
   IdVector<double> m_flow, m_weight;
   int m_numLayers = 0;
   bool m_isTable = true;
-  std::unordered_map<std::int64_t, Teleportation> m_sparse;
+  IdVector<Layers> m_layersOf;
 };
 
 } // namespace infomap

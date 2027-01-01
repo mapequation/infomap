@@ -145,10 +145,11 @@ struct InfomapIterator {
   %extend {
     // None at the end
     ResultNode* current() { return $self->isEnd() ? nullptr : new infomap::ResultNode(*$self->current()); }
+    void stepForward() { ++*$self; }
+    // The position alone, for a node that is handed out
+    InfomapIterator copy() const { return *$self; }
   }
-  void stepForward();
   bool isEnd() const;
-  InfomapIterator copy() const;
 
   // The first call to next() yields the element that the iterator starts at
   %insert("python") %{
@@ -173,10 +174,19 @@ struct InfomapIterator {
   %}
 };
 
-struct InfomapLeafModuleIterator : public InfomapIterator {};
-struct InfomapLeafIterator : public InfomapIterator {};
-struct InfomapIteratorPhysical : public InfomapIterator {};
-struct InfomapLeafIteratorPhysical : public InfomapIteratorPhysical {};
+// In C++ the type of an iterator says which nodes it goes over, so each has a step of its own
+struct InfomapLeafModuleIterator : public InfomapIterator {
+  %extend { void stepForward() { ++*$self; } }
+};
+struct InfomapLeafIterator : public InfomapIterator {
+  %extend { void stepForward() { ++*$self; } }
+};
+struct InfomapIteratorPhysical : public InfomapIterator {
+  %extend { void stepForward() { ++*$self; } }
+};
+struct InfomapLeafIteratorPhysical : public InfomapIteratorPhysical {
+  %extend { void stepForward() { ++*$self; } }
+};
 
 } // namespace infomap
 

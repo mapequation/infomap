@@ -64,7 +64,7 @@ void RegularizedMultilayerMapEquation<BaseEquation, Delta>::addTeleportationFlow
       addTeleportationWithinLayers<true>(current, moduleIndex, deltaEnter, deltaExit);
     else
       addTeleportationWithinLayers<false>(current, moduleIndex, deltaEnter, deltaExit);
-    moduleDeltaFlow.add(moduleIndex, Delta(moduleIndex, deltaExit, deltaEnter));
+    moduleDeltaFlow.add(moduleIndex, Delta(moduleIndex, ExitFlow { deltaExit }, EnterFlow { deltaEnter }));
   }
 }
 

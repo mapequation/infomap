@@ -21,6 +21,7 @@
 #include "../network/LinkStatistics.h"
 #include "../utils/Random.h"
 
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <utility>
@@ -29,6 +30,7 @@
 namespace infomap {
 
 class Network;
+class ColumnarStack;
 struct ColumnarLevel;
 
 /**
@@ -121,6 +123,10 @@ public:
 
   // Start from, or go back to, a tree given as a path for each node
   void initTree(const NodePaths& tree);
+
+  // The same from the stack of the columnar search, whose leaf nodes have the numbers of those of the
+  // tree. The paths of all nodes would take more memory than the stack.
+  void initTree(const ColumnarStack& stack);
 
   // ===================================================
   // Search
@@ -241,6 +247,10 @@ private:
   void prepareForNetwork(const Network& network);
   void scoreNetwork(const Network& network);
   void scoreSubNetwork();
+
+  // The parts of initTree()
+  void initTwoLevelTree(const std::vector<unsigned int>& modules);
+  void scoreNewTree(std::size_t numLevels);
 
   Config m_config;
   RunControl& m_control;
