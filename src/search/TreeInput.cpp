@@ -33,8 +33,8 @@ namespace {
   void completePathsOfOneIndex(NodePaths& tree)
   {
     for (auto& nodePath : tree) {
-      if (nodePath.second.size() == 1)
-        nodePath.second.push_back(1);
+      if (nodePath.path.size() == 1)
+        nodePath.path.push_back(1);
     }
   }
 
@@ -52,7 +52,7 @@ namespace {
     std::map<Path, bool> hasModuleChild;
     const Path* previousPath = nullptr;
     for (const auto& nodePath : tree) {
-      const auto& path = nodePath.second;
+      const auto& path = nodePath.path;
       if (path.size() < 2)
         continue;
       if (previousPath != nullptr && haveSameParent(path, *previousPath))
@@ -84,7 +84,7 @@ namespace {
     std::vector<unsigned int> nodeIds;
     nodeIds.reserve(tree.size());
     for (const auto& nodePath : tree)
-      nodeIds.push_back(nodePath.first);
+      nodeIds.push_back(nodePath.nodeId);
     std::sort(nodeIds.begin(), nodeIds.end());
     const auto repeated = std::adjacent_find(nodeIds.begin(), nodeIds.end());
     if (repeated != nodeIds.end())
@@ -97,10 +97,10 @@ namespace {
     topModules.nodeIds.reserve(tree.size());
     topModules.moduleIds.reserve(tree.size());
     for (const auto& nodePath : tree) {
-      if (nodePath.second.empty())
+      if (nodePath.path.empty())
         continue;
-      topModules.nodeIds.push_back(nodePath.first);
-      topModules.moduleIds.push_back(nodePath.second[0]);
+      topModules.nodeIds.push_back(nodePath.nodeId);
+      topModules.moduleIds.push_back(nodePath.path[0]);
     }
     return topModules;
   }
@@ -113,8 +113,8 @@ namespace {
   {
     std::size_t maxDepth = 2;
     for (const auto& nodePath : tree) {
-      if (nodePath.second.size() > maxDepth && leafIndex.count(nodePath.first) != 0)
-        maxDepth = nodePath.second.size();
+      if (nodePath.path.size() > maxDepth && leafIndex.count(nodePath.nodeId) != 0)
+        maxDepth = nodePath.path.size();
     }
     return maxDepth;
   }
@@ -143,11 +143,11 @@ namespace {
     unsigned int numNodes = 0;
     unsigned int numNotInNetwork = 0;
     for (const auto& nodePath : paths) {
-      const auto& path = nodePath.second;
+      const auto& path = nodePath.path;
       if (path.empty())
         continue;
       ++numNodes;
-      const auto leaf = leafIndex.find(nodePath.first);
+      const auto leaf = leafIndex.find(nodePath.nodeId);
       if (leaf == leafIndex.end()) {
         ++numNotInNetwork;
         continue;
@@ -272,7 +272,7 @@ NodePaths normalizeTreePaths(const PartitionTree& partition, const TreePaths& tr
   unsigned int numSplitPhysicalNodes = 0;
   for (const auto& row : tree) {
     if (row.idType == TreeLeafIdType::state) {
-      normalized.emplace_back(row.nodeId, row.path);
+      normalized.push_back({ row.nodeId, row.path });
       continue;
     }
     const auto it = physicalNodes.find(row.nodeId);
@@ -289,7 +289,7 @@ NodePaths normalizeTreePaths(const PartitionTree& partition, const TreePaths& tr
     ++node.numRowsRead;
     const unsigned int end = node.numRowsRead == node.numRows ? numStates : node.numStatesPlaced + 1;
     for (; node.numStatesPlaced < end; ++node.numStatesPlaced)
-      normalized.emplace_back(node.stateIds[node.numStatesPlaced], row.path);
+      normalized.push_back({ node.stateIds[node.numStatesPlaced], row.path });
   }
 
   if (numSplitPhysicalNodes > 0)
@@ -307,7 +307,7 @@ void PartitionSearch::initTreeInput(const TreePaths& paths, bool hard, const cha
   // --two-level only keeps the top modules, where any tree will do
   if (!m_config.twoLevel) {
     refuseModulesOfNodesAndModules(tree);
-    if (std::any_of(tree.begin(), tree.end(), [](const NodePath& nodePath) { return nodePath.second.size() > 2; }))
+    if (std::any_of(tree.begin(), tree.end(), [](const NodePath& nodePath) { return nodePath.path.size() > 2; }))
       refuseRepeatedNodes(tree);
   }
   if (!hard) {
@@ -317,11 +317,11 @@ void PartitionSearch::initTreeInput(const TreePaths& paths, bool hard, const cha
 
   // The modules to keep whole are only clear from a tree with one level of them
   for (const auto& nodePath : tree) {
-    if (nodePath.second.size() > 2)
+    if (nodePath.path.size() > 2)
       throw InfomapError(ExitCode::InputError,
                          fmt::format(FMT_STRING("A hard partition from a tree must be one level deep, but node {} is "
                                                 "in a sub-module. Give only the top-level modules, as a .clu file does."),
-                                     nodePath.first));
+                                     nodePath.nodeId));
   }
   initPartition(resolvePartition(m_tree, topModulesOf(tree)).modules, true);
 }

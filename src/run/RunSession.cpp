@@ -101,7 +101,7 @@ namespace {
     std::unordered_map<unsigned int, std::size_t> rowOfState;
     rowOfState.reserve(paths.size());
     for (std::size_t row = 0; row < paths.size(); ++row)
-      rowOfState.emplace(paths[row].first, row);
+      rowOfState.emplace(paths[row].nodeId, row);
     orderChildrenAsRows(tree.root(), tree.leafIds(), rowOfState);
   }
 } // namespace

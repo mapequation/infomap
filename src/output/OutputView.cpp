@@ -96,7 +96,7 @@ void OutputView::forEachTreeNode(const TreeCallback& callback)
 void OutputView::forEachModule(const ModuleCallback& callback)
 {
   const auto linksByModulePath = moduleLinks();
-  const OutputModuleLinkFlows emptyLinks;
+  const OutputModuleLinks emptyLinks;
   for (InfomapModuleIterator it(m_result.tree(), 1); !it.isEnd(); ++it) {
     const auto path = text::stringify(it.path(), ":");
     const InfoNode& module = it->treeNode();

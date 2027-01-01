@@ -15,7 +15,9 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <tuple>
 #include <unordered_map>
+#include <utility>
 
 namespace infomap {
 
@@ -28,7 +30,7 @@ namespace {
     const InfoNode* module = nullptr;
     unsigned int childIndex = 0;
     unsigned int depth = 0;
-    mutable OutputModuleLinkFlows* links = nullptr; // set by the first link within the module
+    mutable OutputModuleLinks* links = nullptr; // set by the first link within the module
   };
 
   class ModulePositions {
@@ -137,13 +139,13 @@ namespace {
   }
 
   // Sorts by module pair, with one row for each and the flows added in the order they came.
-  void sumByModulePair(OutputModuleLinkFlows& links)
+  void sumByModulePair(OutputModuleLinks& links)
   {
-    std::stable_sort(links.begin(), links.end(), [](const OutputModuleLinkFlow& lhs, const OutputModuleLinkFlow& rhs) { return lhs.first < rhs.first; });
+    std::stable_sort(links.begin(), links.end(), [](const OutputModuleLink& lhs, const OutputModuleLink& rhs) { return std::tie(lhs.source, lhs.target) < std::tie(rhs.source, rhs.target); });
     std::size_t numRows = 0;
     for (std::size_t i = 0; i < links.size(); ++i) {
-      if (numRows > 0 && links[numRows - 1].first == links[i].first)
-        links[numRows - 1].second += links[i].second;
+      if (numRows > 0 && links[numRows - 1].source == links[i].source && links[numRows - 1].target == links[i].target)
+        links[numRows - 1].flow += links[i].flow;
       else
         links[numRows++] = links[i];
     }
@@ -151,23 +153,23 @@ namespace {
   }
 
   // Many links can join the same two modules, so sum them each time the storage is full.
-  void addLinkFlow(OutputModuleLinkFlows& links, const OutputModuleLink& modulePair, double flow)
+  void addLinkFlow(OutputModuleLinks& links, const OutputModuleLink& link)
   {
     if (links.size() == links.capacity() && links.size() >= 1024) {
       sumByModulePair(links);
       if (links.size() > links.capacity() / 2)
         links.reserve(links.capacity() * 2);
     }
-    links.emplace_back(modulePair, flow);
+    links.push_back(link);
   }
 
 } // namespace
 
-OutputModuleLinks aggregateModuleLinks(const PartitionResult& result, bool physicalLevel)
+OutputModuleLinksByPath aggregateModuleLinks(const PartitionResult& result, bool physicalLevel)
 {
   ModulePositions positions;
   const LeafPositions leafPositions(leavesByState(result, physicalLevel), positions);
-  OutputModuleLinks moduleLinks;
+  OutputModuleLinksByPath moduleLinks;
   const bool undirected = result.config().isUndirectedClustering();
 
   const auto addLink = [&](const LeafPosition& sourceLeaf, const LeafPosition& targetLeaf, double flow) {
@@ -196,10 +198,10 @@ OutputModuleLinks aggregateModuleLinks(const PartitionResult& result, bool physi
     // An undirected link is stored in whichever direction the input listed it, so
     // aggregate it on the lower index first, as consolidateModules does. Otherwise one
     // module pair can be split over two opposite rows.
-    auto modulePair = std::make_pair(sourceChildIndex + 1, targetChildIndex + 1);
-    if (undirected && modulePair.first > modulePair.second)
-      std::swap(modulePair.first, modulePair.second);
-    addLinkFlow(*sourceParent->links, modulePair, flow);
+    OutputModuleLink link { sourceChildIndex + 1, targetChildIndex + 1, flow };
+    if (undirected && link.source > link.target)
+      std::swap(link.source, link.target);
+    addLinkFlow(*sourceParent->links, link);
   };
 
   EdgeScratch edgeScratch;
