@@ -3,8 +3,7 @@
 `Core` is a transparent proxy: it owns the one `InfomapWrapper` instance and
 forwards every unknown attribute to it. Every other module in the package talks
 to `Core`, never to `InfomapWrapper` directly, so the binding can later be
-swapped (nanobind/pybind11) by rewriting only this file. Phase 1 preserves
-behaviour exactly -- typed accessors and bulk extraction arrive in Phase 2.
+swapped (nanobind/pybind11) by rewriting only this file.
 
 The two module-level engine functions that are part of the public package
 surface (``build_info`` and ``run`` — the ``python -m infomap`` CLI driver) are
