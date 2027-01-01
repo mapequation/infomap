@@ -63,13 +63,9 @@ InfomapClass <- R6::R6Class(
     #' @param ... Named option overrides forwarded to [infomap_options()].
     initialize = function(args = NULL, opts = NULL, ...) {
       opts <- .resolve_options(opts, list(...))
-      cli <- construct_args(args, opts)
-      private$.swig <- InfomapWrapper(cli)
+      private$.cli <- construct_args(args, opts)
+      private$.swig <- InfomapWrapper(private$.cli)
       private$.network <- .network_of(private$.swig)
-      private$.flow_model_set <-
-        !is.null(opts$flow_model) ||
-        !is.null(opts$directed) ||
-        .flow_model_in_args(args)
       invisible(self)
     },
 
@@ -399,19 +395,15 @@ InfomapClass <- R6::R6Class(
     #'   vectors, keyed by vertex name.
     run = function(args = NULL, opts = NULL, ..., initial_partition = NULL) {
       opts <- .resolve_options(opts, list(...))
-      # Mirror Python: if add_igraph() saw a directed graph and the user
-      # never set a flow model (at construction or here, in opts or args),
-      # treat the network as directed.
-      if (
-        isTRUE(private$.directed_from_igraph) &&
-          !private$.flow_model_set &&
-          is.null(opts$flow_model) &&
-          is.null(opts$directed) &&
-          !.flow_model_in_args(args)
-      ) {
-        opts$directed <- TRUE
-      }
       cli <- construct_args(args, opts)
+      # As in Python: a directed graph from add_igraph() makes the run
+      # directed, unless a flow model is set at construction or here.
+      if (
+        private$.directed_from_igraph &&
+          !flagsSetFlowModel(paste(private$.cli, cli))
+      ) {
+        cli <- trimws(paste(cli, "--directed"))
+      }
       if (!is.null(initial_partition)) {
         private$.set_initial_partition(initial_partition)
         on.exit(private$.set_initial_partition(NULL), add = TRUE)
@@ -1009,7 +1001,7 @@ InfomapClass <- R6::R6Class(
   private = list(
     .swig = NULL,
     .network = NULL,
-    .flow_model_set = FALSE,
+    .cli = NULL,
     .directed_from_igraph = FALSE,
     .igraph_vcount = NULL,
     .igraph_have_memory = FALSE,
@@ -1079,17 +1071,6 @@ InfomapClass <- R6::R6Class(
   network <- engine$network()
   attr(network, "infomap_owner") <- engine
   network
-}
-
-# Heuristic: detect whether a raw CLI string already specifies a flow
-# model. Imperfect parser (e.g. "--cluster-data --directed" matches
-# greedily on -d), but covers the relevant flags. Used to avoid
-# overriding user-supplied flags when add_igraph() sees a directed graph.
-.flow_model_in_args <- function(args) {
-  if (is.null(args) || !nzchar(args)) {
-    return(FALSE)
-  }
-  grepl("(^|\\s)(--directed|-d\\b|--flow-model|-f\\b)", args)
 }
 
 .igraph_edge_weights <- function(g, weight, num_edges) {

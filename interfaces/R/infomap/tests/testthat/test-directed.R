@@ -62,4 +62,11 @@ test_that("add_igraph does NOT override raw args specifying a flow model", {
     directed_igraph_codelength(args = "--flow-model undirected"),
     directed_igraph_codelength(directed = FALSE)
   )
+  # Flags can be written together, and with the value right after them
+  for (args in c("-2f undirected", "-2fundirected", "-fundirected")) {
+    expect_equal(
+      directed_igraph_codelength(args = args),
+      directed_igraph_codelength(directed = FALSE)
+    )
+  }
 })
