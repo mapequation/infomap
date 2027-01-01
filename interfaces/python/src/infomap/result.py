@@ -121,21 +121,6 @@ if TYPE_CHECKING:
 # only the result types are public API.
 __all__ = ["Result", "TreeNode"]
 
-# Columns served directly from the NodeData snapshot. "name" and "module_id"
-# (the "community" alias) are resolved separately.
-_SNAPSHOT_COLUMNS = (
-    "node_id",
-    "state_id",
-    "module_id",
-    "flow",
-    "depth",
-    "layer_id",
-    "child_index",
-    "modular_centrality",
-    "path",
-)
-
-
 # Backwards-compatible alias: the stale-result error predates the public
 # taxonomy (infomap.errors) under this private name.
 _StaleResultError = StaleResultError
@@ -306,6 +291,19 @@ class _Snapshot:
         "state_id",
     )
 
+    # What a dataframe can read from here. The names and labels are not in the table.
+    COLUMNS = (
+        "node_id",
+        "state_id",
+        "module_id",
+        "flow",
+        "depth",
+        "layer_id",
+        "child_index",
+        "modular_centrality",
+        "path",
+    )
+
     def __init__(self, table) -> None:
         self._table = table
         self._path: list[tuple[int, ...]] | None = None
@@ -327,6 +325,16 @@ class _Snapshot:
                 tuple(islice(flat, length)) for length in self._table.path_len
             ]
         return self._path
+
+    def pandas_column(self, name: str) -> Any:
+        """One of ``COLUMNS`` with the dtype pandas gives a list of ints or
+        floats, whatever the engine's own types are."""
+        values = getattr(self, name)
+        if not isinstance(values, array):
+            return values
+        import numpy as np
+
+        return np.array(values, dtype=np.int64 if values.typecode == "I" else None)
 
     def at_level(self, module_id) -> _Snapshot:
         """The same nodes with the module ids of another level.
@@ -1794,13 +1802,6 @@ class Result(_ResultWritersMixin):
                 state_names.get(sid) or names.get(nid, nid)
                 for sid, nid in zip(snapshot.state_id, snapshot.node_id, strict=True)
             ]
-        if resolved in _SNAPSHOT_COLUMNS:
-            values = getattr(snapshot, resolved)
-            if not isinstance(values, array):
-                return values
-            import numpy as np
-
-            # The column dtypes pandas gives lists of ints and floats, whatever
-            # the engine's own types are.
-            return np.array(values, dtype=np.int64 if values.typecode == "I" else None)
+        if resolved in snapshot.COLUMNS:
+            return snapshot.pandas_column(resolved)
         raise _unknown_dataframe_column_error(requested, extra=("label",))
