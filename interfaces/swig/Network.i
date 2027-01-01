@@ -60,6 +60,7 @@ public:
 
 #ifdef SWIGPYTHON
   %extend {
+    void addMultilayerNodes(const std::vector<unsigned int>& stateIds, const std::vector<unsigned int>& layerIds, const std::vector<unsigned int>& nodeIds, const std::vector<double>& weights) { infomap::addMultilayerNodes(*$self, stateIds, layerIds, nodeIds, weights); }
     void addLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addLinksFromNumpy2D(*$self, { links, numRows, numColumns, dtypeKind, itemSize }); }
     void addMultilayerLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addMultilayerLinksFromNumpy2D(*$self, { links, numRows, numColumns, dtypeKind, itemSize }); }
     void addMultilayerIntraLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addMultilayerIntraLinksFromNumpy2D(*$self, { links, numRows, numColumns, dtypeKind, itemSize }); }

@@ -5480,6 +5480,7 @@ SWIGINTERN void infomap_Network_addLinks(infomap::Network *self,std::vector< uns
 SWIGINTERN void infomap_Network_addMultilayerLinks(infomap::Network *self,std::vector< unsigned int,std::allocator< unsigned int > > const &sourceLayerIds,std::vector< unsigned int,std::allocator< unsigned int > > const &sourceNodeIds,std::vector< unsigned int,std::allocator< unsigned int > > const &targetLayerIds,std::vector< unsigned int,std::allocator< unsigned int > > const &targetNodeIds,std::vector< double,std::allocator< double > > const &weights){ infomap::addMultilayerLinks(*self, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights); }
 SWIGINTERN void infomap_Network_addMultilayerIntraLinks(infomap::Network *self,std::vector< unsigned int,std::allocator< unsigned int > > const &layerIds,std::vector< unsigned int,std::allocator< unsigned int > > const &sourceNodeIds,std::vector< unsigned int,std::allocator< unsigned int > > const &targetNodeIds,std::vector< double,std::allocator< double > > const &weights){ infomap::addMultilayerIntraLinks(*self, layerIds, sourceNodeIds, targetNodeIds, weights); }
 SWIGINTERN void infomap_Network_addMultilayerInterLinks(infomap::Network *self,std::vector< unsigned int,std::allocator< unsigned int > > const &sourceLayerIds,std::vector< unsigned int,std::allocator< unsigned int > > const &nodeIds,std::vector< unsigned int,std::allocator< unsigned int > > const &targetLayerIds,std::vector< double,std::allocator< double > > const &weights){ infomap::addMultilayerInterLinks(*self, sourceLayerIds, nodeIds, targetLayerIds, weights); }
+SWIGINTERN void infomap_Network_addMultilayerNodes(infomap::Network *self,std::vector< unsigned int,std::allocator< unsigned int > > const &stateIds,std::vector< unsigned int,std::allocator< unsigned int > > const &layerIds,std::vector< unsigned int,std::allocator< unsigned int > > const &nodeIds,std::vector< double,std::allocator< double > > const &weights){ infomap::addMultilayerNodes(*self, stateIds, layerIds, nodeIds, weights); }
 
 #if defined(LLONG_MAX) && !defined(SWIG_LONG_LONG_AVAILABLE)
 #  define SWIG_LONG_LONG_AVAILABLE
@@ -7532,6 +7533,94 @@ SWIGINTERN PyObject *_wrap_Network_addMultilayerInterLinks(PyObject *self, PyObj
   {
     try {
       infomap_Network_addMultilayerInterLinks(arg1,(std::vector< unsigned int,std::allocator< unsigned int > > const &)*arg2,(std::vector< unsigned int,std::allocator< unsigned int > > const &)*arg3,(std::vector< unsigned int,std::allocator< unsigned int > > const &)*arg4,(std::vector< double,std::allocator< double > > const &)*arg5);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_Py_Void();
+  if (SWIG_IsNewObj(res2)) delete arg2;
+  if (SWIG_IsNewObj(res3)) delete arg3;
+  if (SWIG_IsNewObj(res4)) delete arg4;
+  if (SWIG_IsNewObj(res5)) delete arg5;
+  return resultobj;
+fail:
+  if (SWIG_IsNewObj(res2)) delete arg2;
+  if (SWIG_IsNewObj(res3)) delete arg3;
+  if (SWIG_IsNewObj(res4)) delete arg4;
+  if (SWIG_IsNewObj(res5)) delete arg5;
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_Network_addMultilayerNodes(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::Network *arg1 = 0 ;
+  std::vector< unsigned int,std::allocator< unsigned int > > *arg2 = 0 ;
+  std::vector< unsigned int,std::allocator< unsigned int > > *arg3 = 0 ;
+  std::vector< unsigned int,std::allocator< unsigned int > > *arg4 = 0 ;
+  std::vector< double,std::allocator< double > > *arg5 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  int res2 = SWIG_OLDOBJ ;
+  int res3 = SWIG_OLDOBJ ;
+  int res4 = SWIG_OLDOBJ ;
+  int res5 = SWIG_OLDOBJ ;
+  PyObject *swig_obj[5] ;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "Network_addMultilayerNodes", 5, 5, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__Network, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerNodes" "', argument " "1"" of type '" "infomap::Network *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::Network * >(argp1);
+  {
+    std::vector< unsigned int,std::allocator< unsigned int > > *ptr = (std::vector< unsigned int,std::allocator< unsigned int > > *)0;
+    res2 = swig::asptr(swig_obj[1], &ptr);
+    if (!SWIG_IsOK(res2)) {
+      SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "Network_addMultilayerNodes" "', argument " "2"" of type '" "std::vector< unsigned int,std::allocator< unsigned int > > const &""'"); 
+    }
+    if (!ptr) {
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_addMultilayerNodes" "', argument " "2"" of type '" "std::vector< unsigned int,std::allocator< unsigned int > > const &""'"); 
+    }
+    arg2 = ptr;
+  }
+  {
+    std::vector< unsigned int,std::allocator< unsigned int > > *ptr = (std::vector< unsigned int,std::allocator< unsigned int > > *)0;
+    res3 = swig::asptr(swig_obj[2], &ptr);
+    if (!SWIG_IsOK(res3)) {
+      SWIG_exception_fail(SWIG_ArgError(res3), "in method '" "Network_addMultilayerNodes" "', argument " "3"" of type '" "std::vector< unsigned int,std::allocator< unsigned int > > const &""'"); 
+    }
+    if (!ptr) {
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_addMultilayerNodes" "', argument " "3"" of type '" "std::vector< unsigned int,std::allocator< unsigned int > > const &""'"); 
+    }
+    arg3 = ptr;
+  }
+  {
+    std::vector< unsigned int,std::allocator< unsigned int > > *ptr = (std::vector< unsigned int,std::allocator< unsigned int > > *)0;
+    res4 = swig::asptr(swig_obj[3], &ptr);
+    if (!SWIG_IsOK(res4)) {
+      SWIG_exception_fail(SWIG_ArgError(res4), "in method '" "Network_addMultilayerNodes" "', argument " "4"" of type '" "std::vector< unsigned int,std::allocator< unsigned int > > const &""'"); 
+    }
+    if (!ptr) {
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_addMultilayerNodes" "', argument " "4"" of type '" "std::vector< unsigned int,std::allocator< unsigned int > > const &""'"); 
+    }
+    arg4 = ptr;
+  }
+  {
+    std::vector< double,std::allocator< double > > *ptr = (std::vector< double,std::allocator< double > > *)0;
+    res5 = swig::asptr(swig_obj[4], &ptr);
+    if (!SWIG_IsOK(res5)) {
+      SWIG_exception_fail(SWIG_ArgError(res5), "in method '" "Network_addMultilayerNodes" "', argument " "5"" of type '" "std::vector< double,std::allocator< double > > const &""'"); 
+    }
+    if (!ptr) {
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_addMultilayerNodes" "', argument " "5"" of type '" "std::vector< double,std::allocator< double > > const &""'"); 
+    }
+    arg5 = ptr;
+  }
+  {
+    try {
+      infomap_Network_addMultilayerNodes(arg1,(std::vector< unsigned int,std::allocator< unsigned int > > const &)*arg2,(std::vector< unsigned int,std::allocator< unsigned int > > const &)*arg3,(std::vector< unsigned int,std::allocator< unsigned int > > const &)*arg4,(std::vector< double,std::allocator< double > > const &)*arg5);
     } catch (const std::exception& e) {
       SWIG_exception(SWIG_RuntimeError, e.what());
     }
@@ -11790,6 +11879,7 @@ static PyMethodDef SwigMethods[] = {
 	 { "Network_addMultilayerLinks", _wrap_Network_addMultilayerLinks, METH_VARARGS, NULL},
 	 { "Network_addMultilayerIntraLinks", _wrap_Network_addMultilayerIntraLinks, METH_VARARGS, NULL},
 	 { "Network_addMultilayerInterLinks", _wrap_Network_addMultilayerInterLinks, METH_VARARGS, NULL},
+	 { "Network_addMultilayerNodes", _wrap_Network_addMultilayerNodes, METH_VARARGS, NULL},
 	 { "Network_addLinksFromNumpy2D", _wrap_Network_addLinksFromNumpy2D, METH_VARARGS, NULL},
 	 { "Network_addMultilayerLinksFromNumpy2D", _wrap_Network_addMultilayerLinksFromNumpy2D, METH_VARARGS, NULL},
 	 { "Network_addMultilayerIntraLinksFromNumpy2D", _wrap_Network_addMultilayerIntraLinksFromNumpy2D, METH_VARARGS, NULL},

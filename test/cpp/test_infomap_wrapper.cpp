@@ -2253,6 +2253,25 @@ TEST_CASE("Batch node setters build the same network as the scalar setters [fast
     CHECK(batch.getName(1) == "a");
   }
 
+  SUBCASE("addMultilayerNodes")
+  {
+    InfomapWrapper scalar(infomap::test::defaultFlags());
+    InfomapWrapper batch(infomap::test::defaultFlags());
+    // The last one is there already, and keeps its id
+    const std::vector<unsigned int> stateIds { 7, 3, 5, 9 };
+    const std::vector<unsigned int> layerIds { 1, 1, 2, 1 };
+    const std::vector<unsigned int> nodeIds { 4, 6, 4, 4 };
+    const std::vector<double> weights { 0.5, 0.0, 2.0, 3.0 };
+    for (std::size_t i = 0; i < stateIds.size(); ++i) {
+      scalar.network().addMultilayerNode(stateIds[i], { layerIds[i], nodeIds[i] }, weights[i]);
+    }
+    infomap::addMultilayerNodes(batch.network(), stateIds, layerIds, nodeIds, weights);
+    CHECK(nodeSnapshot(batch) == nodeSnapshot(scalar));
+    CHECK(batch.network().nodes().size() == 3);
+    CHECK(batch.network().nodes().at(5).layerId == 2);
+    CHECK(batch.network().nodes().at(5).weight == 2.0);
+  }
+
   SUBCASE("a column of the wrong length is rejected")
   {
     InfomapWrapper im(infomap::test::defaultFlags());
@@ -2264,6 +2283,7 @@ TEST_CASE("Batch node setters build the same network as the scalar setters [fast
     CHECK_THROWS_AS(infomap::addStateNodes(im.network(), ids, physIds, std::vector<std::string> { "a" }), std::invalid_argument);
     CHECK_THROWS_AS(infomap::addStateNodes(im.network(), ids, physIds, names, std::vector<double> { 1.0 }), std::invalid_argument);
     CHECK_THROWS_AS(infomap::addNames(im.network(), ids, std::vector<std::string>()), std::invalid_argument);
+    CHECK_THROWS_AS(infomap::addMultilayerNodes(im.network(), ids, physIds, physIds, std::vector<double> { 1.0 }), std::invalid_argument);
     CHECK(im.network().nodes().empty()); // a rejected batch adds nothing
   }
 }
