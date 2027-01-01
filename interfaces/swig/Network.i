@@ -58,10 +58,10 @@ public:
     void addMultilayerIntraLinks(const std::vector<unsigned int>& layerIds, const std::vector<unsigned int>& sourceNodeIds, const std::vector<unsigned int>& targetNodeIds, const std::vector<double>& weights) { infomap::addMultilayerIntraLinks(*$self, layerIds, sourceNodeIds, targetNodeIds, weights); }
     void addMultilayerInterLinks(const std::vector<unsigned int>& sourceLayerIds, const std::vector<unsigned int>& nodeIds, const std::vector<unsigned int>& targetLayerIds, const std::vector<double>& weights) { infomap::addMultilayerInterLinks(*$self, sourceLayerIds, nodeIds, targetLayerIds, weights); }
 
-    void addLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addLinksFromNumpy2D(*$self, links, numRows, numColumns, dtypeKind, itemSize); }
-    void addMultilayerLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addMultilayerLinksFromNumpy2D(*$self, links, numRows, numColumns, dtypeKind, itemSize); }
-    void addMultilayerIntraLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addMultilayerIntraLinksFromNumpy2D(*$self, links, numRows, numColumns, dtypeKind, itemSize); }
-    void addMultilayerInterLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addMultilayerInterLinksFromNumpy2D(*$self, links, numRows, numColumns, dtypeKind, itemSize); }
+    void addLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addLinksFromNumpy2D(*$self, { links, numRows, numColumns, dtypeKind, itemSize }); }
+    void addMultilayerLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addMultilayerLinksFromNumpy2D(*$self, { links, numRows, numColumns, dtypeKind, itemSize }); }
+    void addMultilayerIntraLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addMultilayerIntraLinksFromNumpy2D(*$self, { links, numRows, numColumns, dtypeKind, itemSize }); }
+    void addMultilayerInterLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addMultilayerInterLinksFromNumpy2D(*$self, { links, numRows, numColumns, dtypeKind, itemSize }); }
   }
 
   // The graph adapters add their state nodes and links one at a time

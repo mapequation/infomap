@@ -5,6 +5,7 @@
 #include "src/utils/Log.h"
 
 #include <Python.h>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -13,6 +14,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -25,46 +27,67 @@ extern InterruptCallback g_runInterruptCallback;
 namespace infomap {
 namespace {
 
+// The bytes of a contiguous NumPy array
 class PyBufferView {
 public:
-  PyBufferView(PyObject* object, const char* name) : m_name(name)
+  explicit PyBufferView(PyObject* object)
   {
     if (PyObject_GetBuffer(object, &m_view, PyBUF_SIMPLE) != 0) {
       PyErr_Clear();
-      throw std::runtime_error(std::string("Expected a contiguous NumPy-compatible buffer for ") + m_name);
+      throw std::runtime_error("Expected a contiguous NumPy-compatible buffer for links");
     }
   }
 
-  ~PyBufferView()
-  {
-    PyBuffer_Release(&m_view);
-  }
+  ~PyBufferView() { PyBuffer_Release(&m_view); }
 
   PyBufferView(const PyBufferView&) = delete;
   PyBufferView& operator=(const PyBufferView&) = delete;
 
-  template <typename T>
-  const T* data() const
-  {
-    if (m_view.len < 0 || static_cast<std::size_t>(m_view.len) % sizeof(T) != 0) {
-      throw std::runtime_error(std::string("Invalid buffer size for ") + m_name);
-    }
-    return static_cast<const T*>(m_view.buf);
-  }
-
-  template <typename T>
-  std::size_t size() const
-  {
-    if (m_view.len < 0 || static_cast<std::size_t>(m_view.len) % sizeof(T) != 0) {
-      throw std::runtime_error(std::string("Invalid buffer size for ") + m_name);
-    }
-    return static_cast<std::size_t>(m_view.len) / sizeof(T);
-  }
+  const char* data() const { return static_cast<const char*>(m_view.buf); }
+  std::size_t size() const { return static_cast<std::size_t>(m_view.len); }
 
 private:
   Py_buffer m_view {};
-  const char* m_name;
 };
+
+// A matrix of links as the Python package hands it over: contiguous, in the byte order of the
+// host, and with the kind and the size of its numbers as NumPy gives them
+struct NumpyMatrix {
+  PyObject* array;
+  std::size_t numRows;
+  unsigned int numColumns;
+  const std::string& dtypeKind;
+  unsigned int itemSize;
+};
+
+// Calls read(T()) with the C++ type of the numbers
+template <typename Read>
+void withNumberType(const NumpyMatrix& matrix, Read read)
+{
+  const auto is = [&matrix](char kind, std::size_t size) { return matrix.dtypeKind[0] == kind && matrix.itemSize == size; };
+  if (is('f', 8))
+    read(double());
+  else if (is('f', 4))
+    read(float());
+  else if (is('i', 8))
+    read(std::int64_t());
+  else if (is('i', 4))
+    read(std::int32_t());
+  else if (is('i', 2))
+    read(std::int16_t());
+  else if (is('i', 1))
+    read(std::int8_t());
+  else if (is('u', 8))
+    read(std::uint64_t());
+  else if (is('u', 4))
+    read(std::uint32_t());
+  else if (is('u', 2))
+    read(std::uint16_t());
+  else if (is('u', 1))
+    read(std::uint8_t());
+  else
+    throw std::runtime_error("Unsupported NumPy dtype for links");
+}
 
 template <typename T>
 T readUnaligned(const char* data)
@@ -74,243 +97,108 @@ T readUnaligned(const char* data)
   return value;
 }
 
-unsigned int readUnsignedId(const char* data, const std::string& kind, unsigned int itemSize, const char* name)
+// A cast alone would make another node's id of one such as 1.5 or -1.
+template <typename T>
+unsigned int toId(T value, const char* name)
 {
-  std::uint64_t value = 0;
-  if (kind == "u") {
-    if (itemSize == 1) {
-      value = readUnaligned<std::uint8_t>(data);
-    } else if (itemSize == 2) {
-      value = readUnaligned<std::uint16_t>(data);
-    } else if (itemSize == 4) {
-      value = readUnaligned<std::uint32_t>(data);
-    } else if (itemSize == 8) {
-      value = readUnaligned<std::uint64_t>(data);
-    } else {
-      throw std::runtime_error("Unsupported unsigned integer itemsize for NumPy link ids");
-    }
-  } else if (kind == "i") {
-    std::int64_t signedValue = 0;
-    if (itemSize == 1) {
-      signedValue = readUnaligned<std::int8_t>(data);
-    } else if (itemSize == 2) {
-      signedValue = readUnaligned<std::int16_t>(data);
-    } else if (itemSize == 4) {
-      signedValue = readUnaligned<std::int32_t>(data);
-    } else if (itemSize == 8) {
-      signedValue = readUnaligned<std::int64_t>(data);
-    } else {
-      throw std::runtime_error("Unsupported signed integer itemsize for NumPy link ids");
-    }
-    if (signedValue < 0) {
-      throw std::runtime_error(std::string("NumPy link array contains negative ") + name);
-    }
-    value = static_cast<std::uint64_t>(signedValue);
-  } else if (kind == "f") {
-    double floatValue = 0.0;
-    if (itemSize == 4) {
-      floatValue = readUnaligned<float>(data);
-    } else if (itemSize == 8) {
-      floatValue = readUnaligned<double>(data);
-    } else {
-      throw std::runtime_error("Unsupported floating point itemsize for NumPy link ids");
-    }
-    if (!std::isfinite(floatValue) || floatValue < 0.0 || floatValue > static_cast<double>(std::numeric_limits<unsigned int>::max())) {
-      throw std::runtime_error(std::string("NumPy link array contains invalid ") + name);
-    }
-    // A cast would round an id such as 1.5 down to another node's id.
-    if (floatValue != std::floor(floatValue)) {
-      throw std::runtime_error(std::string("NumPy link array contains non-integer ") + name);
-    }
-    value = static_cast<std::uint64_t>(floatValue);
-  } else {
-    throw std::runtime_error("Unsupported NumPy dtype for link ids");
-  }
-
-  if (value > std::numeric_limits<unsigned int>::max()) {
-    throw std::runtime_error(std::string("NumPy link array contains out-of-range ") + name);
+  constexpr auto maxId = std::numeric_limits<unsigned int>::max();
+  const auto refuse = [name](const char* why) { throw std::runtime_error(std::string("NumPy link array contains ") + why + " " + name); };
+  if (std::is_floating_point<T>::value) {
+    const auto number = static_cast<double>(value);
+    if (!(number >= 0.0 && number <= static_cast<double>(maxId))) // Also for NaN
+      refuse("invalid");
+    if (number != std::floor(number))
+      refuse("non-integer");
+  } else if (value < T(0)) {
+    refuse("negative");
+  } else if (static_cast<std::uint64_t>(value) > maxId) {
+    refuse("out-of-range");
   }
   return static_cast<unsigned int>(value);
 }
 
-double readWeight(const char* data, const std::string& kind, unsigned int itemSize)
+// The links in a matrix: the ids of a link first in its row, and then perhaps its weight
+template <std::size_t NumIds>
+class LinkMatrix {
+public:
+  using Ids = std::array<unsigned int, NumIds>;
+
+  // With what the links and their ids are called in the messages. Throws unless the array has a
+  // number for each element of a matrix with those columns.
+  LinkMatrix(const NumpyMatrix& matrix, const std::string& linkName, const std::array<const char*, NumIds>& idNames)
+      : m_matrix(matrix), m_idNames(idNames), m_buffer(matrix.array)
+  {
+    if (matrix.numColumns != NumIds && matrix.numColumns != NumIds + 1)
+      throw std::invalid_argument("NumPy " + linkName + " arrays must have " + std::to_string(NumIds) + " or " + std::to_string(NumIds + 1) + " columns");
+    const auto rowSize = static_cast<std::size_t>(matrix.numColumns) * matrix.itemSize;
+    if (rowSize == 0 || m_buffer.size() % rowSize != 0 || m_buffer.size() / rowSize != matrix.numRows)
+      throw std::runtime_error("NumPy " + linkName + " array buffer size does not match its shape");
+  }
+
+  // add(ids, weight) for each link in order
+  template <typename Add>
+  void forEachLink(Add add) const
+  {
+    withNumberType(m_matrix, [&](auto number) {
+      using T = decltype(number);
+      const bool haveWeights = m_matrix.numColumns > NumIds;
+      const char* row = m_buffer.data();
+      for (std::size_t i = 0; i < m_matrix.numRows; ++i, row += m_matrix.numColumns * sizeof(T)) {
+        Ids ids;
+        for (std::size_t j = 0; j < NumIds; ++j)
+          ids[j] = toId(readUnaligned<T>(row + j * sizeof(T)), m_idNames[j]);
+        add(ids, haveWeights ? static_cast<double>(readUnaligned<T>(row + NumIds * sizeof(T))) : 1.0);
+      }
+    });
+  }
+
+  struct Columns {
+    std::array<std::vector<unsigned int>, NumIds> ids;
+    std::vector<double> weights;
+  };
+
+  Columns columns() const
+  {
+    Columns columns;
+    for (auto& column : columns.ids)
+      column.reserve(m_matrix.numRows);
+    columns.weights.reserve(m_matrix.numRows);
+    forEachLink([&columns](const Ids& ids, double weight) {
+      for (std::size_t j = 0; j < NumIds; ++j)
+        columns.ids[j].push_back(ids[j]);
+      columns.weights.push_back(weight);
+    });
+    return columns;
+  }
+
+private:
+  const NumpyMatrix& m_matrix;
+  std::array<const char*, NumIds> m_idNames;
+  PyBufferView m_buffer;
+};
+
+void addLinksFromNumpy2D(Network& network, const NumpyMatrix& matrix)
 {
-  if (kind == "f") {
-    if (itemSize == 4)
-      return readUnaligned<float>(data);
-    if (itemSize == 8)
-      return readUnaligned<double>(data);
-    throw std::runtime_error("Unsupported floating point itemsize for NumPy link weights");
-  }
-  if (kind == "u") {
-    if (itemSize == 1)
-      return readUnaligned<std::uint8_t>(data);
-    if (itemSize == 2)
-      return readUnaligned<std::uint16_t>(data);
-    if (itemSize == 4)
-      return readUnaligned<std::uint32_t>(data);
-    if (itemSize == 8)
-      return static_cast<double>(readUnaligned<std::uint64_t>(data));
-    throw std::runtime_error("Unsupported unsigned integer itemsize for NumPy link weights");
-  }
-  if (kind == "i") {
-    if (itemSize == 1)
-      return readUnaligned<std::int8_t>(data);
-    if (itemSize == 2)
-      return readUnaligned<std::int16_t>(data);
-    if (itemSize == 4)
-      return readUnaligned<std::int32_t>(data);
-    if (itemSize == 8)
-      return static_cast<double>(readUnaligned<std::int64_t>(data));
-    throw std::runtime_error("Unsupported signed integer itemsize for NumPy link weights");
-  }
-  throw std::runtime_error("Unsupported NumPy dtype for link weights");
+  const LinkMatrix<2> links(matrix, "link", { { "source id", "target id" } });
+  links.forEachLink([&network](const LinkMatrix<2>::Ids& ids, double weight) { network.addLink(ids[0], ids[1], weight); });
 }
 
-std::size_t expectedNumpy2DBytes(std::size_t numRows, unsigned int numColumns, unsigned int itemSize)
+void addMultilayerLinksFromNumpy2D(Network& network, const NumpyMatrix& matrix)
 {
-  if (itemSize == 0) {
-    throw std::runtime_error("Invalid NumPy itemsize for link array");
-  }
-
-  const auto rowBytes = static_cast<std::size_t>(numColumns) * itemSize;
-  if (numColumns != 0 && rowBytes / numColumns != itemSize) {
-    throw std::runtime_error("NumPy link array is too large");
-  }
-
-  const auto expectedBytes = numRows * rowBytes;
-  if (numRows != 0 && expectedBytes / numRows != rowBytes) {
-    throw std::runtime_error("NumPy link array is too large");
-  }
-  return expectedBytes;
+  const auto links = LinkMatrix<4>(matrix, "multilayer link", { { "source layer id", "source node id", "target layer id", "target node id" } }).columns();
+  addMultilayerLinks(network, links.ids[0], links.ids[1], links.ids[2], links.ids[3], links.weights);
 }
 
-void addLinksFromNumpy2D(Network& network, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
+void addMultilayerIntraLinksFromNumpy2D(Network& network, const NumpyMatrix& matrix)
 {
-  if (numColumns != 2 && numColumns != 3) {
-    throw std::invalid_argument("NumPy link arrays must have 2 or 3 columns");
-  }
-
-  PyBufferView linksBuffer(links, "links");
-  const auto expectedBytes = expectedNumpy2DBytes(numRows, numColumns, itemSize);
-  if (linksBuffer.size<char>() != expectedBytes) {
-    throw std::runtime_error("NumPy link array buffer size does not match its shape");
-  }
-
-  const auto* data = linksBuffer.data<char>();
-  const auto rowStride = static_cast<std::size_t>(numColumns) * itemSize;
-  for (std::size_t i = 0; i < numRows; ++i) {
-    const auto* row = data + i * rowStride;
-    const auto source = readUnsignedId(row, dtypeKind, itemSize, "source id");
-    const auto target = readUnsignedId(row + itemSize, dtypeKind, itemSize, "target id");
-    const auto weight = numColumns == 3 ? readWeight(row + 2 * itemSize, dtypeKind, itemSize) : 1.0;
-    network.addLink(source, target, weight);
-  }
+  const auto links = LinkMatrix<3>(matrix, "multilayer intra-link", { { "layer id", "source node id", "target node id" } }).columns();
+  addMultilayerIntraLinks(network, links.ids[0], links.ids[1], links.ids[2], links.weights);
 }
 
-void addMultilayerLinksFromNumpy2D(Network& network, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
+void addMultilayerInterLinksFromNumpy2D(Network& network, const NumpyMatrix& matrix)
 {
-  if (numColumns != 4 && numColumns != 5) {
-    throw std::invalid_argument("NumPy multilayer link arrays must have 4 or 5 columns");
-  }
-
-  PyBufferView linksBuffer(links, "links");
-  const auto expectedBytes = expectedNumpy2DBytes(numRows, numColumns, itemSize);
-  if (linksBuffer.size<char>() != expectedBytes) {
-    throw std::runtime_error("NumPy multilayer link array buffer size does not match its shape");
-  }
-
-  std::vector<unsigned int> sourceLayerIds;
-  std::vector<unsigned int> sourceNodeIds;
-  std::vector<unsigned int> targetLayerIds;
-  std::vector<unsigned int> targetNodeIds;
-  std::vector<double> weights;
-  sourceLayerIds.reserve(numRows);
-  sourceNodeIds.reserve(numRows);
-  targetLayerIds.reserve(numRows);
-  targetNodeIds.reserve(numRows);
-  weights.reserve(numRows);
-
-  const auto* data = linksBuffer.data<char>();
-  const auto rowStride = static_cast<std::size_t>(numColumns) * itemSize;
-  for (std::size_t i = 0; i < numRows; ++i) {
-    const auto* row = data + i * rowStride;
-    sourceLayerIds.push_back(readUnsignedId(row, dtypeKind, itemSize, "source layer id"));
-    sourceNodeIds.push_back(readUnsignedId(row + itemSize, dtypeKind, itemSize, "source node id"));
-    targetLayerIds.push_back(readUnsignedId(row + 2 * itemSize, dtypeKind, itemSize, "target layer id"));
-    targetNodeIds.push_back(readUnsignedId(row + 3 * itemSize, dtypeKind, itemSize, "target node id"));
-    weights.push_back(numColumns == 5 ? readWeight(row + 4 * itemSize, dtypeKind, itemSize) : 1.0);
-  }
-
-  addMultilayerLinks(network, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights);
-}
-
-void addMultilayerIntraLinksFromNumpy2D(Network& network, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
-{
-  if (numColumns != 3 && numColumns != 4) {
-    throw std::invalid_argument("NumPy multilayer intra-link arrays must have 3 or 4 columns");
-  }
-
-  PyBufferView linksBuffer(links, "links");
-  const auto expectedBytes = expectedNumpy2DBytes(numRows, numColumns, itemSize);
-  if (linksBuffer.size<char>() != expectedBytes) {
-    throw std::runtime_error("NumPy multilayer intra-link array buffer size does not match its shape");
-  }
-
-  std::vector<unsigned int> layerIds;
-  std::vector<unsigned int> sourceNodeIds;
-  std::vector<unsigned int> targetNodeIds;
-  std::vector<double> weights;
-  layerIds.reserve(numRows);
-  sourceNodeIds.reserve(numRows);
-  targetNodeIds.reserve(numRows);
-  weights.reserve(numRows);
-
-  const auto* data = linksBuffer.data<char>();
-  const auto rowStride = static_cast<std::size_t>(numColumns) * itemSize;
-  for (std::size_t i = 0; i < numRows; ++i) {
-    const auto* row = data + i * rowStride;
-    layerIds.push_back(readUnsignedId(row, dtypeKind, itemSize, "layer id"));
-    sourceNodeIds.push_back(readUnsignedId(row + itemSize, dtypeKind, itemSize, "source node id"));
-    targetNodeIds.push_back(readUnsignedId(row + 2 * itemSize, dtypeKind, itemSize, "target node id"));
-    weights.push_back(numColumns == 4 ? readWeight(row + 3 * itemSize, dtypeKind, itemSize) : 1.0);
-  }
-
-  addMultilayerIntraLinks(network, layerIds, sourceNodeIds, targetNodeIds, weights);
-}
-
-void addMultilayerInterLinksFromNumpy2D(Network& network, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
-{
-  if (numColumns != 3 && numColumns != 4) {
-    throw std::invalid_argument("NumPy multilayer inter-link arrays must have 3 or 4 columns");
-  }
-
-  PyBufferView linksBuffer(links, "links");
-  const auto expectedBytes = expectedNumpy2DBytes(numRows, numColumns, itemSize);
-  if (linksBuffer.size<char>() != expectedBytes) {
-    throw std::runtime_error("NumPy multilayer inter-link array buffer size does not match its shape");
-  }
-
-  std::vector<unsigned int> sourceLayerIds;
-  std::vector<unsigned int> nodeIds;
-  std::vector<unsigned int> targetLayerIds;
-  std::vector<double> weights;
-  sourceLayerIds.reserve(numRows);
-  nodeIds.reserve(numRows);
-  targetLayerIds.reserve(numRows);
-  weights.reserve(numRows);
-
-  const auto* data = linksBuffer.data<char>();
-  const auto rowStride = static_cast<std::size_t>(numColumns) * itemSize;
-  for (std::size_t i = 0; i < numRows; ++i) {
-    const auto* row = data + i * rowStride;
-    sourceLayerIds.push_back(readUnsignedId(row, dtypeKind, itemSize, "source layer id"));
-    nodeIds.push_back(readUnsignedId(row + itemSize, dtypeKind, itemSize, "node id"));
-    targetLayerIds.push_back(readUnsignedId(row + 2 * itemSize, dtypeKind, itemSize, "target layer id"));
-    weights.push_back(numColumns == 4 ? readWeight(row + 3 * itemSize, dtypeKind, itemSize) : 1.0);
-  }
-
-  addMultilayerInterLinks(network, sourceLayerIds, nodeIds, targetLayerIds, weights);
+  const auto links = LinkMatrix<3>(matrix, "multilayer inter-link", { { "source layer id", "node id", "target layer id" } }).columns();
+  addMultilayerInterLinks(network, links.ids[0], links.ids[1], links.ids[2], links.weights);
 }
 
 // The values of a result column as bytes in the host's own format, which Python
