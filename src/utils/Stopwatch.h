@@ -21,7 +21,16 @@ public:
   // Unlike the time of day, it never goes back
   using Clock = std::chrono::steady_clock;
 
-  explicit Stopwatch(bool startImmediately) : m_start(Clock::now()), m_stop(m_start), m_running(startImmediately) {}
+  // One that is stopped at 0
+  Stopwatch() = default;
+
+  static Stopwatch started()
+  {
+    Stopwatch stopwatch;
+    stopwatch.m_start = Clock::now();
+    stopwatch.m_running = true;
+    return stopwatch;
+  }
 
   void stop()
   {
@@ -53,8 +62,9 @@ public:
 private:
   Clock::duration elapsed() const { return (m_running ? Clock::now() : m_stop) - m_start; }
 
-  Clock::time_point m_start, m_stop;
-  bool m_running;
+  Clock::time_point m_start;
+  Clock::time_point m_stop;
+  bool m_running = false;
 };
 
 } // namespace infomap

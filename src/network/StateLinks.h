@@ -66,12 +66,15 @@ public:
 
   // Removes the links, but the totals keep describing them. There is nothing to build then.
   void release();
-  // Frees the weights of links that are built, which then have their flow only
+  // Frees the weights of links that are built, which can then only be counted and followed
   void releaseWeights() { m_rows.releaseWeights(); }
-  void clear() { *this = StateLinks(); }
+  void clear();
 
   // --- Change form ---
   bool isBuilt() const { return m_isBuilt; }
+  // Another number each time that the links are built, or that the links to read have changed.
+  // What is kept for each link or node by its index is of these links as long as it is the same.
+  unsigned long revision() const noexcept { return m_revision; }
   bool isEditable() const { return m_isEditable; }
   bool isFactored() const { return m_factored != nullptr; }
   bool empty() const { return !m_isEditable && !m_factored && m_entered.empty() && m_rows.empty(); }
@@ -92,39 +95,36 @@ public:
   // Empty for links in factored form
   const CsrLinks& rows() const { return m_rows; }
   const ImplicitLinks& factored() const { return *m_factored; }
-  ImplicitLinks& factored() { return *m_factored; }
   std::shared_ptr<const ImplicitLinks> sharedFactored() const { return m_factored; }
-  void setFlow(std::size_t link, double flow) { m_rows.flow(link) = flow; }
-  double sumFlow() const;
 
-  // Calls fn(source, target, weight, flow) by ascending source and target
+  // Calls fn(source, target, weight) by ascending source and target
   template <typename Fn>
   void forEach(Fn&& fn) const
   {
     if (m_factored) {
       for (unsigned int s = 0; s < m_factored->numNodes(); ++s)
-        m_factored->forEachLinkFrom(s, [&](unsigned int t, double weight, double flow) { fn(s, t, weight, flow); });
+        m_factored->forEachLinkFrom(s, [&](unsigned int t, double weight) { fn(s, t, weight); });
       return;
     }
     if (!m_rows.haveWeights())
       throw std::logic_error("StateLinks::forEach() called when the weights are released");
     for (unsigned int s = 0; s < m_nodeIds.size(); ++s) {
       for (const auto e : m_rows.row(s))
-        fn(s, m_rows.target(e), m_rows.weight(e), m_rows.flow(e));
+        fn(s, m_rows.target(e), m_rows.weight(e));
     }
   }
 
-  // Calls fn(source, target, flow) in the same order, also when the weights are released
+  // Calls fn(source, target) in the same order, also when the weights are released
   template <typename Fn>
-  void forEachFlow(Fn&& fn) const
+  void forEachEnds(Fn&& fn) const
   {
     if (m_factored) {
-      forEach([&](unsigned int s, unsigned int t, double, double flow) { fn(s, t, flow); });
+      forEach([&](unsigned int s, unsigned int t, double) { fn(s, t); });
       return;
     }
     for (unsigned int s = 0; s < m_nodeIds.size(); ++s) {
-      for (const auto e : m_rows.row(s))
-        fn(s, m_rows.target(e), m_rows.flow(e));
+      for (const auto t : m_rows.targetsOf(s))
+        fn(s, t);
     }
   }
 
@@ -134,30 +134,27 @@ public:
   std::map<unsigned int, double>& outWeights();
 
 private:
-  struct WeightAndFlow {
-    double weight;
-    double flow;
-  };
-  using OutLinks = std::map<unsigned int, WeightAndFlow>;
+  using OutLinks = std::map<unsigned int, double>; // The weight by target
 
   bool addToMap(unsigned int sourceId, unsigned int targetId, double weight);
   void makeEditable();
   void buildFromList();
   void buildFromMap();
-  void buildFactored();
+  void countFactored();
 
   std::vector<LinkTriple> m_entered;
   std::map<unsigned int, OutLinks> m_editable;
   CsrLinks m_rows;
   // Shared with the search, which reads the links from it instead of keeping a copy of
   // each, also after the network has released its links
-  std::shared_ptr<ImplicitLinks> m_factored;
+  std::shared_ptr<const ImplicitLinks> m_factored;
 
   std::vector<unsigned int> m_nodeIds; // that the links are built for
   std::map<unsigned int, double> m_outWeights; // derived when read, but kept up to date if editable
   Totals m_totals;
   bool m_isEditable = false;
   bool m_isBuilt = false;
+  unsigned long m_revision = 0;
 };
 
 } // namespace infomap

@@ -77,10 +77,11 @@ SEARCH = "src/search/PartitionSearch.cpp"
 LEAF_NODES = "src/search/LeafNodes.cpp"
 FLOW = "src/flow/LinkFlow.cpp"
 FLOW_DIRECTED = "src/flow/DirectedFlow.cpp"
+FLOW_WORKSPACE = "src/flow/FlowWorkspace.cpp"
 FLOW_OUTPUT = "src/flow/FlowOutput.cpp"
 FLOW_REGULARIZED = "src/flow/RegularizedFlow.cpp"
 FLOW_REGULARIZED_MULTILAYER = "src/flow/RegularizedMultilayerFlow.cpp"
-STATE_NETWORK = "src/network/StateNetwork.h"
+NETWORK_FLOW = "src/flow/NetworkFlow.h"
 LAYERS = "src/network/MultilayerExpansion.cpp"
 
 MUTANTS = [
@@ -202,16 +203,16 @@ MUTANTS = [
     ),
     Mutant(
         "F3",
-        FLOW_DIRECTED,
-        "        const auto teleportationFlow = alpha + beta * danglingRank;\n",
-        "        const auto teleportationFlow = alpha + danglingRank;\n",
+        FLOW_WORKSPACE,
+        "    const double teleportationFlow = alpha + beta * danglingRank;\n",
+        "    const double teleportationFlow = alpha + danglingRank;\n",
         "directed PageRank: dangling flow teleports without beta",
     ),
     Mutant(
         "F4",
         FLOW_DIRECTED,
-        "        sumNodeRank = flowOfLastStep(danglingRank);\n        data.nodeFlow.assign(data.numNodes, 0.0);",
-        "        sumNodeRank = 1.0;\n        data.nodeFlow.assign(data.numNodes, 0.0);",
+        "      const double stepFlow = flowOfLastStep(danglingRank);\n      data.nodeFlow.assign(data.numNodes, 0.0);",
+        "      const double stepFlow = 1.0;\n      data.nodeFlow.assign(data.numNodes, 0.0);",
         "unrecorded teleportation: do not renormalize the last step",
     ),
     Mutant(
@@ -224,22 +225,22 @@ MUTANTS = [
     Mutant(
         "F6",
         FLOW_OUTPUT,
-        "data.exitFlow[nodeIndex] = node.teleFlow * (1.0 - node.teleportWeight);",
-        "data.exitFlow[nodeIndex] = node.teleFlow;",
+        "node.exitFlow = node.teleportFlow * (1.0 - node.teleportWeight);",
+        "node.exitFlow = node.teleportFlow;",
         "recorded teleportation: count self-teleportation as exit flow",
     ),
     Mutant(
         "F7",
         FLOW_OUTPUT,
-        "if (srcIdx == targetIdx)",
+        "if (sourceIndex == targetIndex)",
         "if (false)",
         "leaf enter/exit flow: count a self-link",
     ),
     Mutant(
         "F8",
         FLOW_OUTPUT,
-        "data.enterFlow[nodeIndex] = (sumTeleFlow - node.teleFlow) * node.teleportWeight;",
-        "data.enterFlow[nodeIndex] = sumTeleFlow * node.teleportWeight;",
+        "node.enterFlow = (sumTeleportFlow - node.teleportFlow) * node.teleportWeight;",
+        "node.enterFlow = sumTeleportFlow * node.teleportWeight;",
         "recorded teleportation: count self-teleportation as enter flow",
     ),
     Mutant(
@@ -259,8 +260,8 @@ MUTANTS = [
     Mutant(
         "F11",
         FLOW_REGULARIZED,
-        "priorRate(network, sides, config) / averageWeight, sides, outLinks.means()",
-        "priorRate(network, sides, config), sides, outLinks.means()",
+        "priorRate(network, sides, config) / averageWeight, sides, links.out.means()",
+        "priorRate(network, sides, config), sides, links.out.means()",
         "regularized directed: a prior that depends on the unit of the weights",
     ),
     Mutant(
@@ -293,8 +294,8 @@ MUTANTS = [
     ),
     Mutant(
         "F16",
-        STATE_NETWORK,
-        "return flow * (m_linksTakeSmallerMarkovTime ? std::min(markovTime, m_nodeMarkovTimes[target]) : markovTime);",
+        NETWORK_FLOW,
+        "return flow * (linksTakeSmallerMarkovTime ? std::min(markovTime, markovTimes[target]) : markovTime);",
         "return flow * markovTime;",
         "variable Markov time: scale a link without direction by one of its ends",
     ),
@@ -332,7 +333,7 @@ MUTANTS = [
     Mutant(
         "S5",
         LEAF_NODES,
-        "      leafNode.ensurePhysicalNodes() = node.physicalNodes();\n",
+        "      clone.ensurePhysicalNodes() = node.physicalNodes();\n",
         "",
         "search within a module of hard modules: lose their physical nodes",
     ),

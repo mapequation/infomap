@@ -9,6 +9,11 @@
 
 #include "ColumnarTeleportSums.h"
 
+#include <algorithm>
+#include <cstdint>
+#include <iterator>
+#include <vector>
+
 namespace infomap {
 
 namespace {
@@ -26,7 +31,7 @@ namespace {
 void TeleportSums::reset(const ColumnarBoundaryFlow& flow, const ColumnarLevel& units)
 {
   m_kind = kindOf(flow, units);
-  m_sparse.clear();
+  m_layersOf.clear();
   if (m_kind == TeleportKind::global) {
     m_flow = units.teleFlow;
     m_weight = units.teleWeight;
@@ -40,7 +45,7 @@ void TeleportSums::reset(const ColumnarBoundaryFlow& flow, const ColumnarLevel& 
   m_flow.assign(tableSize, 0.0);
   m_weight.assign(tableSize, 0.0);
   if (!m_isTable)
-    m_sparse.reserve(units.layerId.size());
+    m_layersOf.resize(units.n);
   for (int unit = 0; unit < units.n; ++unit)
     for (const auto k : rowPositions(units.layerStart, unit))
       add(unit, units.layerId[k], units.layerTeleFlow[k], units.layerTeleWeight[k]);
@@ -87,6 +92,17 @@ double TeleportSums::betweenModules(int a, int b) const
   if (m_kind == TeleportKind::global)
     return m_flow[a] * m_weight[b] + m_flow[b] * m_weight[a];
   double sum = 0.0;
+  if (!m_isTable) {
+    // Only the layers that both have
+    auto inB = m_layersOf[b].begin();
+    for (const InLayer& inA : m_layersOf[a]) {
+      while (inB != m_layersOf[b].end() && inB->layer < inA.layer)
+        ++inB;
+      if (inB != m_layersOf[b].end() && inB->layer == inA.layer)
+        sum += inA.flow * inB->weight + inB->flow * inA.weight;
+    }
+    return sum;
+  }
   for (int layer = 0; layer < m_numLayers; ++layer) {
     const Teleportation inA = inLayer(a, layer), inB = inLayer(b, layer);
     sum += inA.flow * inB.weight + inB.flow * inA.weight;
@@ -100,6 +116,20 @@ void TeleportSums::merge(int from, int into)
     m_flow[into] += m_flow[from];
     m_weight[into] += m_weight[from];
     m_flow[from] = m_weight[from] = 0.0;
+  } else if (m_kind == TeleportKind::layered && !m_isTable) {
+    Layers& target = m_layersOf[into];
+    Layers& moved = m_layersOf[from];
+    Layers merged;
+    merged.reserve(target.size() + moved.size());
+    std::merge(target.begin(), target.end(), moved.begin(), moved.end(), std::back_inserter(merged), [](const InLayer& a, const InLayer& b) { return a.layer < b.layer; });
+    target.clear();
+    for (const InLayer& inLayer : merged) {
+      if (!target.empty() && target.back().layer == inLayer.layer)
+        add(target.back(), inLayer.flow, inLayer.weight);
+      else
+        target.push_back(inLayer);
+    }
+    moved.clear();
   } else if (m_kind == TeleportKind::layered) {
     for (int layer = 0; layer < m_numLayers; ++layer) {
       const Teleportation moved = inLayer(from, layer);

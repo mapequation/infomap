@@ -11,6 +11,7 @@
 #include "FlowWorkspace.h"
 #include "FlowModels.h"
 #include "FlowOutput.h"
+#include "NetworkFlow.h"
 #include "../config/Config.h"
 #include "../network/StateNetwork.h"
 #include <stdexcept>
@@ -102,28 +103,33 @@ namespace flow {
 
   } // namespace
 
-  void calculateFlow(StateNetwork& network, const Config& config)
+  void arrangeLinks(StateNetwork& network, const Config& config)
   {
-    network.ensureFinalized(); // CSR is the consumed link store; build it if needed
+    network.finalizeLinks();
+    // The undirected coding reads a link a b and its opposite link b a as one link. The multilayer
+    // expansion lists undirected links in both directions itself, so its links are read as entered.
+    network.useUndirectedLinkView(config.flowModel == FlowModel::undirected && !config.isMultilayerNetwork());
+    if (network.haveImplicitLinks() && !followsImplicitLinks(network, config)) {
+      network.materializeImplicitLinks();
+      network.finalizeLinks();
+    }
+  }
 
+  NetworkFlow calculateFlow(const StateNetwork& network, const Config& config)
+  {
     FlowWorkspace data(network);
     bool normalizeNodeFlow = false;
-    if (network.haveImplicitLinks() && followsImplicitLinks(network, config)) {
+    if (network.haveImplicitLinks()) {
+      if (!followsImplicitLinks(network, config))
+        throw std::logic_error("The flow model reads the links one by one, and they are in factored form");
       calcDirectedImplicitFlow(data, network, config);
     } else {
-      if (network.haveImplicitLinks()) {
-        // Every other model reads the links one by one
-        network.materializeImplicitLinks();
-        network.ensureFinalized();
-      }
       data.readLinks(network, config);
       normalizeNodeFlow = calcFlow(data, network, config);
     }
 
-    // The outcome of the power iteration outlives the data
-    network.setFlowConvergence(data.convergence);
     adjustFlow(data, network, config, normalizeNodeFlow);
-    writeFlow(data, network, config);
+    return makeNetworkFlow(data, network, config);
   }
 
 } // namespace flow

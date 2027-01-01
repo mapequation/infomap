@@ -11,6 +11,7 @@
 #include "InfoNode.h"
 #include "ModuleTree.h"
 #include "../config/Config.h"
+#include "../flow/NetworkFlow.h"
 #include "../network/StateNetwork.h"
 
 #include <algorithm>
@@ -23,18 +24,16 @@ namespace infomap {
 
 namespace {
 
-  void addNodes(ColumnarLevel& leaves, const StateNetwork& network)
+  void addNodes(ColumnarLevel& leaves, const NetworkFlow& flow)
   {
-    const std::size_t numNodes = network.numNodes();
     for (auto* column : { &leaves.flow, &leaves.enter, &leaves.exit, &leaves.teleFlow, &leaves.teleWeight })
-      column->reserve(numNodes);
-    for (const auto& idAndNode : network.nodes()) {
-      const auto& node = idAndNode.second;
+      column->reserve(flow.nodes.size());
+    for (const auto& node : flow.nodes) {
       leaves.flow.push_back(node.flow);
       leaves.enter.push_back(node.enterFlow); // With the recorded teleportation
       leaves.exit.push_back(node.exitFlow);
-      leaves.teleFlow.push_back(node.canLandAnywhere() ? node.teleFlow : 0.0);
-      leaves.teleWeight.push_back(node.canLandAnywhere() ? node.teleportWeight : 0.0);
+      leaves.teleFlow.push_back(flow.canTeleportAnywhere() ? node.teleportFlow : 0.0);
+      leaves.teleWeight.push_back(flow.canTeleportAnywhere() ? node.teleportWeight : 0.0);
     }
   }
 
@@ -61,33 +60,33 @@ namespace {
   // With regularized multilayer flow the walker teleports within its layer, and with bipartite to the
   // other side. Then every node gets its layers, also one that does not teleport: its module is still
   // charged for teleporting to it.
-  void addLayerTeleportation(ColumnarLevel& leaves, const StateNetwork& network)
+  void addLayerTeleportation(ColumnarLevel& leaves, const StateNetwork& network, const NetworkFlow& flow)
   {
     const auto& nodes = network.nodes();
-    const bool teleports = std::any_of(nodes.begin(), nodes.end(), [](const auto& idAndNode) {
-      return !idAndNode.second.canLandAnywhere() && idAndNode.second.teleFlow > 0;
-    });
-    if (!teleports)
+    const bool teleports = std::any_of(flow.nodes.begin(), flow.nodes.end(), [](const auto& node) { return node.teleportFlow > 0; });
+    if (flow.canTeleportAnywhere() || !teleports)
       return;
 
     std::vector<unsigned int> layerIds;
     layerIds.reserve(nodes.size());
+    std::size_t index = 0;
     for (const auto& idAndNode : nodes)
-      network.forEachTeleportLayer(idAndNode.second, [&](unsigned int layer, double, double) { layerIds.push_back(layer); });
+      flow.forEachTeleportLayer(network, idAndNode.second, index++, [&](unsigned int layer, double, double) { layerIds.push_back(layer); });
     const auto numberOf = numberLayers(layerIds);
 
     leaves.layerStart.push_back(0);
+    index = 0;
     for (const auto& idAndNode : nodes) {
-      network.forEachTeleportLayer(idAndNode.second, [&](unsigned int layer, double flow, double weight) { addLayer(leaves, numberOf.at(layer), flow, weight); });
+      flow.forEachTeleportLayer(network, idAndNode.second, index++, [&](unsigned int layer, double teleportFlow, double weight) { addLayer(leaves, numberOf.at(layer), teleportFlow, weight); });
       leaves.layerStart.push_back(static_cast<int>(leaves.layerId.size()));
     }
   }
 
-  void addLinks(ColumnarLevel& leaves, const StateNetwork& network)
+  void addLinks(ColumnarLevel& leaves, const StateNetwork& network, const NetworkFlow& flow)
   {
     const std::size_t numNodes = network.numNodes();
     leaves.outStart.assign(numNodes + 1, 0);
-    network.forEachLink([&](unsigned int source, unsigned int target, double, double) {
+    network.forEachLinkEnds([&](unsigned int source, unsigned int target) {
       if (source != target)
         ++leaves.outStart[source + 1];
     });
@@ -96,12 +95,12 @@ namespace {
     leaves.outTarget.resize(leaves.outStart[numNodes]);
     leaves.outFlow.resize(leaves.outStart[numNodes]);
     IdVector<int> next(leaves.outStart.begin(), leaves.outStart.end() - 1);
-    network.forEachCodedLink([&](unsigned int source, unsigned int target, double flow) {
+    flow.forEachCodedLink(network, [&](unsigned int source, unsigned int target, double linkFlow) {
       if (source == target)
         return;
       const int link = next[source]++;
       leaves.outTarget[link] = static_cast<int>(target);
-      leaves.outFlow[link] = flow;
+      leaves.outFlow[link] = linkFlow;
     });
     leaves.fillIncomingLinks();
   }
@@ -162,14 +161,14 @@ namespace {
 
 } // namespace
 
-ColumnarLevel makeColumnarLeafLevel(const StateNetwork& network, const Config& config)
+ColumnarLevel makeColumnarLeafLevel(const StateNetwork& network, const NetworkFlow& flow, const Config& config)
 {
   ColumnarLevel leaves;
   leaves.n = static_cast<int>(network.numNodes());
-  addNodes(leaves, network);
+  addNodes(leaves, flow);
   if (config.teleportsByLayer())
-    addLayerTeleportation(leaves, network);
-  addLinks(leaves, network);
+    addLayerTeleportation(leaves, network, flow);
+  addLinks(leaves, network, flow);
   return leaves;
 }
 

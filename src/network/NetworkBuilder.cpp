@@ -61,7 +61,7 @@ namespace {
       if (m_network.config().regularized) {
         throw std::runtime_error("Regularized multilayer flow requires *Intra/*Inter input; explicit *Multilayer input is not supported with --regularized.");
       }
-      m_network.addMultilayerLink(link.sourceLayer, link.sourceNode, link.targetLayer, link.targetNode, link.weight);
+      m_network.addMultilayerLink({ link.sourceLayer, link.sourceNode }, { link.targetLayer, link.targetNode }, link.weight);
     }
 
     void onMultilayerIntraLink(const input::ParsedMultilayerIntraLink& link) override
@@ -71,7 +71,7 @@ namespace {
 
     void onMultilayerInterLink(const input::ParsedMultilayerInterLink& link) override
     {
-      m_network.addMultilayerInterLink(link.sourceLayer, link.node, link.targetLayer, link.weight);
+      m_network.addMultilayerInterLink({ link.sourceLayer, link.node }, link.targetLayer, link.weight);
     }
 
     void onBipartiteStart(unsigned int bipartiteStartId) override

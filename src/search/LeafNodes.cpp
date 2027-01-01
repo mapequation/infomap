@@ -10,6 +10,8 @@
 #include "PartitionTree.h"
 #include "SearchLog.h"
 #include "TreeFlow.h"
+#include "../core/FlowData.h"
+#include "../flow/NetworkFlow.h"
 #include "../network/LinkStatistics.h"
 #include "../network/Network.h"
 #include "../utils/Console.h"
@@ -78,20 +80,18 @@ namespace {
     std::vector<Slot> m_slots;
   };
 
-  TeleportFlow teleportFlowOf(const StateNetwork::StateNode& node)
-  {
-    TeleportFlow teleport;
-    teleport.teleportFlow = node.canLandAnywhere() ? node.teleFlow : 0.0;
-    teleport.teleportWeight = node.teleportWeight;
-    return teleport;
-  }
-
-  std::vector<TeleportFlow> teleportFlowOf(const Network& network)
+  // Only what can land on any node: what stays within a layer or goes to the other side is kept apart, by layer
+  std::vector<TeleportFlow> teleportFlowOf(const NetworkFlow& flow, unsigned int numNodes)
   {
     std::vector<TeleportFlow> teleportFlow;
-    teleportFlow.reserve(network.numNodes());
-    for (const auto& node : network.nodes())
-      teleportFlow.push_back(teleportFlowOf(node.second));
+    teleportFlow.reserve(numNodes);
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      const auto node = flow.node(i);
+      TeleportFlow teleport;
+      teleport.teleportFlow = flow.canTeleportAnywhere() ? node.teleportFlow : 0.0;
+      teleport.teleportWeight = node.teleportWeight;
+      teleportFlow.push_back(teleport);
+    }
     return teleportFlow;
   }
 
@@ -107,11 +107,9 @@ namespace {
   // Whether the per-layer teleportation has any flow. Without it the nodes need no data for the
   // layers, which takes memory for each and a lookup in every move. It is all or nothing: a node
   // that does not teleport itself still pays for the flow that its module teleports away.
-  bool teleportsByLayer(const Network& network)
+  bool haveFlowByLayer(const NetworkFlow& flow)
   {
-    return std::any_of(network.nodes().begin(), network.nodes().end(), [](const auto& node) {
-      return !node.second.canLandAnywhere() && node.second.teleFlow > 0;
-    });
+    return !flow.canTeleportAnywhere() && std::any_of(flow.nodes.begin(), flow.nodes.end(), [](const auto& node) { return node.teleportFlow > 0; });
   }
 
   // Whether the leaf nodes can get their edges when asked from the links of the network in
@@ -155,14 +153,21 @@ namespace {
     std::vector<Next> m_next;
   };
 
-  void addLeafEdges(ModuleTree& tree, const Network& network, LinkStatistics links)
+  void addLeafEdges(ModuleTree& tree, const Network& network, const NetworkFlow& flow, LinkStatistics links)
   {
     // Self-links are left out, as they don't change the enter and exit flow of any module
     LeafEdgeWriter edges(tree, std::move(links.outDegree), std::move(links.inDegree));
-    network.forEachCodedLink([&](unsigned int source, unsigned int target, double flow) {
+    flow.forEachCodedLink(network, [&](unsigned int source, unsigned int target, double linkFlow) {
       if (source != target)
-        edges.add(source, target, flow);
+        edges.add(source, target, linkFlow);
     });
+  }
+
+  void describeNetwork(const Config& config, const Network& network)
+  {
+    Console::detail(1, "build internal network with {} nodes and {} links", network.numNodes(), network.numLinks());
+    if (!network.metaData().empty())
+      Console::detail(1, "with {} meta-data records in {} dimensions", network.metaData().size(), config.numMetaDataDimensions);
   }
 
   void describeMarkovTime(const Config& config)
@@ -191,7 +196,9 @@ namespace {
     }
 
     unsigned int numClones() const noexcept { return m_numClones; }
+    // notFound if it is not cloned
     unsigned int ofChild(unsigned int childIndex) const noexcept { return m_indices.empty() ? childIndex : m_indices[childIndex]; }
+    bool isCloned(unsigned int childIndex) const noexcept { return ofChild(childIndex) != NodeIndexTable::notFound; }
 
   private:
     unsigned int m_numClones;
@@ -222,10 +229,21 @@ namespace {
     cloned.reserve(cloneIndices.numClones());
     unsigned int childIndex = 0;
     for (InfoNode& node : parent) {
-      if (cloneIndices.ofChild(childIndex++) != NodeIndexTable::notFound)
+      if (cloneIndices.isCloned(childIndex++))
         cloned.push_back(&node);
     }
     ModuleTree::numberNodes(cloned);
+  }
+
+  // Lets the clones read the edges of the children they are made from
+  void shareEdges(const ModuleTree& tree, const InfoNode& parent, const CloneIndices& cloneIndices)
+  {
+    unsigned int childIndex = 0;
+    for (const InfoNode& node : parent) {
+      const unsigned int clone = cloneIndices.ofChild(childIndex++);
+      if (clone != NodeIndexTable::notFound)
+        tree.leafNodes()[clone]->shareEdgesOf(node);
+    }
   }
 
   InnerLinks findInnerLinks(const PartitionTree& tree, InfoNode& parent, const CloneIndices& cloneIndices)
@@ -254,47 +272,136 @@ namespace {
     }
     return links;
   }
-} // namespace
 
-void PartitionTree::makeLeafNodes(const Network& network, LinkStatistics links, std::shared_ptr<const ColumnarLevel> leafLevel)
-{
-  m_tree.clear();
-  Console::detail(1, "build internal network with {} nodes and {} links", network.numNodes(), network.numLinks());
-  if (!network.metaData().empty())
-    Console::detail(1, "with {} meta-data records in {} dimensions", network.metaData().size(), m_config.numMetaDataDimensions);
-
-  addNodes(network);
-  m_tree.leafData().setIds(idsOf(network));
-  if (objective().usesTeleportFlow())
-    m_tree.leafData().setTeleportFlow(teleportFlowOf(network));
-
-  describeMarkovTime(m_config);
-  m_network = {};
-  m_network.haveLinks = network.numLinks() != 0;
-  for (unsigned int i = 0; i < numLeafNodes(); ++i) {
-    const double flow = leafNodes()[i]->data.flow;
-    m_network.entropyRate += flow * links.entropy[i];
-    m_network.maxEntropy = std::max(m_network.maxEntropy, links.entropy[i]);
-    m_network.maxFlow = std::max(m_network.maxFlow, flow);
+  // Stores the links that findInnerLinks() found as edges between the clones
+  void addInnerEdges(ModuleTree& tree, const PartitionTree& source, InfoNode& parent, const CloneIndices& cloneIndices, InnerLinks links)
+  {
+    LeafEdgeWriter edges(tree, std::move(links.outDegree), std::move(links.inDegree));
+    EdgeScratch edgeScratch;
+    auto target = links.targets.cbegin();
+    unsigned int childIndex = 0;
+    for (InfoNode& node : parent) {
+      const unsigned int clone = cloneIndices.ofChild(childIndex++);
+      for (const InfoEdge& edge : source.outEdges(node, edgeScratch)) {
+        if (*target != NodeIndexTable::notFound)
+          edges.add(clone, *target, edge.flow());
+        ++target;
+      }
+    }
   }
 
-  links.entropy = std::vector<double>(); // The edges need the memory
+  // Modules have no ids, and are known by their numbers
+  bool haveIds(const InfoNode& parent)
+  {
+    return std::all_of(parent.begin(), parent.end(), [](const InfoNode& node) { return node.isLeaf(); });
+  }
 
-  if (!readsEdgesElsewhere(network, std::move(leafLevel)))
-    addLeafEdges(m_tree, network, std::move(links));
-}
+  // Gathers what the tree of the clones has beside its leaf nodes, as they are made
+  class LeafDataOfClones {
+  public:
+    LeafDataOfClones(const ModuleTree& source, unsigned int numClones, bool haveIds, bool haveTeleportFlow)
+        : m_source(source), m_haveIds(haveIds), m_haveTeleportFlow(haveTeleportFlow)
+    {
+      m_ids.reset(numClones);
+      if (haveTeleportFlow)
+        m_teleportFlow.reserve(numClones);
+    }
 
-void PartitionTree::makeLeafNodes(const Network& network, const PartitionTree& other, std::shared_ptr<const ColumnarLevel> leafLevel)
+    void addCloneOf(const InfoNode& node)
+    {
+      if (m_haveTeleportFlow)
+        m_teleportFlow.push_back(m_source.teleportFlow(node));
+      if (m_haveIds)
+        m_ids.add(m_source.leafIds().stateId(node.number), m_source.leafIds().physicalId(node.number), m_source.leafIds().layerId(node.number));
+    }
+
+    void moveTo(LeafData& leafData)
+    {
+      if (m_haveIds)
+        leafData.setIds(std::move(m_ids));
+      if (m_haveTeleportFlow)
+        leafData.setTeleportFlow(std::move(m_teleportFlow));
+    }
+
+  private:
+    const ModuleTree& m_source;
+    bool m_haveIds;
+    bool m_haveTeleportFlow;
+    LeafIds m_ids;
+    std::vector<TeleportFlow> m_teleportFlow;
+  };
+
+  // Gives the clone of a node, which has its flow, the rest of what the node has but its edges
+  void copyObjectiveData(ModuleTree& tree, InfoNode& clone, const ModuleTree& source, const InfoNode& node)
+  {
+    // Hard modules are the leaf nodes of their tree but have no ids to find their physical nodes by,
+    // so the copy is a module as well. A module has its own teleportation.
+    if (node.isLeaf() && !node.physicalNodes().empty()) {
+      clone.ensurePhysicalNodes() = node.physicalNodes();
+      clone.ensureTeleport() = node.teleport();
+    }
+    const ObjectiveExtras& extras = source.extras(node);
+    if (!extras.empty())
+      tree.ensureExtras(clone) = extras;
+  }
+
+  void cloneAsRoot(ModuleTree& tree, InfoNode& parent)
+  {
+    tree.root().setOwner(parent);
+    tree.root().data = parent.data;
+    tree.root().ensureTeleport() = parent.teleport();
+  }
+
+  // Makes the leaf nodes, without their edges, and gives each child its index among the children
+  void cloneChildren(PartitionTree& tree, const PartitionTree& source, InfoNode& parent, const CloneIndices& cloneIndices)
+  {
+    Console::detail(1, "generate sub network with {} nodes", cloneIndices.numClones());
+
+    ModuleTree& clones = tree.moduleTree();
+    clones.reserveLeafNodes(cloneIndices.numClones());
+    LeafDataOfClones leafData(source.moduleTree(), cloneIndices.numClones(), haveIds(parent), tree.objective().usesTeleportFlow());
+    unsigned int childIndex = 0;
+    for (InfoNode& node : parent) {
+      node.index = childIndex;
+      if (!cloneIndices.isCloned(childIndex++))
+        continue;
+      InfoNode& clone = clones.addLeafNode(node);
+      copyObjectiveData(clones, clone, source.moduleTree(), node);
+      leafData.addCloneOf(node);
+    }
+    leafData.moveTo(clones.leafData());
+  }
+} // namespace
+
+void PartitionTree::makeLeafNodes(const Network& network, const NetworkFlow& flow, LinkStatistics links, std::shared_ptr<const ColumnarLevel> leafLevel)
 {
   m_tree.clear();
-  addNodes(network);
+  describeNetwork(m_config, network);
+
+  addNodes(network, flow);
+  m_tree.leafData().setIds(idsOf(network));
+  if (objective().usesTeleportFlow())
+    m_tree.leafData().setTeleportFlow(teleportFlowOf(flow, network.numNodes()));
+
+  describeMarkovTime(m_config);
+  setNetworkProperties(network, links.entropy);
+  links.entropy = std::vector<double>(); // The edges need the memory
+
+  if (!readsEdgesElsewhere(network, flow, std::move(leafLevel)))
+    addLeafEdges(m_tree, network, flow, std::move(links));
+}
+
+void PartitionTree::makeLeafNodes(const Network& network, const NetworkFlow& flow, const PartitionTree& other, std::shared_ptr<const ColumnarLevel> leafLevel)
+{
+  m_tree.clear();
+  addNodes(network, flow);
   m_tree.leafData().shareNetworkData(other.m_tree.leafData());
   m_network = other.m_network;
-  if (!readsEdgesElsewhere(network, std::move(leafLevel)))
+  if (!readsEdgesElsewhere(network, flow, std::move(leafLevel)))
     m_tree.shareLeafEdges(other.m_tree);
 }
 
-bool PartitionTree::readsEdgesElsewhere(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel)
+bool PartitionTree::readsEdgesElsewhere(const Network& network, const NetworkFlow& flow, std::shared_ptr<const ColumnarLevel> leafLevel)
 {
   m_isFromFactoredLinks = false;
   if (leafLevel != nullptr && !objective().readsLeafEdges()) {
@@ -303,7 +410,7 @@ bool PartitionTree::readsEdgesElsewhere(const Network& network, std::shared_ptr<
   }
   if (!objective().readsLeafEdges() && canUseVirtualLeafEdges(m_config, network)) {
     Console::detail(1, "reading the links between state nodes from their factored form");
-    m_tree.useVirtualLeafEdges(network.sharedImplicitLinks(), m_config.markovTime);
+    m_tree.useVirtualLeafEdges(network.sharedImplicitLinks(), flow.factoredLinks, m_config.markovTime);
     m_isFromFactoredLinks = true;
     return true;
   }
@@ -311,32 +418,35 @@ bool PartitionTree::readsEdgesElsewhere(const Network& network, std::shared_ptr<
   return false;
 }
 
-void PartitionTree::addTeleportFlow(const Network& network)
+void PartitionTree::addTeleportFlow(const NetworkFlow& flow)
 {
   if (objective().usesTeleportFlow())
     return;
-  m_tree.leafData().setTeleportFlow(teleportFlowOf(network));
+  m_tree.leafData().setTeleportFlow(teleportFlowOf(flow, numLeafNodes()));
   sumTeleportFlow(*this);
 }
 
-void PartitionTree::addNodes(const Network& network)
+void PartitionTree::addNodes(const Network& network, const NetworkFlow& flow)
 {
   m_tree.reserveLeafNodes(network.numNodes());
-  const bool haveLayerTeleportFlow = m_config.teleportsByLayer() && teleportsByLayer(network);
+  const bool haveLayerTeleportFlow = m_config.teleportsByLayer() && haveFlowByLayer(flow);
   double sumNodeFlow = 0.0;
   double sumTeleFlow = 0.0;
 
-  for (const auto& nodeIt : network.nodes()) {
-    const auto& networkNode = nodeIt.second;
-    InfoNode& node = m_tree.addLeafNode(networkNode.flow);
-    node.data.exitFlow = networkNode.exitFlow;
-    node.data.enterFlow = networkNode.enterFlow;
+  std::size_t index = 0;
+  for (const auto& networkNode : network.nodes()) {
+    const auto nodeFlow = flow.node(index);
+    InfoNode& node = m_tree.addLeafNode(NodeFlow(nodeFlow.flow));
+    node.data.exitFlow = nodeFlow.exitFlow;
+    node.data.enterFlow = nodeFlow.enterFlow;
     if (haveLayerTeleportFlow) {
       auto& layers = m_tree.ensureExtras(node).layerTeleFlowData;
-      network.forEachTeleportLayer(networkNode, [&layers](unsigned int layer, double flow, double weight) { layers.emplace_back(layer, flow, weight); });
+      flow.forEachTeleportLayer(network, networkNode.second, index, [&layers](unsigned int layer, double teleportFlow, double weight) { layers.emplace_back(layer, teleportFlow, weight); });
     }
     sumNodeFlow += node.data.flow;
-    sumTeleFlow += teleportFlowOf(networkNode).teleportFlow;
+    if (flow.canTeleportAnywhere())
+      sumTeleFlow += nodeFlow.teleportFlow;
+    ++index;
   }
   root().data.flow = sumNodeFlow;
   root().ensureTeleport().teleportFlow = sumTeleFlow;
@@ -344,70 +454,33 @@ void PartitionTree::addNodes(const Network& network)
     Console::warn(1, "Total flow on nodes differs from 1.0 by {:g}.", sumNodeFlow - 1.0);
 }
 
+void PartitionTree::setNetworkProperties(const Network& network, const std::vector<double>& linkEntropy)
+{
+  m_network = {};
+  m_network.haveLinks = network.numLinks() != 0;
+  for (unsigned int i = 0; i < numLeafNodes(); ++i) {
+    const double nodeFlow = leafNodes()[i]->data.flow;
+    m_network.entropyRate += nodeFlow * linkEntropy[i];
+    m_network.maxEntropy = std::max(m_network.maxEntropy, linkEntropy[i]);
+    m_network.maxFlow = std::max(m_network.maxFlow, nodeFlow);
+  }
+}
+
 void PartitionTree::makeLeafNodes(const PartitionTree& source, InfoNode& parent, bool onlyLinkedNodes)
 {
-  root().setOwner(parent);
-  root().data = parent.data;
-  root().ensureTeleport() = parent.teleport();
-
+  cloneAsRoot(m_tree, parent);
+  m_isFromFactoredLinks = source.m_isFromFactoredLinks && haveIds(parent);
   const CloneIndices cloneIndices(parent, onlyLinkedNodes ? listLinkedChildren(source, parent) : std::vector<bool>());
-  // The top modules have edges to each other only, so the copies can have the same ones
-  const bool readsEdgesOfSource = parent.isRoot() && source.m_tree.lendsModuleEdges();
-  InnerLinks links;
-  if (readsEdgesOfSource)
-    numberAsClones(parent, cloneIndices);
-  else
-    links = findInnerLinks(source, parent, cloneIndices);
-  Console::detail(1, "generate sub network with {} nodes", cloneIndices.numClones());
 
-  m_tree.reserveLeafNodes(cloneIndices.numClones());
-  // Modules have no ids, and are known by their numbers
-  const bool haveIds = std::all_of(parent.begin(), parent.end(), [](const InfoNode& node) { return node.isLeaf(); });
-  m_isFromFactoredLinks = haveIds && source.m_isFromFactoredLinks;
-  LeafIds ids;
-  ids.reset(cloneIndices.numClones());
-  std::vector<TeleportFlow> teleportFlow;
-  if (objective().usesTeleportFlow())
-    teleportFlow.reserve(cloneIndices.numClones());
-  unsigned int childIndex = 0;
-  for (InfoNode& node : parent) {
-    node.index = childIndex;
-    if (cloneIndices.ofChild(childIndex++) == NodeIndexTable::notFound)
-      continue;
-    InfoNode& leafNode = m_tree.addLeafNode(node);
-    if (readsEdgesOfSource)
-      leafNode.shareEdgesOf(node);
-    // Hard modules are the leaf nodes of their tree but have no ids to find their physical nodes by,
-    // so the copy is a module as well. A module has its own teleportation.
-    if (node.isLeaf() && !node.physicalNodes().empty()) {
-      leafNode.ensurePhysicalNodes() = node.physicalNodes();
-      leafNode.ensureTeleport() = node.teleport();
-    }
-    if (objective().usesTeleportFlow())
-      teleportFlow.push_back(source.m_tree.teleportFlow(node));
-    const ObjectiveExtras& extras = source.m_tree.extras(node);
-    if (!extras.empty())
-      m_tree.ensureExtras(leafNode) = extras;
-    if (haveIds)
-      ids.add(source.leafIds().stateId(node.number), source.leafIds().physicalId(node.number), source.leafIds().layerId(node.number));
-  }
-  if (haveIds)
-    m_tree.leafData().setIds(std::move(ids));
-  if (objective().usesTeleportFlow())
-    m_tree.leafData().setTeleportFlow(std::move(teleportFlow));
-  if (readsEdgesOfSource)
-    return;
-  LeafEdgeWriter edges(m_tree, std::move(links.outDegree), std::move(links.inDegree));
-  EdgeScratch edgeScratch;
-  auto target = links.targets.cbegin();
-  childIndex = 0;
-  for (InfoNode& node : parent) {
-    const unsigned int clone = cloneIndices.ofChild(childIndex++);
-    for (const InfoEdge& edge : source.outEdges(node, edgeScratch)) {
-      if (*target != NodeIndexTable::notFound)
-        edges.add(clone, *target, edge.flow());
-      ++target;
-    }
+  // The top modules have edges to each other only, so the copies can have the same ones
+  if (parent.isRoot() && source.m_tree.lendsModuleEdges()) {
+    numberAsClones(parent, cloneIndices);
+    cloneChildren(*this, source, parent, cloneIndices);
+    shareEdges(m_tree, parent, cloneIndices);
+  } else {
+    InnerLinks links = findInnerLinks(source, parent, cloneIndices);
+    cloneChildren(*this, source, parent, cloneIndices);
+    addInnerEdges(m_tree, source, parent, cloneIndices, std::move(links));
   }
 }
 

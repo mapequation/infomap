@@ -11,11 +11,10 @@
 #define STATE_NETWORK_H_
 
 #include "IdMap.h"
+#include "LayerNodes.h"
 #include "NetworkSource.h"
 #include "StateLinks.h"
 
-#include <algorithm>
-#include <limits>
 #include <map>
 #include <memory>
 #include <set>
@@ -56,28 +55,14 @@ public:
     unsigned int id = 0;
     unsigned int physicalId = 0;
     unsigned int layerId = 0;
-    // Whether the teleportation out of the node stays in its layer (regularized multilayer flow)
-    bool teleportsWithinLayer = false;
-    // Whether it goes to the other side of a bipartite network (regularized flow)
-    bool teleportsToOtherSide = false;
-    bool canLandAnywhere() const { return !teleportsWithinLayer && !teleportsToOtherSide; }
     NodeName name;
-    double weight = 1.0; // as entered: the next run reads it again
-    double teleportWeight = 0.0; // share of the teleportation that lands here, set by the flow
-    double flow = 0.0;
-    double enterFlow = 0.0;
-    double exitFlow = 0.0;
-    double teleFlow = 0.0;
+    double weight = 1.0; // as entered
 
     StateNode(unsigned int id = 0) : id(id), physicalId(id) {}
 
     StateNode(unsigned int id, unsigned int physicalId) : id(id), physicalId(physicalId) {}
 
     StateNode(unsigned int id, unsigned int physicalId, std::string name) : id(id), physicalId(physicalId), name(std::move(name)) {}
-
-    bool operator==(const StateNode& rhs) const { return id == rhs.id; }
-    bool operator!=(const StateNode& rhs) const { return id != rhs.id; }
-    bool operator<(const StateNode& rhs) const { return id < rhs.id; }
   };
 
   struct PhysNode {
@@ -86,28 +71,12 @@ public:
     // replace a weight already set on the state node.
     bool hasWeight = false;
     double weight = 1.0;
-    PhysNode(unsigned int physId) : physId(physId) {}
-    PhysNode(unsigned int physId, double weight) : physId(physId), weight(weight) {}
-    PhysNode(double weight = 1.0) : weight(weight) {}
+
+    explicit PhysNode(unsigned int physId) : physId(physId) {}
   };
 
   // Unique state id to state node
   using NodeMap = IdMap<StateNode>;
-
-  // The outcome of the power iteration for the flow, if there was one
-  struct FlowConvergence {
-    bool haveIteration = false;
-    // The error is within tolerance or at the rounding floor, which can be so also when the
-    // last allowed iteration is the one that gets there
-    bool converged = true;
-    unsigned int iterations = 0;
-    double error = 0.0;
-    // The plain iteration's change shrank by this factor per step: an estimate of the
-    // walk's second-largest eigenvalue, so how slowly it mixes. NaN if never measured.
-    double rate = std::numeric_limits<double>::quiet_NaN();
-    // How many steps had their result mixed with earlier ones
-    unsigned int acceleratedIterations = 0;
-  };
 
   using ImplicitLinks = infomap::ImplicitLinks;
 
@@ -129,8 +98,8 @@ protected:
   };
   InputTraits m_input;
   NodeMap m_nodes; // Nodes indexed by state id (equal physical id for first-order networks)
-  // Built for the nodes there are when they are read
-  StateLinks m_links;
+  // Built for the nodes there are when they are first read, so also by a const function
+  mutable StateLinks m_links;
   // Links that are lighter than this are ignored
   double m_weightThreshold = 0.0;
   bool m_skipSelfLinks = false;
@@ -153,13 +122,6 @@ protected:
   };
   KnownIds m_knownNodeIds;
   KnownIds m_knownPhysIds;
-
-  // Kept here so that it outlives the flow calculation and reaches the run reports
-  FlowConvergence m_flowConvergence;
-
-  // By node index, and empty when every node has Markov time 1
-  std::vector<double> m_nodeMarkovTimes;
-  bool m_linksTakeSmallerMarkovTime = false;
 
   // Bipartite
   unsigned int m_bipartiteStartId = 0;
@@ -211,7 +173,7 @@ public:
    * Clear link data but keep node data.
    */
   virtual void clearLinks();
-  // Free the weights of the links, for a network that is not used again. The flow stays.
+  // Free the weights of the links, for a network that is not used again
   void releaseLinkWeights() { m_links.releaseWeights(); }
 
   /**
@@ -231,14 +193,10 @@ public:
 
   // --- CSR link storage access (internal; valid after finalize). External callers
   // read links through getLinks()/getLinkResults(), which serve the consumed CSR store. ---
-  void finalizeLinks();
   // Reading the links builds them first, also through a const reference: the network is the
   // same before and after, and only held in another form. So the first read after an edit
-  // must not run at the same time as another one.
-  void ensureFinalized() const
-  {
-    if (!m_links.isBuilt()) const_cast<StateNetwork*>(this)->finalizeLinks();
-  }
+  // must not run at the same time as another one. After it, threads can read all of the network.
+  void finalizeLinks() const;
   unsigned int nodeId(unsigned int index) const { return m_links.nodeIds()[index]; }
   unsigned int indexOfId(unsigned int id) const;
   unsigned int outDegree(unsigned int index) const
@@ -249,19 +207,19 @@ public:
   {
     return m_links.isFactored() ? !m_links.factored().hasLinks(index) : m_links.rows().outDegree(index) == 0;
   }
-  // fn(srcIndex, targetIndex, weight, flow) in (src,tgt) order
+  // fn(srcIndex, targetIndex, weight) in (src,tgt) order
   template <typename Fn>
   void forEachLink(Fn&& fn) const
   {
-    ensureFinalized();
+    finalizeLinks();
     m_links.forEach(std::forward<Fn>(fn));
   }
-  // fn(srcIndex, targetIndex, flow) in the same order, also when the weights are released
+  // fn(srcIndex, targetIndex) in the same order, also when the weights are released
   template <typename Fn>
-  void forEachLinkFlow(Fn&& fn) const
+  void forEachLinkEnds(Fn&& fn) const
   {
-    ensureFinalized();
-    m_links.forEachFlow(std::forward<Fn>(fn));
+    finalizeLinks();
+    m_links.forEachEnds(std::forward<Fn>(fn));
   }
   // Whether the network has any links, in whichever form
   bool haveStoredLinks() const { return !m_links.empty(); }
@@ -272,49 +230,18 @@ public:
   const ImplicitLinks& implicitLinks() const { return m_links.factored(); }
   // The links listed one by one, by node index. Empty for links in factored form.
   const CsrLinks& links() const { return m_links.rows(); }
-
-  // --- What the flow calculation writes. It changes no nodes or links, only their flow. ---
-  // fn(node, index), in id order
-  template <typename Fn>
-  void updateNodeFlow(Fn&& fn)
+  // Another number when the links or the nodes they are between have changed, or are read in
+  // another view. What is kept by index is of the network as long as this is the same.
+  unsigned long revision() const
   {
-    unsigned int index = 0;
-    for (auto& node : m_nodes)
-      fn(node.second, index++);
-  }
-  void setLinkFlow(std::size_t link, double flow) { m_links.setFlow(link, flow); }
-  // The scales that give the flow of links in factored form
-  ImplicitLinks& implicitLinksToScale() { return m_links.factored(); }
-  void setFlowConvergence(const FlowConvergence& convergence) { m_flowConvergence = convergence; }
-  // The Markov time of each node, by index, or none when it is 1 for all. A link has that of its
-  // source. Under undirected flow it has the smaller one of its two ends, so that it does not
-  // depend on the direction it is listed in.
-  void setNodeMarkovTimes(std::vector<double> markovTimes, bool isUndirected);
-
-  // --- The link flow that the map equation codes, which Markov time scales. The flow of the
-  // network stays that of Markov time 1, as getLinks(flow=True) and the output report it. ---
-  double codedLinkFlow(unsigned int source, unsigned int target, double flow) const
-  {
-    if (m_nodeMarkovTimes.empty())
-      return flow;
-    const double markovTime = m_nodeMarkovTimes[source];
-    return flow * (m_linksTakeSmallerMarkovTime ? std::min(markovTime, m_nodeMarkovTimes[target]) : markovTime);
-  }
-  // fn(srcIndex, targetIndex, codedFlow) in (src,tgt) order
-  template <typename Fn>
-  void forEachCodedLink(Fn&& fn) const
-  {
-    forEachLinkFlow([&](unsigned int source, unsigned int target, double flow) {
-      fn(source, target, codedLinkFlow(source, target, flow));
-    });
+    finalizeLinks();
+    return m_links.revision();
   }
 
   std::shared_ptr<const ImplicitLinks> sharedImplicitLinks() const { return m_links.sharedFactored(); }
   // Replace the factored form by the links it stands for, as links of their own.
   // Everything that edits links or reads them through the CSR arrays calls this first.
   void materializeImplicitLinks() { m_links.listFactoredLinks(); }
-  // The sum of the flow on all links
-  double sumLinkFlow() const;
   // Duplicate links are summed on input only when they have the same direction, so a link
   // a b and its opposite link b a are two links of the stored network. A run with the
   // undirected coding calls this with true before its flow, to read them as one link; any
@@ -340,22 +267,6 @@ public:
     const auto entry = m_names.find(physId);
     return entry != m_names.end() ? &entry->second : nullptr;
   }
-  //! Whether a power iteration ran and recorded its outcome.
-  bool haveFlowConvergence() const { return m_flowConvergence.haveIteration; }
-  //! Whether the power iteration's final error is within the flow tolerance. True also
-  //! when tolerance is reached on the last allowed iteration, and when no iteration ran.
-  bool flowConverged() const { return m_flowConvergence.converged; }
-  unsigned int flowIterations() const { return m_flowConvergence.iterations; }
-  double flowError() const { return m_flowConvergence.error; }
-  //! The plain power iteration's change shrank by this factor per step, before any
-  //! acceleration: an estimate of the walk's second-largest eigenvalue, so how slowly it
-  //! mixes. NaN if no step was measured.
-  double flowRate() const { return m_flowConvergence.rate; }
-  //! Whether the iteration was slow enough to be accelerated.
-  bool flowAccelerated() const { return m_flowConvergence.acceleratedIterations > 0; }
-  //! How many of the iterations were accelerated. Fewer than all of the slow ones when
-  //! acceleration did not pay for its cost and the iteration went on without it.
-  unsigned int flowAcceleratedIterations() const { return m_flowConvergence.acceleratedIterations; }
 
   bool haveNodeWeights() const { return m_input.haveNodeWeights; }
   bool haveStateNodeWeights() const { return m_input.haveStateNodeWeights; }
@@ -377,21 +288,6 @@ public:
   // Whether the node is on the feature side of a bipartite network
   bool isFeature(const StateNode& node) const { return isBipartite() && node.id >= m_bipartiteStartId; }
   unsigned int bipartiteStartId() const { return m_bipartiteStartId; }
-  // Calls fn(layer, flow, weight) for each layer that the node takes part in the teleportation of,
-  // with the flow that teleports from the node to somewhere in the layer, and the share of all that
-  // lands in the layer that lands on the node. The sides of a bipartite network are two layers,
-  // where a node teleports to the one that it is not in. Nothing if the walker can land anywhere.
-  template <typename Fn>
-  void forEachTeleportLayer(const StateNode& node, Fn&& fn) const
-  {
-    if (node.teleportsWithinLayer) {
-      fn(node.layerId, node.teleFlow, node.teleportWeight);
-    } else if (node.teleportsToOtherSide) {
-      const unsigned int side = isFeature(node) ? 1 : 0;
-      fn(1 - side, node.teleFlow, 0.0);
-      fn(side, 0.0, node.teleportWeight);
-    }
-  }
   void setBipartiteStartId(unsigned int value) { m_bipartiteStartId = value; }
   // Multilayer
   unsigned int numLayers() const { return static_cast<unsigned int>(m_layers.size()); }
@@ -400,12 +296,12 @@ public:
 protected:
   std::pair<NodeMap::iterator, bool> addStateNodeWithAutogeneratedId(unsigned int physId);
 
-  std::pair<NodeMap::iterator, bool> addStateNodeWithDeterministicId(unsigned int physId, unsigned int layerId, unsigned int numLayersLog2);
+  std::pair<NodeMap::iterator, bool> addStateNodeWithDeterministicId(LayerNode node, unsigned int numLayersLog2);
 
   // The totals of the links, which are built first unless they are held in the editable form
   const StateLinks::Totals& mergedTotals() const;
   std::vector<unsigned int> sortedNodeIds() const;
-  void compactNodes();
+  void compactNodes() const;
   // Free the map of physical nodes when the state nodes tell the same
   void releasePhysicalNodes();
   // Fill it again before a node is added, to know which physical nodes are new

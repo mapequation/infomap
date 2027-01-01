@@ -17,6 +17,7 @@
 #include "../search/SearchInvariants.h"
 #include "../core/InfoNode.h"
 #include "../flow/FlowCalculator.h"
+#include "../flow/NetworkFlow.h"
 #include "../utils/InfomapError.h"
 #include "../output/PerLevelCodelength.h"
 #include "../output/RunMetadata.h"
@@ -73,6 +74,17 @@ namespace {
     return read.path == path ? read : inputIdentity(path);
   }
 
+#ifdef _OPENMP
+  void logParallelTrials(unsigned int numWorkers, unsigned int numThreads)
+  {
+    Console console;
+    Log() << "\n"
+          << console.dim() << "  Parallel trials: " << numWorkers << " workers from "
+          << numThreads << " OpenMP threads (memory scales with workers; inner parallelization off)"
+          << console.reset() << "\n";
+  }
+#endif
+
   // Order every node's children as they come in the tree rows: a leaf by its own row,
   // a module by its first leaf. Returns the row of the first leaf under node.
   std::size_t orderChildrenAsRows(InfoNode& node, const LeafIds& ids, const std::unordered_map<unsigned int, std::size_t>& rowOfState)
@@ -101,21 +113,21 @@ namespace {
     std::unordered_map<unsigned int, std::size_t> rowOfState;
     rowOfState.reserve(paths.size());
     for (std::size_t row = 0; row < paths.size(); ++row)
-      rowOfState.emplace(paths[row].first, row);
+      rowOfState.emplace(paths[row].nodeId, row);
     orderChildrenAsRows(tree.root(), tree.leafIds(), rowOfState);
   }
 } // namespace
 
 void RunSession::run()
 {
-  Stopwatch totalTimer(true);
+  auto totalTimer = Stopwatch::started();
   const auto result = findBestPartition();
   m_record.elapsedTime.stop();
   m_record.endDate = Date();
 
   restoreBestTrial(result);
   if (!m_config.isCLI)
-    m_search.tree().addTeleportFlow(m_network);
+    m_search.tree().addTeleportFlow(m_flow);
   {
     auto timer = m_timing.scope("summary_s");
     printRunSummary(result, partitionResult());
@@ -173,7 +185,7 @@ void RunSession::prepareNetwork()
   classifyNetwork();
   writeNetwork(OutputPhase::BeforeFlow, "pre_run_output_s");
   calculateFlow();
-  m_engine = makeSearchEngine(m_search, m_network, haveInitialPartition(), m_timing);
+  m_engine = makeSearchEngine(m_search, m_network, m_flow, haveInitialPartition(), m_timing);
   initLeafNetwork();
   warnAboutOptionsNotApplied(m_config, m_network, haveInitialPartition(), m_search.tree().objective().hasParameters());
   // The classification and the flow calculation have settled the settings that it hashes
@@ -261,17 +273,13 @@ void RunSession::classifyNetwork()
 
 void RunSession::calculateFlow()
 {
-  // The flow calculation reads the weights from the links as they are stored after this, and
-  // writes the flow beside them.
-  m_network.finalizeLinks();
-  // The undirected coding reads a link a b and its opposite link b a as one link. The multilayer
-  // expansion lists undirected links in both directions itself, so its links are read as entered.
-  m_network.useUndirectedLinkView(m_config.flowModel == FlowModel::undirected && !m_config.isMultilayerNetwork());
-
+  flow::arrangeLinks(m_network, m_config);
+  m_flow = NetworkFlow(); // That of the last run, before the memory for another one is taken
   {
     auto timer = m_timing.scope("flow_calculation_s");
-    flow::calculateFlow(m_network, m_config);
+    m_flow = flow::calculateFlow(m_network, m_config);
   }
+  m_record.flowConvergence = m_flow.convergence;
 
   // Not only set, as the last network read into the same instance can have been bipartite
   m_config.bipartite = m_network.isBipartite();
@@ -286,14 +294,14 @@ void RunSession::initLeafNetwork()
     // memory is in greatest demand while the tree is made
     if (m_config.isCLI)
       m_network.releaseLinkWeights();
-    m_search.initNetwork(m_network, std::move(links), m_engine->leafLevel());
+    m_search.initNetwork(m_network, m_flow, std::move(links), m_engine->leafLevel());
   }
   if (m_search.tree().numLeafNodes() == 0)
     throw std::domain_error("No nodes to partition");
 
-  m_flowSumsToOne = isFlowNormalized(m_config, m_network);
+  m_flowSumsToOne = isFlowNormalized(m_config, m_network, m_flow);
   m_search.tree().setFlowSumsToOne(m_flowSumsToOne);
-  checkFlow(m_search.tree().root().data.flow, m_search.tree().leafNodes(), m_search.tree().leafIds(), m_config, m_network);
+  checkFlow(m_search.tree().root().data.flow, m_search.tree().leafNodes(), m_search.tree().leafIds(), m_config, m_network, m_flow);
   if (m_network.numLinks() != 0)
     checkInvariants(m_search.tree(), "the flow calculation");
 }
@@ -301,7 +309,7 @@ void RunSession::initLeafNetwork()
 void RunSession::writeNetwork(OutputPhase phase, const char* timerName)
 {
   auto timer = m_timing.scope(timerName);
-  writeNetworkArtifacts(m_network, m_config, phase);
+  writeNetworkArtifacts(m_network, m_flow, m_config, phase);
 }
 
 void RunSession::releaseNetwork()
@@ -310,6 +318,7 @@ void RunSession::releaseNetwork()
   if (m_config.isCLI && m_numTrialWorkers == 0) {
     m_network.clearLinks();
     m_network.clearNodes();
+    m_flow = NetworkFlow();
   }
 }
 
@@ -360,11 +369,7 @@ unsigned int RunSession::planTrialWorkers() const
   // number with the number of threads.
   const auto maxThreads = static_cast<unsigned int>(std::max(1, omp_get_max_threads()));
   const auto numWorkers = std::min(m_config.numTrials, maxThreads);
-  Console console;
-  Log() << "\n"
-        << console.dim() << "  Parallel trials: " << numWorkers << " workers from "
-        << maxThreads << " OpenMP threads (memory scales with workers; inner parallelization off)"
-        << console.reset() << "\n";
+  logParallelTrials(numWorkers, maxThreads);
   return numWorkers;
 #endif
 }
@@ -423,13 +428,8 @@ void RunSession::runTrial(RunResult& result, BestOfTrials& best)
   const auto trialIndex = result.numTrials();
   seedTrial(m_search, trialIndex);
   m_search.reset();
-  const Date startDate;
-  Stopwatch timer(true);
-
-  Console console;
-  Log() << "\n"
-        << console.cyan() << "Trial " << (trialIndex + 1) << "/" << m_config.numTrials << console.reset()
-        << console.dim() << " started " << startDate << console.reset() << "\n";
+  auto timer = Stopwatch::started();
+  logTrialStart(trialIndex);
 
   initTrialPartition(m_search);
   TrialSearch& trialSearch = m_engine->mainSearch();
@@ -496,6 +496,14 @@ void RunSession::searchPartition(PartitionSearch& search, TrialSearch& trialSear
 
   checkNoNegativeModuleFlow(tree.root(), tree.rateScale());
   checkInvariants(tree, "the finished tree");
+}
+
+void RunSession::logTrialStart(unsigned int trialIndex) const
+{
+  Console console;
+  Log() << "\n"
+        << console.cyan() << "Trial " << (trialIndex + 1) << "/" << m_config.numTrials << console.reset()
+        << console.dim() << " started " << Date() << console.reset() << "\n";
 }
 
 void RunSession::logTrialResult(unsigned int trialIndex, double seconds) const

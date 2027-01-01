@@ -30,8 +30,9 @@ namespace infomap {
  * The entries lie in blocks in the order they were added and never move, so a pointer or
  * reference to one stays valid. An iterator does not outlive an insertion. Entries added
  * in id order need nothing more. The first lookup of an id below the largest builds a hash
- * index, and iteration sorts the list of entries if any was added out of order, so the
- * first begin() after such an insertion must not race with another.
+ * index, and iteration sorts the list of entries if any was added out of order. So the
+ * first read after such an insertion must not race with another, unless compact() is
+ * called in between.
  */
 template <typename Value, typename Id = unsigned int>
 class IdMap {
@@ -142,11 +143,12 @@ public:
     m_ordered = true;
   }
 
-  // Free what only insertions need: the slack of the list of entries, and the hash index,
-  // which the next insertion of an id below the largest builds again. Ends the iterators,
-  // as an insertion does.
-  void compact()
+  // When the entries are all there: put them in order, so that threads can read them, and free what
+  // only insertions need. That is the slack of the list of entries, and the hash index, which the
+  // next insertion of an id below the largest builds again. Ends the iterators, as an insertion does.
+  void compact() const
   {
+    ordered();
     std::vector<unsigned int>().swap(m_slots);
     m_entries.shrink_to_fit();
   }
@@ -236,6 +238,7 @@ private:
   std::size_t firstSlot(Id id) const { return static_cast<std::size_t>((id * std::uint64_t { 0x9E3779B97F4A7C15 }) >> m_shift); }
 
   std::vector<std::vector<value_type>> m_blocks;
+  // Mutable is what only says how to find an entry
   mutable Entries m_entries;
   mutable bool m_ordered = true;
   Id m_maxId = 0;
