@@ -238,7 +238,7 @@ TEST_CASE("A physical traversal leaves the engine's tree untouched [fast][core][
     // A full physical walk, and positions kept past the end of it.
     std::vector<infomap::InfomapIterator> kept;
     for (auto it = im->iterTreePhysical(); !it.isEnd(); ++it)
-      kept.push_back(it.copy());
+      kept.push_back(it);
     CHECK(kept.size() > 0);
     // Every kept position still resolves, and resolves to what it did when it was taken,
     // rather than pointing into storage the source iterator dropped when it left the leaf

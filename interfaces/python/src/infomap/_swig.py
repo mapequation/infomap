@@ -242,11 +242,11 @@ class InfomapIterator(object):
     def stepForward(self):
         return _infomap.InfomapIterator_stepForward(self)
 
-    def isEnd(self):
-        return _infomap.InfomapIterator_isEnd(self)
-
     def copy(self):
         return _infomap.InfomapIterator_copy(self)
+
+    def isEnd(self):
+        return _infomap.InfomapIterator_isEnd(self)
 
     def __iter__(self):
         self._firstYielded = False
@@ -287,6 +287,9 @@ class InfomapLeafModuleIterator(InfomapIterator):
     def __init__(self, *args, **kwargs):
         raise AttributeError("No constructor defined")
     __repr__ = _swig_repr
+
+    def stepForward(self):
+        return _infomap.InfomapLeafModuleIterator_stepForward(self)
     __swig_destroy__ = _infomap.delete_InfomapLeafModuleIterator
 
 # Register InfomapLeafModuleIterator in _infomap:
@@ -302,6 +305,9 @@ class InfomapLeafIterator(InfomapIterator):
     def __init__(self, *args, **kwargs):
         raise AttributeError("No constructor defined")
     __repr__ = _swig_repr
+
+    def stepForward(self):
+        return _infomap.InfomapLeafIterator_stepForward(self)
     __swig_destroy__ = _infomap.delete_InfomapLeafIterator
 
 # Register InfomapLeafIterator in _infomap:
@@ -318,6 +324,9 @@ class InfomapIteratorPhysical(InfomapIterator):
     def __init__(self, *args, **kwargs):
         raise AttributeError("No constructor defined")
     __repr__ = _swig_repr
+
+    def stepForward(self):
+        return _infomap.InfomapIteratorPhysical_stepForward(self)
     __swig_destroy__ = _infomap.delete_InfomapIteratorPhysical
 
 # Register InfomapIteratorPhysical in _infomap:
@@ -333,6 +342,9 @@ class InfomapLeafIteratorPhysical(InfomapIteratorPhysical):
     def __init__(self, *args, **kwargs):
         raise AttributeError("No constructor defined")
     __repr__ = _swig_repr
+
+    def stepForward(self):
+        return _infomap.InfomapLeafIteratorPhysical_stepForward(self)
     __swig_destroy__ = _infomap.delete_InfomapLeafIteratorPhysical
 
 # Register InfomapLeafIteratorPhysical in _infomap:
