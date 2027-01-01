@@ -119,6 +119,8 @@ def test_run_options_win_over_those_of_the_hypergraph():
 
     sticky = network.run(seed=1, options=Options(multilayer_relax_rate=0.5))
     assert sticky.codelength < plain
+    in_args = network.run(args="--multilayer-relax-rate 0.5", seed=1)
+    assert in_args.codelength == pytest.approx(sticky.codelength)
     assert network.run(seed=1).codelength == pytest.approx(plain)
 
 
