@@ -50,9 +50,9 @@ namespace {
   }
 
   // The modules of the network as it is without the meta data, by the same search as the trials
-  std::vector<unsigned int> searchModulesWithoutMetaData(const Network& network, const Config& config)
+  std::vector<unsigned int> searchModulesWithoutMetaData(const Network& network, const NetworkFlow& flow, const Config& config)
   {
-    ColumnarLevel leaves = makeColumnarLeafLevel(network, config);
+    ColumnarLevel leaves = makeColumnarLeafLevel(network, flow, config);
     const ColumnarBoundaryFlow boundary = ColumnarBoundaryFlow::forLeaves(leaves, config.isUndirectedClustering(), config.recordsTeleportation());
     const ColumnarProblem problem(std::move(leaves), boundary, config.seedToRandomNumberGenerator);
     const LeafPartition found = ColumnarTwoLevel(problem).optimize();
@@ -70,17 +70,21 @@ namespace {
       throw InfomapError(ExitCode::InvalidArguments, "--meta-data-encoding requires meta data with one value per node");
   }
 
-  std::shared_ptr<const MetaDataEncodingFlow> calculateCodedFlow(const Network& network, const Config& config, TimingRegistry& timing)
+  void logCodedFlow(const MetaDataEncodingFlow& flow)
+  {
+    const auto perNode = [&](std::size_t count) { return flow.numNodes > 0 ? static_cast<double>(count) / flow.numNodes : 0.0; };
+    const std::string solved = flow.direct ? "nodes from a direct solve" : fmt::format(FMT_STRING("{} from an exact solve, {} sweeps"), flow.exact ? "cells" : "classes", flow.numSweeps);
+    Console::detail(1, "meta-data encoding: {} classes, {} cells, {:.1f} links and {:.1f} groups kept per node, flows into the {}", flow.numClasses, flow.numCells, perNode(flow.linkTargets.size()), perNode(flow.groupData.size()), solved);
+    if (flow.maxRowSumError > 1e-6)
+      Console::warn(0, "--meta-data-encoding: the walkers of some node are not all coded, {:g} of them are left. The coded flow does not sum to the node flow.", flow.maxRowSumError);
+  }
+
+  std::shared_ptr<const MetaDataEncodingFlow> calculateCodedFlow(const Network& network, const NetworkFlow& flow, const Config& config, TimingRegistry& timing)
   {
     refuseUnsupported(network, config);
     auto timer = timing.scope("meta_data_encoding_flow_s");
-    auto codedFlow = calculateMetaDataEncodingFlow(network, config);
-
-    const auto perNode = [&](std::size_t count) { return codedFlow->numNodes > 0 ? static_cast<double>(count) / codedFlow->numNodes : 0.0; };
-    const std::string solved = codedFlow->direct ? "nodes from a direct solve" : fmt::format(FMT_STRING("{} from an exact solve, {} sweeps"), codedFlow->exact ? "cells" : "classes", codedFlow->numSweeps);
-    Console::detail(1, "meta-data encoding: {} classes, {} cells, {:.1f} links and {:.1f} groups kept per node, flows into the {}", codedFlow->numClasses, codedFlow->numCells, perNode(codedFlow->linkTargets.size()), perNode(codedFlow->groupData.size()), solved);
-    if (codedFlow->maxRowSumError > 1e-6)
-      Console::warn(0, "--meta-data-encoding: the walkers of some node are not all coded, {:g} of them are left. The coded flow does not sum to the node flow.", codedFlow->maxRowSumError);
+    auto codedFlow = calculateMetaDataEncodingFlow(network, flow, config);
+    logCodedFlow(*codedFlow);
     return codedFlow;
   }
 
@@ -111,6 +115,15 @@ namespace {
     return leaves;
   }
 
+  // The top module that the node is in, which is the root if the tree has no modules
+  InfoNode* topModuleOf(const InfoNode& leaf)
+  {
+    InfoNode* module = leaf.parent();
+    while (module->parent() != nullptr && !module->parent()->isRoot())
+      module = module->parent();
+    return module;
+  }
+
   /**
    * A trial on the coded flow. The tree of the PartitionSearch is made from the network, so this
    * gives its nodes and modules the flow and the codelength that they have on the coded flow. The
@@ -124,39 +137,19 @@ namespace {
 
     void run(unsigned int trialIndex) override
     {
-      LeafPartition given = useCodedFlow();
-      const MetaDataEncodingLevel& level = *m_level;
-      const ColumnarProblem problem = ColumnarProblem::withBorrowedLeaves(level.leaves, level.boundary, drawSeed(m_search.random()), runContextOf(m_search));
-
-      const auto searchFrom = [&](const IdVector<int>* start) {
-        TwoLevelOptions options;
-        options.start = start;
-        return ColumnarTwoLevel(problem).optimize(options);
-      };
-      LeafPartition best = searchFrom(given.module.empty() ? nullptr : &given.module);
-      Console().status("Two-level", fmt::format(FMT_STRING("codelength {}, {} modules"), text::toPrecision(best.codelength), best.numModules));
+      const LeafPartition given = useCodedFlow();
+      const ColumnarProblem problem = ColumnarProblem::withBorrowedLeaves(m_level->leaves, m_level->boundary, drawSeed(m_search.random()), runContextOf(m_search));
+      const bool haveGiven = !given.module.empty();
+      LeafPartition best = searchFrom(haveGiven ? &given.module : nullptr, problem, "Two-level");
 
       // The starts from the cells and from the modules without meta data are the same in every
       // trial, so the first one makes them. The moves from single nodes can end with the cells as
       // modules, where no two of them gain from joining but all of a module do.
-      const bool alsoFromGivenModules = trialIndex == 0 && given.module.empty() && !m_search.getConfig().metaDataEncodingSingleStart;
-      if (alsoFromGivenModules) {
-        const auto tryFrom = [&](const char* name, const IdVector<int>& start) {
-          LeafPartition found = searchFrom(&start);
-          Console().status(name, fmt::format(FMT_STRING("codelength {}, {} modules"), text::toPrecision(found.codelength), found.numModules));
-          if (found.isBetterThan(best))
-            best = std::move(found);
-        };
-        tryFrom("From cells", level.cells);
-        tryFrom("From modules", level.plainModules);
+      if (trialIndex == 0 && !haveGiven && !m_search.getConfig().metaDataEncodingSingleStart) {
+        keepBetter(best, searchFrom(&m_level->cells, problem, "From cells"));
+        keepBetter(best, searchFrom(&m_level->plainModules, problem, "From modules"));
       }
-
-      const double oneLevelCodelength = m_search.tree().getOneLevelCodelength();
-      if (!m_search.getConfig().preferModularSolution && best.codelength > oneLevelCodelength) {
-        Console().status("Fallback", fmt::format(FMT_STRING("one module: the one-level codelength {} is shorter"), text::toPrecision(oneLevelCodelength)));
-        best.module.assign(level.leaves.n, 0);
-        best.numModules = 1;
-      }
+      useOneModuleIfShorter(best);
       writeModules(best);
     }
 
@@ -172,6 +165,32 @@ namespace {
     void scoreRestoredTree(double /*codelength*/) override { writeFlowAndCodelength(modulesOfTree()); }
 
   private:
+    // Without a start, from single nodes
+    static LeafPartition searchFrom(const IdVector<int>* start, const ColumnarProblem& problem, const char* name)
+    {
+      TwoLevelOptions options;
+      options.start = start;
+      LeafPartition found = ColumnarTwoLevel(problem).optimize(options);
+      Console().status(name, fmt::format(FMT_STRING("codelength {}, {} modules"), text::toPrecision(found.codelength), found.numModules));
+      return found;
+    }
+
+    static void keepBetter(LeafPartition& best, LeafPartition found)
+    {
+      if (found.isBetterThan(best))
+        best = std::move(found);
+    }
+
+    void useOneModuleIfShorter(LeafPartition& best) const
+    {
+      const double oneLevelCodelength = m_search.tree().getOneLevelCodelength();
+      if (m_search.getConfig().preferModularSolution || !(best.codelength > oneLevelCodelength))
+        return;
+      Console().status("Fallback", fmt::format(FMT_STRING("one module: the one-level codelength {} is shorter"), text::toPrecision(oneLevelCodelength)));
+      best.module.assign(m_level->leaves.n, 0);
+      best.numModules = 1;
+    }
+
     // The modules that the tree has, or none if it has no modules
     LeafPartition modulesOfTree() const
     {
@@ -182,9 +201,7 @@ namespace {
       std::unordered_map<const InfoNode*, int> numberOf;
       partition.module.reserve(tree.leafNodes().size());
       for (const InfoNode* leaf : tree.leafNodes()) {
-        const InfoNode* module = leaf->parent();
-        while (module->parent() != nullptr && !module->parent()->isRoot())
-          module = module->parent();
+        const InfoNode* module = topModuleOf(*leaf);
         partition.module.push_back(numberOf.emplace(module, static_cast<int>(numberOf.size())).first->second);
       }
       partition.numModules = static_cast<int>(numberOf.size());
@@ -241,12 +258,8 @@ namespace {
       for (std::size_t i = 0; i < leafNodes.size(); ++i) {
         const int module = partition.module[i];
         leafTerm[module] += plogp(level.leaves.flow[i]);
-        if (moduleNode[module] == nullptr) {
-          InfoNode* node = leafNodes[i]->parent();
-          while (node->parent() != nullptr && !node->parent()->isRoot())
-            node = node->parent();
-          moduleNode[module] = node;
-        }
+        if (moduleNode[module] == nullptr)
+          moduleNode[module] = topModuleOf(*leafNodes[i]);
       }
 
       double sumEnter = 0.0;
@@ -293,15 +306,15 @@ MetaDataEncodingLevel::MetaDataEncodingLevel(std::shared_ptr<const MetaDataEncod
 {
 }
 
-std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const Network& network, const Config& config)
+std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const Network& network, const NetworkFlow& flow, const Config& config)
 {
   // The coded flow is kept per cell, the nodes of one class in one module of the network as it
   // is without the meta data
-  return flow::calculateMetaDataEncodingFlow(network, searchModulesWithoutMetaData(network, config), config);
+  return flow::calculateMetaDataEncodingFlow(network, flow, searchModulesWithoutMetaData(network, flow, config), config);
 }
 
-MetaDataEncodingRun::MetaDataEncodingRun(PartitionSearch& search, const Network& network, TimingRegistry& timing)
-    : m_level(std::make_shared<const MetaDataEncodingLevel>(calculateCodedFlow(network, search.getConfig(), timing))), m_mainSearch(makeTrialSearch(search))
+MetaDataEncodingRun::MetaDataEncodingRun(PartitionSearch& search, const Network& network, const NetworkFlow& flow, TimingRegistry& timing)
+    : m_level(std::make_shared<const MetaDataEncodingLevel>(calculateCodedFlow(network, flow, search.getConfig(), timing))), m_mainSearch(makeTrialSearch(search))
 {
 }
 

@@ -18,8 +18,8 @@
 
 namespace infomap {
 
-VirtualLeafEdges::VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, double flowScale)
-    : m_links(std::move(links)), m_flowScale(flowScale)
+VirtualLeafEdges::VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, std::shared_ptr<const ImplicitLinks::FlowScales> flow, double flowScale)
+    : m_links(std::move(links)), m_flow(std::move(flow)), m_flowScale(flowScale)
 {
   const ImplicitLinks& implicit = *m_links;
   const unsigned int numNodes = implicit.numNodes();
@@ -27,7 +27,7 @@ VirtualLeafEdges::VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, d
   listRelaxingNodes();
   m_nodeScale.reserve(numNodes);
   for (unsigned int s = 0; s < numNodes; ++s)
-    m_nodeScale.push_back({ implicit.relaxFlowScale[s] + implicit.intraFlowScale[s], implicit.groupOfNode[s], implicit.hasLinks(s) });
+    m_nodeScale.push_back({ m_flow->relax[s] + m_flow->intra[s], implicit.groupOfNode[s], implicit.hasLinks(s) });
   countEdges();
   sortLinksBySource();
 }
@@ -44,7 +44,7 @@ void VirtualLeafEdges::listRelaxingNodes()
     for (const auto s : rowOf(links.groupNodes, links.groupOffsets, group)) {
       if (links.relaxScale[s] != 0.0) {
         m_relaxNodes.push_back(s);
-        m_relaxFlowScale.push_back(links.relaxFlowScale[s]);
+        m_relaxFlowScale.push_back(m_flow->relax[s]);
       }
     }
     m_relaxOffsets.push_back(static_cast<unsigned int>(m_relaxNodes.size()));
@@ -198,9 +198,9 @@ EdgeRange VirtualLeafEdges::outEdges(unsigned int leaf, EdgeScratch& scratch, Ed
     edge += t != s;
   };
   if (scope == EdgeScope::All) {
-    m_links->forEachLinkFrom(s, addEdge);
+    m_links->forEachLinkFrom(s, *m_flow, addEdge);
   } else {
-    m_links->forEachLayerLinkFrom(s, addEdge);
+    m_links->forEachLayerLinkFrom(s, *m_flow, addEdge);
   }
   return wrap(scratch, edge, numEdges);
 }

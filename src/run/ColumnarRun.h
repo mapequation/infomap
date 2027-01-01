@@ -23,6 +23,7 @@ namespace infomap {
 struct Config;
 struct RunResult;
 class Network;
+struct NetworkFlow;
 class PartitionSearch;
 class TimingRegistry;
 
@@ -32,7 +33,7 @@ class TimingRegistry;
  */
 class ColumnarRun final : public SearchEngine {
 public:
-  ColumnarRun(PartitionSearch& search, const Network& network, bool haveInitialPartition, TimingRegistry& timing);
+  ColumnarRun(PartitionSearch& search, const Network& network, const NetworkFlow& flow, bool haveInitialPartition, TimingRegistry& timing);
 
   std::shared_ptr<const ColumnarLevel> leafLevel() const override { return m_input.leaves; }
 

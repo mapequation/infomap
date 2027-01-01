@@ -12,6 +12,7 @@
 #include "../utils/Console.h"
 #include "../utils/InfomapError.h"
 #include "../utils/format.h"
+#include <algorithm>
 #include <cmath>
 #include <iterator>
 #include <numeric>
@@ -19,6 +20,65 @@
 
 namespace infomap {
 namespace flow {
+
+  namespace {
+
+    // Gives the dangling nodes the first positions, to optimize the calculation of the dangling
+    // rank. Returns the number of them.
+    unsigned int orderDanglingFirst(const StateNetwork& network, std::vector<unsigned int>& nodeIndices)
+    {
+      const auto numNodes = static_cast<unsigned int>(nodeIndices.size());
+      unsigned int numDangling = 0;
+      for (unsigned int i = 0; i < numNodes; ++i) {
+        if (network.isDangling(i))
+          ++numDangling;
+      }
+      unsigned int nextDangling = 0;
+      unsigned int nextNonDangling = numDangling;
+      for (unsigned int i = 0; i < numNodes; ++i)
+        nodeIndices[i] = network.isDangling(i) ? nextDangling++ : nextNonDangling++;
+      return numDangling;
+    }
+
+    // Of a bipartite network
+    bool isFeature(const StateNetwork& network, unsigned int node)
+    {
+      return network.nodeId(node) >= network.bipartiteStartId();
+    }
+
+    // The nodes are in id order, so the index of the first feature is the number of nodes with a
+    // smaller id. Looking the start id up instead gave index 0 when no node has that
+    // exact id, which made every node a feature node.
+    unsigned int firstFeatureIndex(const StateNetwork& network)
+    {
+      const auto& nodes = network.nodes();
+      return static_cast<unsigned int>(std::distance(nodes.begin(), nodes.lower_bound(network.bipartiteStartId())));
+    }
+
+    unsigned int countLinksFromPrimaryNodes(const StateNetwork& network)
+    {
+      unsigned int numLinks = 0;
+      for (unsigned int node = 0; node < network.numNodes(); ++node) {
+        if (!isFeature(network, node))
+          numLinks += network.outDegree(node);
+      }
+      return numLinks;
+    }
+
+    // The parser checks this for the *Bipartite section only, so links from a *Links
+    // section or the API are unchecked. A link inside one side breaks the flow
+    // models, which take every link to cross.
+    [[noreturn]] void refuseLinkWithinSide(const StateNetwork& network, unsigned int source, unsigned int target)
+    {
+      throw InfomapError(ExitCode::InputError,
+                         fmt::format(FMT_STRING("Link {} -> {} does not cross bipartite start id {}. In a bipartite network every "
+                                                "link connects a node below the start id to a node at or above it."),
+                                     network.nodeId(source),
+                                     network.nodeId(target),
+                                     network.bipartiteStartId()));
+    }
+
+  } // namespace
 
   FlowWorkspace::FlowWorkspace(const StateNetwork& network)
       : numNodes(network.numNodes()),
@@ -39,39 +99,20 @@ namespace flow {
   void FlowWorkspace::orderNodes(const StateNetwork& network, const Config& config)
   {
     nodeIndices.resize(numNodes);
-    if (network.isBipartite() || config.flowModel != FlowModel::directed) {
-      // Preserve node order
-      std::iota(begin(nodeIndices), end(nodeIndices), 0);
+    if (config.flowModel == FlowModel::directed && !network.isBipartite())
+      nonDanglingStartIndex = orderDanglingFirst(network, nodeIndices);
+    else
+      std::iota(begin(nodeIndices), end(nodeIndices), 0); // That of the network
 
-      if (network.isBipartite()) {
-        // The nodes are in id order, so the start index is the number of nodes with a
-        // smaller id. Looking the start id up instead gave index 0 when no node has that
-        // exact id, which made every node a feature node.
-        const auto& nodes = network.nodes();
-        bipartiteStartIndex = static_cast<unsigned int>(std::distance(nodes.begin(), nodes.lower_bound(network.bipartiteStartId())));
-      }
-    } else {
-      // Store dangling nodes out-of-order,
-      // with dangling nodes first to optimize calculation of dangling rank
-      for (unsigned int i = 0; i < numNodes; ++i) {
-        if (network.isDangling(i)) ++nonDanglingStartIndex;
-      }
-      unsigned int nextDangling = 0;
-      unsigned int nextNonDangling = nonDanglingStartIndex;
-      for (unsigned int i = 0; i < numNodes; ++i) {
-        nodeIndices[i] = network.isDangling(i) ? nextDangling++ : nextNonDangling++;
-      }
-    }
+    if (network.isBipartite())
+      bipartiteStartIndex = firstFeatureIndex(network);
   }
 
   void FlowWorkspace::addLinks(const StateNetwork& network, const Config& config)
   {
     const bool isBipartite = network.isBipartite();
-    const auto isFeature = [&](unsigned int node) { return isBipartite && network.nodeId(node) >= network.bipartiteStartId(); };
-    for (unsigned int s = 0; isBipartite && s < numNodes; ++s) {
-      if (!isFeature(s))
-        bipartiteLinkStartIndex += network.outDegree(s);
-    }
+    if (isBipartite)
+      bipartiteLinkStartIndex = countLinksFromPrimaryNodes(network);
     flowLinks.resize(network.numLinks(), { 0, 0, 0.0 });
     unsigned int linkIndex = 0;
     unsigned int featureLinkIndex = bipartiteLinkStartIndex;
@@ -83,19 +124,10 @@ namespace flow {
     // weights they drift by about 1e-10.
     std::vector<double> linkWeightBySource(numNodes, 0.0);
     double sumSelfLinkWeight = 0.0;
-    network.forEachLink([&](unsigned int source, unsigned int target, double linkWeight, double) {
-      const bool isFromFeature = isFeature(source);
-      // The parser checks this for the *Bipartite section only, so links from a *Links
-      // section or the API reach here unchecked. A link inside one side breaks the flow
-      // below, which takes every link to cross.
-      if (isBipartite && isFromFeature == isFeature(target)) {
-        throw InfomapError(ExitCode::InputError,
-                           fmt::format(FMT_STRING("Link {} -> {} does not cross bipartite start id {}. In a bipartite network every "
-                                                  "link connects a node below the start id to a node at or above it."),
-                                       network.nodeId(source),
-                                       network.nodeId(target),
-                                       network.bipartiteStartId()));
-      }
+    network.forEachLink([&](unsigned int source, unsigned int target, double linkWeight) {
+      const bool isFromFeature = isBipartite && isFeature(network, source);
+      if (isBipartite && isFromFeature == isFeature(network, target))
+        refuseLinkWithinSide(network, source, target);
 
       const auto sourceIndex = nodeIndices[source];
       const auto targetIndex = nodeIndices[target];
@@ -160,6 +192,14 @@ namespace flow {
   void FlowWorkspace::describeTeleportation(const Config& config)
   {
     teleportation = fmt::format(FMT_STRING("{}, to {}"), config.recordedTeleportation ? "recorded" : "unrecorded", config.teleportToNodes ? "nodes" : "links");
+  }
+
+  double FlowWorkspace::startStep(double alpha, double beta, std::vector<double>& next) const
+  {
+    const double danglingRank = accumulateDanglingRank();
+    const double teleportationFlow = alpha + beta * danglingRank;
+    std::transform(nodeTeleportWeights.begin(), nodeTeleportWeights.end(), next.begin(), [&](double weight) { return teleportationFlow * weight; });
+    return danglingRank;
   }
 
   double FlowWorkspace::advanceFlow(const std::vector<double>& next, unsigned int numCodedNodes, unsigned int iteration, const char* name, double maxImbalance)

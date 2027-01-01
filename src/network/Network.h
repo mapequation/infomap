@@ -75,7 +75,7 @@ public:
   Network(Network&&) = delete;
   Network& operator=(Network&&) = delete;
 
-  void setConfig(const Config& config);
+  void setConfig(Config config);
   const Config& config() const { return m_config; }
 
   void clear() override;
@@ -85,7 +85,7 @@ public:
    * @param filename input network
    * @param accumulate add to possibly existing network data (default), else clear before.
    */
-  virtual void readInputData(std::string filename = "", bool accumulate = true);
+  void readInputData(std::string filename = "", bool accumulate = true);
 
   /**
    * Init categorical meta data on all nodes from a file with the following format:
@@ -97,7 +97,7 @@ public:
    * 5 3
    * @param filename input filename for metadata
    */
-  virtual void readMetaData(const std::string& filename);
+  void readMetaData(const std::string& filename);
 
   unsigned int numMetaDataColumns() const { return m_numMetaDataColumns; }
   const std::map<unsigned int, std::vector<int>>& metaData() const override { return m_metaData; }

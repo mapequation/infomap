@@ -59,7 +59,7 @@ namespace {
                        result.partition.getHierarchicalCodelength(),
                        objective.getLossyRate(),
                        objective.getLossyDistortion(),
-                       objective.getOneLevelLossless(),
+                       result.partition.referenceOneLevelCodelength(),
                        noise.size(),
                        result.tree().numTopModules(),
                        noise.empty() ? "(none)" : text::stringify(noise, " "));

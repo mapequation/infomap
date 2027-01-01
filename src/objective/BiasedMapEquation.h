@@ -42,11 +42,11 @@ public:
 
   void initSubNetwork(InfoNode& root) override;
 
-  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
+  void initPartition(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
   bool startsFromModules() const override { return true; }
 
-  void initPartitionFromModules(std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules) override;
+  void initPartitionFromModules(const std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules) override;
 
   // The |K - K_pref| cost, charged once from the tree's own top-module count.
   double calcTreeCodelengthCost(unsigned int numTopModules) const override;
@@ -83,7 +83,7 @@ public:
                                     std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers) override;
 
-  void consolidateModules(std::vector<InfoNode*>& modules) override;
+  void consolidateModules(const std::vector<InfoNode*>& modules) override;
 
   bool hasParameters() const override { return true; }
 

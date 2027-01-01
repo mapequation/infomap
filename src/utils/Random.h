@@ -97,7 +97,7 @@ class Random {
   std::unique_ptr<EngineConcept> m_customEngine;
 
 public:
-  Random(unsigned int seed = 123) : m_randGen(seed) {}
+  explicit Random(unsigned int seed = 123) : m_randGen(seed) {}
 
   // Copyable so that the engine propagates to sub-searches; clone the type-erased engine.
   Random(const Random& other)

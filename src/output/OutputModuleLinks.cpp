@@ -26,16 +26,16 @@ namespace {
   // Where a module sits in the tree. Reading its index or depth off the tree walks
   // the siblings at every level, which is too slow to do for each link.
   struct ModulePosition {
-    const ModulePosition* parent = nullptr; // null for the root
+    ModulePosition* parent = nullptr; // null for the root
     const InfoNode* module = nullptr;
     unsigned int childIndex = 0;
     unsigned int depth = 0;
-    mutable OutputModuleLinks* links = nullptr; // set by the first link within the module
+    OutputModuleLinks* links = nullptr; // set by the first link within the module
   };
 
   class ModulePositions {
   public:
-    const ModulePosition& at(const InfoNode* module)
+    ModulePosition& at(const InfoNode* module)
     {
       const auto known = m_positions.find(module);
       if (known != m_positions.end())
@@ -49,7 +49,7 @@ namespace {
 
       // Number all the siblings in one walk.
       const InfoNode& parentModule = *module->parent();
-      const auto& parent = at(&parentModule);
+      ModulePosition& parent = at(&parentModule);
       unsigned int index = 0;
       for (const InfoNode& sibling : parentModule) {
         auto& position = m_positions[&sibling];
@@ -92,7 +92,7 @@ namespace {
   }
 
   struct LeafPosition {
-    const ModulePosition* parent = nullptr;
+    ModulePosition* parent = nullptr;
     unsigned int childIndex = 0;
   };
 
@@ -127,6 +127,28 @@ namespace {
     std::unordered_map<unsigned int, LeafPosition> m_sparse;
   };
 
+  // The innermost module with both ends of a link, and the child of it that each end is in or is
+  struct CommonModule {
+    ModulePosition* module = nullptr;
+    unsigned int sourceChild = 0;
+    unsigned int targetChild = 0;
+  };
+
+  CommonModule findCommonModule(const LeafPosition& source, const LeafPosition& target)
+  {
+    LeafPosition from = source;
+    LeafPosition to = target;
+    while (from.parent != to.parent) {
+      const bool stepSource = from.parent->depth >= to.parent->depth;
+      const bool stepTarget = to.parent->depth >= from.parent->depth;
+      if (stepSource)
+        from = { from.parent->parent, from.parent->childIndex };
+      if (stepTarget)
+        to = { to.parent->parent, to.parent->childIndex };
+    }
+    return { from.parent, from.childIndex, to.childIndex };
+  }
+
   // The path from the root, read off the numbered positions. InfoNode::calculatePath()
   // walks the siblings, which is quadratic when done for each of many top modules.
   std::vector<unsigned int> modulePath(const ModulePosition& position)
@@ -152,6 +174,17 @@ namespace {
     links.resize(numRows);
   }
 
+  // An undirected link is stored in whichever direction the input listed it, so aggregate it on the
+  // lower index first, as consolidateModules does. Otherwise one module pair can be split over two
+  // opposite rows.
+  OutputModuleLink linkBetweenChildren(const CommonModule& common, double flow, bool undirected)
+  {
+    OutputModuleLink link { common.sourceChild + 1, common.targetChild + 1, flow };
+    if (undirected && link.source > link.target)
+      std::swap(link.source, link.target);
+    return link;
+  }
+
   // Many links can join the same two modules, so sum them each time the storage is full.
   void addLinkFlow(OutputModuleLinks& links, const OutputModuleLink& link)
   {
@@ -173,35 +206,13 @@ OutputModuleLinksByPath aggregateModuleLinks(const PartitionResult& result, bool
   const bool undirected = result.config().isUndirectedClustering();
 
   const auto addLink = [&](const LeafPosition& sourceLeaf, const LeafPosition& targetLeaf, double flow) {
-    auto sourceChildIndex = sourceLeaf.childIndex;
-    auto targetChildIndex = targetLeaf.childIndex;
-    const auto* sourceParent = sourceLeaf.parent;
-    const auto* targetParent = targetLeaf.parent;
-
-    while (sourceParent != targetParent) {
-      const bool stepSource = sourceParent->depth >= targetParent->depth;
-      const bool stepTarget = targetParent->depth >= sourceParent->depth;
-      if (stepSource) {
-        sourceChildIndex = sourceParent->childIndex;
-        sourceParent = sourceParent->parent;
-      }
-      if (stepTarget) {
-        targetChildIndex = targetParent->childIndex;
-        targetParent = targetParent->parent;
-      }
-    }
-    if (sourceChildIndex == targetChildIndex)
+    const CommonModule common = findCommonModule(sourceLeaf, targetLeaf);
+    if (common.sourceChild == common.targetChild)
       return;
-
-    if (sourceParent->links == nullptr)
-      sourceParent->links = &moduleLinks[text::stringify(modulePath(*sourceParent), ":")];
-    // An undirected link is stored in whichever direction the input listed it, so
-    // aggregate it on the lower index first, as consolidateModules does. Otherwise one
-    // module pair can be split over two opposite rows.
-    OutputModuleLink link { sourceChildIndex + 1, targetChildIndex + 1, flow };
-    if (undirected && link.source > link.target)
-      std::swap(link.source, link.target);
-    addLinkFlow(*sourceParent->links, link);
+    auto*& links = common.module->links;
+    if (links == nullptr)
+      links = &moduleLinks[text::stringify(modulePath(*common.module), ":")];
+    addLinkFlow(*links, linkBetweenChildren(common, flow, undirected));
   };
 
   EdgeScratch edgeScratch;

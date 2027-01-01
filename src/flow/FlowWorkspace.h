@@ -12,8 +12,10 @@
 
 #include "FlowIteration.h"
 #include "FlowLinks.h"
+#include "NetworkFlow.h"
 #include "../network/StateNetwork.h"
 #include <limits>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -40,6 +42,11 @@ namespace flow {
     // Let the teleportation land on the nodes by their weight
     void teleportToNodeWeights(const StateNetwork&);
     void describeTeleportation(const Config&);
+
+    // Begin a step of a power iteration: make next the flow that teleports into each node, which is
+    // the share alpha of all flow, and the rest of the flow of the dangling nodes. Returns the flow
+    // of the dangling nodes.
+    double startStep(double alpha, double beta, std::vector<double>& next) const;
 
     // End a step of a power iteration: make next the node flow, normalized if its total is
     // off, and return the L1 change over the first numCodedNodes nodes. Throws if the total
@@ -82,6 +89,8 @@ namespace flow {
     //! identified by an index range, so the dangling-first ordering is unavailable.
     std::vector<unsigned int> danglingIndices;
     std::vector<FlowLink> flowLinks;
+    //! Instead of them, for links in factored form
+    std::shared_ptr<ImplicitLinks::FlowScales> factoredLinkFlow;
 
     // For the summary
     std::string method;

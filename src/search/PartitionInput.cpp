@@ -191,7 +191,7 @@ void PartitionSearch::initPartition(const std::vector<unsigned int>& modules, bo
   reset();
   setActiveNetworkFromLeafs();
   initPartitionFrom(modules);
-  consolidateModules(false);
+  consolidateModules(OldModules::Keep);
 
   if (hard)
     m_tree.useModulesAsLeafNodes();

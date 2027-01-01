@@ -212,10 +212,10 @@ namespace text {
   }
 
   // Defined in convert.cpp with fmt, to keep the heavy fmt header out of this
-  // widely-included file. {:.{}g} reproduces std::setprecision(precision) with
-  // the default floatfield, {:.{}f} reproduces std::fixed << setprecision(...);
-  // both verified byte-for-byte against the previous iostream implementation.
-  std::string toPrecision(double value, unsigned int precision = 10, bool fixed = false);
+  // widely-included file. The same text as from a stream with std::setprecision(precision), and
+  // in toFixed() with std::fixed too.
+  std::string toPrecision(double value, unsigned int precision = 10);
+  std::string toFixed(double value, unsigned int numDecimals);
 
   //! Render a value as an RFC 4180 quoted CSV field: wrapped in quotes, with any quote in
   //! it written twice. Without the doubling a name containing a quote closes the field

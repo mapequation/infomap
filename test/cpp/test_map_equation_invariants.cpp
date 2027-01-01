@@ -523,7 +523,7 @@ void addNinetrianglesInTwoLayers(InfomapWrapper& im)
 
   InfomapWrapper links(defaultFlags());
   links.readInputData(repoPath("examples/networks/ninetriangles.net"));
-  links.network().forEachLink([&](unsigned int source, unsigned int target, double weight, double) {
+  links.network().forEachLink([&](unsigned int source, unsigned int target, double weight) {
     if (layerOf(source + 1) == layerOf(target + 1))
       im.addMultilayerIntraLink(layerOf(source + 1), physicalNodeOf(source + 1), physicalNodeOf(target + 1), weight);
   });
@@ -613,7 +613,7 @@ TEST_CASE("A search within a module of modules prices them as the tree does [fas
     InfomapWrapper im(defaultFlags("--no-infomap"));
     for (unsigned int node = 1; node <= 27; ++node)
       im.addStateNode(node, (node - 1) % 3 + 1);
-    links.network().forEachLink([&](unsigned int source, unsigned int target, double weight, double) { im.addLink(source + 1, target + 1, weight); });
+    links.network().forEachLink([&](unsigned int source, unsigned int target, double weight) { im.addLink(source + 1, target + 1, weight); });
     check(im);
   }
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
@@ -900,9 +900,9 @@ void checkLeafFlowBalances(InfomapWrapper& im)
   CHECK_NOTHROW(im.run());
   double sumEnter = 0.0;
   double sumExit = 0.0;
-  for (const auto& node : im.network().nodes()) {
-    sumEnter += node.second.enterFlow;
-    sumExit += node.second.exitFlow;
+  for (const auto& node : im.flow().nodes) {
+    sumEnter += node.enterFlow;
+    sumExit += node.exitFlow;
   }
   INFO("leaf enter flow " << sumEnter << ", exit flow " << sumExit);
   CHECK(sumExit == doctest::Approx(sumEnter));
@@ -1295,8 +1295,8 @@ TEST_CASE("Bipartite input renormalises the teleport weights of the coded nodes 
   im.readInputData(repoPath("examples/networks/bipartite.net"));
   checkLeafFlowBalances(im);
   double sumWeight = 0.0;
-  for (const auto& node : im.network().nodes())
-    sumWeight += node.second.teleportWeight;
+  for (const auto& node : im.flow().nodes)
+    sumWeight += node.teleportWeight;
   CHECK(sumWeight == doctest::Approx(1.0));
 }
 

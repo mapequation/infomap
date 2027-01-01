@@ -78,7 +78,7 @@ TEST_CASE("std::ranges takes the ranges of a node and of a row [fast][core][iter
   links.add(0, 0, 1.0);
   links.add(1, 0, 2.0);
   links.add(1, 1, 3.0);
-  links.finish();
+  links.endRows();
   const auto isHeavy = [&](unsigned int link) { return links.weight(link) > 2.0; };
   CHECK(std::ranges::distance(links.row(1) | std::views::filter(isHeavy)) == 1);
 }

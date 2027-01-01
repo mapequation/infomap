@@ -279,6 +279,14 @@ if(BUILD_TESTING)
     add_infomap_cpp_test(infomap_cpp_trial_results_tests test/cpp/test_trial_results.cpp "fast;core;merge")
     add_infomap_cpp_test(infomap_cpp_output_view_tests test/cpp/test_output_view.cpp "fast;core;output")
     add_infomap_cpp_test(infomap_cpp_object_pool_tests test/cpp/test_object_pool.cpp "fast;core;memory")
+    # Replaces operator new. Not with the containers of MSVC, whose debug form takes memory in moves
+    # and default constructors that are noexcept. TSan has an operator new of its own, which cannot
+    # be replaced, and the test has only one thread.
+    if(MSVC OR INFOMAP_ENABLE_TSAN)
+        set_property(GLOBAL APPEND PROPERTY INFOMAP_CPP_TEST_FILES test/cpp/test_out_of_memory.cpp)
+    else()
+        add_infomap_cpp_test(infomap_cpp_out_of_memory_tests test/cpp/test_out_of_memory.cpp "fast;core;crash")
+    endif()
     add_infomap_cpp_test(infomap_cpp_module_tree_tests test/cpp/test_module_tree.cpp "fast;core;memory")
     add_infomap_cpp_test(infomap_cpp_iterators_tests test/cpp/test_iterators.cpp "fast;core;memory")
     # Everything else builds as C++14. This holds our iterators to the concepts of C++20.
