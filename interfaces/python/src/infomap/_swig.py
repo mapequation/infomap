@@ -130,6 +130,9 @@ class Network(object):
     def addMultilayerInterLinks(self, sourceLayerIds, nodeIds, targetLayerIds, weights):
         return _infomap.Network_addMultilayerInterLinks(self, sourceLayerIds, nodeIds, targetLayerIds, weights)
 
+    def addMultilayerNodes(self, stateIds, layerIds, nodeIds, weights):
+        return _infomap.Network_addMultilayerNodes(self, stateIds, layerIds, nodeIds, weights)
+
     def addLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize):
         return _infomap.Network_addLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize)
 

@@ -143,29 +143,31 @@ def add_hyperedges(
     # A walker that has to leave its node never enters a hyperedge with nobody
     # else in it. Such a hyperedge only keeps a node that is in no other one.
     placed = {node for nodes in members if len(nodes) > 1 for node in nodes}
-    state_id = 0
+    layer_ids: list[int] = []
+    node_ids: list[int] = []
+    node_weights: list[float] = []
     linked: defaultdict[int, list[tuple]] = defaultdict(list)
     for layer_id, (nodes, edge_weight) in enumerate(
         zip(members, edge_weights, strict=True)
     ):
-        can_enter = lazy or len(nodes) > 1
-        for node, node_weight in nodes.items():
-            if not can_enter:
-                if node in placed:
-                    continue
+        if lazy or len(nodes) > 1:
+            ids = [node_map[node] for node in nodes]
+            weights_within = list(nodes.values())
+            layer_ids += [layer_id] * len(ids)
+            node_ids += ids
+            node_weights += [edge_weight * weight for weight in weights_within]
+            if ids:
+                linked[len(ids)].append((layer_id, edge_weight, ids, weights_within))
+            continue
+        for node in nodes:
+            if node not in placed:
                 placed.add(node)
-            infomap.network.add_multilayer_node(
-                state_id,
-                layer_id,
-                node_map[node],
-                edge_weight * node_weight if can_enter else 0.0,
-            )
-            state_id += 1
-        if nodes and can_enter:
-            node_ids = [node_map[node] for node in nodes]
-            linked[len(nodes)].append(
-                (layer_id, edge_weight, node_ids, list(nodes.values()))
-            )
+                layer_ids.append(layer_id)
+                node_ids.append(node_map[node])
+                node_weights.append(0.0)
+    infomap.network.addMultilayerNodes(
+        list(range(len(node_ids))), layer_ids, node_ids, node_weights
+    )
 
     # Hyperedges of one size fit in one array, so NumPy and the engine take many at a time
     for size, same_size in linked.items():
