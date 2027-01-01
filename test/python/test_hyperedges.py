@@ -124,6 +124,19 @@ def test_run_options_win_over_those_of_the_hypergraph():
     assert network.run(seed=1).codelength == pytest.approx(plain)
 
 
+@pytest.mark.parametrize("lazy", [True, False])
+def test_links_do_not_depend_on_how_many_are_added_at_a_time(lazy, monkeypatch):
+    hyperedges = [["a", "b"], ["b", "c", "d"], ["d"], {"a": 2, "e": 1}, ["e", "c"]]
+
+    def links():
+        network = Network.from_hyperedges(hyperedges, lazy=lazy)
+        return list(network.run(seed=1).links())
+
+    expected = links()
+    monkeypatch.setattr("infomap.io.hyperedges._LINKS_AT_A_TIME", 1)
+    assert links() == expected
+
+
 def test_layers_follow_the_order_of_the_hyperedges():
     network = Network.from_hyperedges({"x": ["a", "b"], "y": [], "z": ["b", "c"]})
 
