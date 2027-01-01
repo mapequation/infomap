@@ -1912,8 +1912,8 @@ TEST_CASE("Multilayer state nodes entered before the links keep their ids in fac
   std::map<std::pair<unsigned int, unsigned int>, double> linkWeights[2];
   for (const bool expand : { false, true }) {
     InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level" + (expand ? expandMultilayerFlags : std::string())));
-    im.network().addMultilayerNode(100, 1, 2, 1.0);
-    im.network().addMultilayerNode(sharedId ? 100 : 101, 2, 3, 1.0);
+    im.network().addMultilayerNode(100, { 1, 2 }, 1.0);
+    im.network().addMultilayerNode(sharedId ? 100 : 101, { 2, 3 }, 1.0);
     addMultilayerIntraLinks(im, relaxLayersIntraLinks);
     im.run();
     CHECK(im.network().haveImplicitLinks() == (!expand && !sharedId));

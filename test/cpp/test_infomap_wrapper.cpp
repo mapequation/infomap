@@ -1651,7 +1651,7 @@ TEST_CASE("getMultilayerStateId resolves physical (layer, node) to the generated
 
   const auto& layerNodes = im.network().layerNodes();
   REQUIRE(!layerNodes.empty());
-  layerNodes.forEach([&](unsigned int layerId, unsigned int nodeId, unsigned int stateId) { CHECK(im.getMultilayerStateId(layerId, nodeId) == stateId); });
+  layerNodes.forEach([&](infomap::LayerNode node, unsigned int stateId) { CHECK(im.getMultilayerStateId(node.layer, node.node) == stateId); });
 
   CHECK_THROWS_AS(im.getMultilayerStateId(99999, 99999), std::out_of_range);
 }

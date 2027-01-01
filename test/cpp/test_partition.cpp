@@ -3599,7 +3599,7 @@ TEST_CASE("A tree row whose path is not positive integers separated by ':' is re
 TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
 {
   infomap::LayerNodes layerNodes;
-  layerNodes.add(1, 2, 7);
+  layerNodes.add({ 1, 2 }, 7);
   const auto read = [&](const std::string& row, bool isMultilayer = false) {
     const auto path = infomap::test::tempFilePath("infomap_unreadable_number.tree");
     {
@@ -3644,7 +3644,7 @@ TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast]
 TEST_CASE("A clu row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
 {
   infomap::LayerNodes layerNodes;
-  layerNodes.add(1, 2, 7);
+  layerNodes.add({ 1, 2 }, 7);
   const auto read = [&](const std::string& row, bool isMultilayer = false) {
     const auto path = infomap::test::tempFilePath("infomap_unreadable_number.clu");
     {

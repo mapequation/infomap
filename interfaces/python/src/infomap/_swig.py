@@ -100,11 +100,11 @@ class Network(object):
     def removeLink(self, sourceId, targetId):
         return _infomap.Network_removeLink(self, sourceId, targetId)
 
-    def addMultilayerLink(self, layer1, n1, layer2, n2, weight):
-        return _infomap.Network_addMultilayerLink(self, layer1, n1, layer2, n2, weight)
-
     def addMultilayerIntraLink(self, layer, n1, n2, weight):
         return _infomap.Network_addMultilayerIntraLink(self, layer, n1, n2, weight)
+
+    def addMultilayerLink(self, layer1, n1, layer2, n2, weight):
+        return _infomap.Network_addMultilayerLink(self, layer1, n1, layer2, n2, weight)
 
     def addMultilayerInterLink(self, layer1, n, layer2, interWeight):
         return _infomap.Network_addMultilayerInterLink(self, layer1, n, layer2, interWeight)
