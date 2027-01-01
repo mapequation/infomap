@@ -260,8 +260,8 @@ MUTANTS = [
     Mutant(
         "F11",
         FLOW_REGULARIZED,
-        "priorRate(network, config) / averageWeight, outLinks.means()",
-        "priorRate(network, config), outLinks.means()",
+        "priorRate(network, config) / averageWeight, links.out.means()",
+        "priorRate(network, config), links.out.means()",
         "regularized directed: a prior that depends on the unit of the weights",
     ),
     Mutant(
