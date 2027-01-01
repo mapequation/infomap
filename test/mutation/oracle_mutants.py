@@ -77,6 +77,7 @@ SEARCH = "src/search/PartitionSearch.cpp"
 LEAF_NODES = "src/search/LeafNodes.cpp"
 FLOW = "src/flow/LinkFlow.cpp"
 FLOW_DIRECTED = "src/flow/DirectedFlow.cpp"
+FLOW_WORKSPACE = "src/flow/FlowWorkspace.cpp"
 FLOW_OUTPUT = "src/flow/FlowOutput.cpp"
 FLOW_REGULARIZED = "src/flow/RegularizedFlow.cpp"
 FLOW_REGULARIZED_MULTILAYER = "src/flow/RegularizedMultilayerFlow.cpp"
@@ -202,16 +203,16 @@ MUTANTS = [
     ),
     Mutant(
         "F3",
-        FLOW_DIRECTED,
-        "        const auto teleportationFlow = alpha + beta * danglingRank;\n",
-        "        const auto teleportationFlow = alpha + danglingRank;\n",
+        FLOW_WORKSPACE,
+        "    const double teleportationFlow = alpha + beta * danglingRank;\n",
+        "    const double teleportationFlow = alpha + danglingRank;\n",
         "directed PageRank: dangling flow teleports without beta",
     ),
     Mutant(
         "F4",
         FLOW_DIRECTED,
-        "        sumNodeRank = flowOfLastStep(danglingRank);\n        data.nodeFlow.assign(data.numNodes, 0.0);",
-        "        sumNodeRank = 1.0;\n        data.nodeFlow.assign(data.numNodes, 0.0);",
+        "      const double stepFlow = flowOfLastStep(danglingRank);\n      data.nodeFlow.assign(data.numNodes, 0.0);",
+        "      const double stepFlow = 1.0;\n      data.nodeFlow.assign(data.numNodes, 0.0);",
         "unrecorded teleportation: do not renormalize the last step",
     ),
     Mutant(

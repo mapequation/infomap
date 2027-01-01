@@ -43,6 +43,11 @@ namespace flow {
     void teleportToNodeWeights(const StateNetwork&);
     void describeTeleportation(const Config&);
 
+    // Begin a step of a power iteration: make next the flow that teleports into each node, which is
+    // the share alpha of all flow, and the rest of the flow of the dangling nodes. Returns the flow
+    // of the dangling nodes.
+    double startStep(double alpha, double beta, std::vector<double>& next) const;
+
     // End a step of a power iteration: make next the node flow, normalized if its total is
     // off, and return the L1 change over the first numCodedNodes nodes. Throws if the total
     // is off by more than maxImbalance.

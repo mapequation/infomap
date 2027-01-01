@@ -12,6 +12,7 @@
 #include "../utils/Console.h"
 #include "../utils/InfomapError.h"
 #include "../utils/format.h"
+#include <algorithm>
 #include <cmath>
 #include <iterator>
 #include <numeric>
@@ -160,6 +161,14 @@ namespace flow {
   void FlowWorkspace::describeTeleportation(const Config& config)
   {
     teleportation = fmt::format(FMT_STRING("{}, to {}"), config.recordedTeleportation ? "recorded" : "unrecorded", config.teleportToNodes ? "nodes" : "links");
+  }
+
+  double FlowWorkspace::startStep(double alpha, double beta, std::vector<double>& next) const
+  {
+    const double danglingRank = accumulateDanglingRank();
+    const double teleportationFlow = alpha + beta * danglingRank;
+    std::transform(nodeTeleportWeights.begin(), nodeTeleportWeights.end(), next.begin(), [&](double weight) { return teleportationFlow * weight; });
+    return danglingRank;
   }
 
   double FlowWorkspace::advanceFlow(const std::vector<double>& next, unsigned int numCodedNodes, unsigned int iteration, const char* name, double maxImbalance)
