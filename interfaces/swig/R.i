@@ -99,7 +99,7 @@ void initRLogging();
 namespace {
 
 // Ids beyond R's integer range become NA, as as.integer() would make them.
-SEXP infomapRIntegers(const std::vector<unsigned int>& values)
+SEXP infomapRVector(const std::vector<unsigned int>& values)
 {
   SEXP out = Rf_allocVector(INTSXP, static_cast<R_xlen_t>(values.size()));
   int* p = INTEGER(out);
@@ -108,7 +108,7 @@ SEXP infomapRIntegers(const std::vector<unsigned int>& values)
   return out;
 }
 
-SEXP infomapRDoubles(const std::vector<double>& values)
+SEXP infomapRVector(const std::vector<double>& values)
 {
   SEXP out = Rf_allocVector(REALSXP, static_cast<R_xlen_t>(values.size()));
   std::copy(values.begin(), values.end(), REAL(out));
@@ -143,6 +143,17 @@ private:
   int m_size = 0;
 };
 
+// A result table as a named list of its columns
+template <typename Table>
+SEXP infomapRTable(const Table& table)
+{
+  int numColumns = 0;
+  forEachColumn(table, [&](const char*, const auto&) { ++numColumns; });
+  RColumns columns(numColumns);
+  forEachColumn(table, [&](const char* name, const auto& values) { columns.add(name, infomapRVector(values)); });
+  return columns.finish();
+}
+
 // Names `out` by the ids (keys) of `map`, in id order; returns `out`.
 template <typename Map>
 SEXP infomapRNameById(SEXP out, const Map& map)
@@ -164,7 +175,7 @@ SEXP infomapRNamedIntegers(const std::map<unsigned int, unsigned int>& map)
   values.reserve(map.size());
   for (const auto& entry : map)
     values.push_back(entry.second);
-  return infomapRNameById(infomapRIntegers(values), map);
+  return infomapRNameById(infomapRVector(values), map);
 }
 
 // Id -> module path map as a list of integer vectors named by id.
@@ -173,7 +184,7 @@ SEXP infomapRNamedIntegerVectors(const std::map<unsigned int, std::vector<unsign
   SEXP out = Rf_protect(Rf_allocVector(VECSXP, static_cast<R_xlen_t>(map.size())));
   R_xlen_t i = 0;
   for (const auto& entry : map)
-    SET_VECTOR_ELT(out, i++, infomapRIntegers(entry.second));
+    SET_VECTOR_ELT(out, i++, infomapRVector(entry.second));
   Rf_unprotect(1);
   return infomapRNameById(out, map);
 }
@@ -206,7 +217,7 @@ SEXP infomapRNamedStrings(const std::map<unsigned int, std::string>& map)
   %{ $result = infomapRNamedStrings($1); %}
 
 %typemap(out) std::vector<double>
-  %{ $result = infomapRDoubles($1); %}
+  %{ $result = infomapRVector($1); %}
 
 %typemap(rtype) std::vector<double> "numeric";
 %typemap(scoerceout) std::vector<double> %{ %}
@@ -223,21 +234,7 @@ struct LinkResult;
 }
 
 %typemap(out) infomap::NodeData
-{
-  const infomap::NodeData& d = $1;
-  RColumns columns(10);
-  columns.add("node_id", infomapRIntegers(d.node_id));
-  columns.add("state_id", infomapRIntegers(d.state_id));
-  columns.add("module_id", infomapRIntegers(d.module_id));
-  columns.add("flow", infomapRDoubles(d.flow));
-  columns.add("depth", infomapRIntegers(d.depth));
-  columns.add("layer_id", infomapRIntegers(d.layer_id));
-  columns.add("child_index", infomapRIntegers(d.child_index));
-  columns.add("modular_centrality", infomapRDoubles(d.modular_centrality));
-  columns.add("path_flat", infomapRIntegers(d.path_flat));
-  columns.add("path_len", infomapRIntegers(d.path_len));
-  $result = columns.finish();
-}
+  %{ $result = infomapRTable($1); %}
 
 %typemap(out) std::vector<infomap::LinkResult>
 {
@@ -255,10 +252,10 @@ struct LinkResult;
     flow.push_back(link.flow);
   }
   RColumns columns(4);
-  columns.add("source", infomapRIntegers(source));
-  columns.add("target", infomapRIntegers(target));
-  columns.add("weight", infomapRDoubles(weight));
-  columns.add("flow", infomapRDoubles(flow));
+  columns.add("source", infomapRVector(source));
+  columns.add("target", infomapRVector(target));
+  columns.add("weight", infomapRVector(weight));
+  columns.add("flow", infomapRVector(flow));
   $result = columns.finish();
 }
 
