@@ -74,6 +74,17 @@ namespace {
     return read.path == path ? read : inputIdentity(path);
   }
 
+#ifdef _OPENMP
+  void logParallelTrials(unsigned int numWorkers, unsigned int numThreads)
+  {
+    Console console;
+    Log() << "\n"
+          << console.dim() << "  Parallel trials: " << numWorkers << " workers from "
+          << numThreads << " OpenMP threads (memory scales with workers; inner parallelization off)"
+          << console.reset() << "\n";
+  }
+#endif
+
   // Order every node's children as they come in the tree rows: a leaf by its own row,
   // a module by its first leaf. Returns the row of the first leaf under node.
   std::size_t orderChildrenAsRows(InfoNode& node, const LeafIds& ids, const std::unordered_map<unsigned int, std::size_t>& rowOfState)
@@ -358,11 +369,7 @@ unsigned int RunSession::planTrialWorkers() const
   // number with the number of threads.
   const auto maxThreads = static_cast<unsigned int>(std::max(1, omp_get_max_threads()));
   const auto numWorkers = std::min(m_config.numTrials, maxThreads);
-  Console console;
-  Log() << "\n"
-        << console.dim() << "  Parallel trials: " << numWorkers << " workers from "
-        << maxThreads << " OpenMP threads (memory scales with workers; inner parallelization off)"
-        << console.reset() << "\n";
+  logParallelTrials(numWorkers, maxThreads);
   return numWorkers;
 #endif
 }
@@ -421,13 +428,8 @@ void RunSession::runTrial(RunResult& result, BestOfTrials& best)
   const auto trialIndex = result.numTrials();
   seedTrial(m_search, trialIndex);
   m_search.reset();
-  const Date startDate;
   auto timer = Stopwatch::started();
-
-  Console console;
-  Log() << "\n"
-        << console.cyan() << "Trial " << (trialIndex + 1) << "/" << m_config.numTrials << console.reset()
-        << console.dim() << " started " << startDate << console.reset() << "\n";
+  logTrialStart(trialIndex);
 
   initTrialPartition(m_search);
   TrialSearch& trialSearch = m_engine->mainSearch();
@@ -494,6 +496,14 @@ void RunSession::searchPartition(PartitionSearch& search, TrialSearch& trialSear
 
   checkNoNegativeModuleFlow(tree.root(), tree.rateScale());
   checkInvariants(tree, "the finished tree");
+}
+
+void RunSession::logTrialStart(unsigned int trialIndex) const
+{
+  Console console;
+  Log() << "\n"
+        << console.cyan() << "Trial " << (trialIndex + 1) << "/" << m_config.numTrials << console.reset()
+        << console.dim() << " started " << Date() << console.reset() << "\n";
 }
 
 void RunSession::logTrialResult(unsigned int trialIndex, double seconds) const

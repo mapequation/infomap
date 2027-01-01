@@ -106,6 +106,7 @@ private:
   void searchPartition(PartitionSearch& search, TrialSearch& trialSearch, unsigned int trialIndex) const;
   // Put the tree in flow order and tell what the search has found
   FinishedTrial finishTrial(PartitionSearch& search, TrialSearch& trialSearch, unsigned int trialIndex) const;
+  void logTrialStart(unsigned int trialIndex) const;
   void logTrialResult(unsigned int trialIndex, double seconds) const;
 
   // The searches of a thread that runs trials
