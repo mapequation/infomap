@@ -13,15 +13,14 @@
 namespace infomap {
 namespace text {
 
-  std::string toPrecision(double value, unsigned int precision, bool fixed)
+  std::string toPrecision(double value, unsigned int precision)
   {
-    // {:.{}f} == std::fixed << std::setprecision(precision); {:.{}g} ==
-    // std::setprecision(precision) with the default floatfield. Verified
-    // byte-for-byte (including rounding and subnormal edge cases) against the
-    // previous std::ostringstream implementation. Kept in a .cpp so the fmt
-    // header stays out of the widely-included convert.h.
-    return fixed ? fmt::format(FMT_STRING("{:.{}f}"), value, precision)
-                 : fmt::format(FMT_STRING("{:.{}g}"), value, precision);
+    return fmt::format(FMT_STRING("{:.{}g}"), value, precision);
+  }
+
+  std::string toFixed(double value, unsigned int numDecimals)
+  {
+    return fmt::format(FMT_STRING("{:.{}f}"), value, numDecimals);
   }
 
 } // namespace text

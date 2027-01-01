@@ -66,7 +66,7 @@ namespace {
       rows << " " << module.enterFlow << " " << module.exitFlow << " " << static_cast<unsigned int>(module.links.size()) << " " << module.numChildren << "\n";
 
       for (const auto& link : module.links)
-        rows << link.first.first << ' ' << link.first.second << ' ' << link.second << '\n';
+        rows << link.source << ' ' << link.target << ' ' << link.flow << '\n';
     });
     rows.flush();
   }

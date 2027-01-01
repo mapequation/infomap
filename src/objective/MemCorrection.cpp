@@ -140,12 +140,11 @@ void MemCorrection::forEachPhysical(int unit, Function function) const
     function(part.physical, part.flow);
 }
 
-double MemCorrection::initMoveLoop(const IdVector<int>& unitModule, int numModules)
+double MemCorrection::initMoveLoop(const IdVector<int>& unitModule, int /*numModules*/)
 {
   m_mainModules.clear();
   m_modulePhysical.clear();
-  // unitMoveDeltas() needs the tables
-  m_flows.reset(numModules, unitsAreLeaves() ? m_leafTableStart : m_unitTableStart, unitsAreLeaves());
+  m_flows.reset(unitsAreLeaves() ? m_leafTableStart : m_unitTableStart);
 
   IdVector<const double*> flows; // Each that is not zero, once
   if (unitsAreLeaves())

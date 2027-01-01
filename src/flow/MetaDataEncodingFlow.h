@@ -18,6 +18,7 @@
 namespace infomap {
 
 class StateNetwork;
+struct NetworkFlow;
 struct Config;
 
 /**
@@ -108,7 +109,7 @@ namespace flow {
    * @param plainModules module of each node in a partition of the network without metadata
    * @param config holds the coding probabilities and the tolerance
    */
-  std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const StateNetwork& network, const std::vector<unsigned int>& plainModules, const Config& config);
+  std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const StateNetwork& network, const NetworkFlow& networkFlow, const std::vector<unsigned int>& plainModules, const Config& config);
 
 } // namespace flow
 

@@ -58,7 +58,7 @@ namespace {
 
     void onMultilayerLink(const input::ParsedMultilayerLink& link) override
     {
-      m_network.addMultilayerLink(link.sourceLayer, link.sourceNode, link.targetLayer, link.targetNode, link.weight);
+      m_network.addMultilayerLink({ link.sourceLayer, link.sourceNode }, { link.targetLayer, link.targetNode }, link.weight);
     }
 
     void onMultilayerIntraLink(const input::ParsedMultilayerIntraLink& link) override
@@ -68,7 +68,7 @@ namespace {
 
     void onMultilayerInterLink(const input::ParsedMultilayerInterLink& link) override
     {
-      m_network.addMultilayerInterLink(link.sourceLayer, link.node, link.targetLayer, link.weight);
+      m_network.addMultilayerInterLink({ link.sourceLayer, link.node }, link.targetLayer, link.weight);
     }
 
     void onBipartiteStart(unsigned int bipartiteStartId) override

@@ -12,7 +12,6 @@
 
 #include <algorithm>
 #include <limits>
-#include <numeric>
 #include <stdexcept>
 #include <utility>
 
@@ -54,12 +53,12 @@ bool StateLinks::add(unsigned int sourceId, unsigned int targetId, double weight
 bool StateLinks::addToMap(unsigned int sourceId, unsigned int targetId, double weight)
 {
   m_outWeights[sourceId] += weight;
-  const auto inserted = m_editable[sourceId].insert({ targetId, { weight, 0.0 } });
+  const auto inserted = m_editable[sourceId].insert({ targetId, weight });
   if (inserted.second) {
     ++m_totals.numLinks;
     return true;
   }
-  inserted.first->second.weight += weight;
+  inserted.first->second += weight;
   ++m_totals.numAggregatedLinks;
   if (sourceId == targetId)
     --m_totals.numSelfLinks;
@@ -79,7 +78,7 @@ bool StateLinks::remove(unsigned int sourceId, unsigned int targetId)
 
   if (m_isBuilt)
     reopen(); // with this link counted
-  const double weight = link->second.weight;
+  const double weight = link->second;
   outLinks.erase(link);
   if (outLinks.empty()) {
     m_editable.erase(source);
@@ -102,12 +101,15 @@ bool StateLinks::remove(unsigned int sourceId, unsigned int targetId)
 
 void StateLinks::setFactored(std::unique_ptr<ImplicitLinks::Build> build, unsigned long long numLinks, unsigned int numSelfLinks, std::vector<unsigned int> nodeIds)
 {
-  m_factored = std::make_shared<ImplicitLinks>();
-  m_factored->build = std::move(build);
-  m_factored->numLinks = numLinks;
+  auto factored = std::make_shared<ImplicitLinks>();
+  factored->build = std::move(build);
+  factored->numLinks = numLinks;
   m_nodeIds = std::move(nodeIds);
-  buildFactored();
+  factored->finalize(m_nodeIds);
+  m_factored = std::move(factored);
+  countFactored();
   m_isBuilt = true;
+  ++m_revision;
 
   // The counts that adding the links one by one gives
   m_totals.numLinks = static_cast<unsigned int>(std::min<unsigned long long>(numLinks, std::numeric_limits<unsigned int>::max()));
@@ -129,6 +131,13 @@ void StateLinks::release()
   m_isBuilt = true;
 }
 
+void StateLinks::clear()
+{
+  const unsigned long revision = m_revision;
+  *this = StateLinks();
+  m_revision = revision + 1;
+}
+
 // --- Change form ---
 
 void StateLinks::build(std::vector<unsigned int> nodeIds)
@@ -142,6 +151,7 @@ void StateLinks::build(std::vector<unsigned int> nodeIds)
     buildFromList();
   }
   m_isBuilt = true;
+  ++m_revision;
 }
 
 void StateLinks::buildFromList()
@@ -156,7 +166,6 @@ void StateLinks::buildFromList()
     }
   }
   m_totals.numSelfLinks = m_rows.buildFrom(m_entered, static_cast<unsigned int>(m_nodeIds.size()));
-  m_rows.finish();
   m_totals.numLinks = m_rows.numLinks();
   m_totals.numAggregatedLinks = static_cast<unsigned int>(numEntered) - m_totals.numLinks;
   m_outWeights.clear();
@@ -169,21 +178,13 @@ void StateLinks::buildFromMap()
   for (const auto& source : m_editable) {
     const unsigned int s = indexOf(source.first);
     for (const auto& link : source.second)
-      m_rows.add(s, indexOf(link.first), link.second.weight);
+      m_rows.add(s, indexOf(link.first), link.second);
   }
-  m_rows.finish();
-
-  std::size_t e = 0;
-  for (const auto& source : m_editable) {
-    for (const auto& link : source.second)
-      m_rows.flow(e++) = link.second.flow;
-  }
+  m_rows.endRows();
 }
 
-void StateLinks::buildFactored()
+void StateLinks::countFactored()
 {
-  m_factored->finalize(m_nodeIds);
-
   // Summed per source node first
   double sumLinkWeight = 0.0;
   double sumSelfLinkWeight = 0.0;
@@ -198,7 +199,7 @@ void StateLinks::buildFactored()
   // No link has a row of its own
   m_rows.release();
   m_rows.start(m_factored->numNodes(), 0);
-  m_rows.finish();
+  m_rows.endRows();
   m_outWeights.clear();
 }
 
@@ -217,7 +218,7 @@ void StateLinks::reopen()
 
   // Every change after a build costs a new build of all links. Input is added in full first.
   m_entered.reserve(m_rows.numLinks());
-  forEach([this](unsigned int s, unsigned int t, double weight, double) {
+  forEach([this](unsigned int s, unsigned int t, double weight) {
     m_entered.push_back({ m_nodeIds[s], m_nodeIds[t], weight });
   });
   m_rows.clear();
@@ -232,7 +233,7 @@ void StateLinks::listFactoredLinks()
   }
   std::vector<LinkTriple> links;
   links.reserve(m_totals.numLinks);
-  forEach([&](unsigned int s, unsigned int t, double weight, double) {
+  forEach([&](unsigned int s, unsigned int t, double weight) {
     links.push_back({ m_nodeIds[s], m_nodeIds[t], weight });
   });
   m_factored.reset();
@@ -255,7 +256,7 @@ void StateLinks::makeEditable()
     auto& outLinks = m_editable.emplace_hint(m_editable.end(), m_nodeIds[s], OutLinks())->second;
     double outWeight = 0.0;
     for (const auto e : m_rows.row(s)) {
-      outLinks.insert(outLinks.end(), { m_nodeIds[m_rows.target(e)], { m_rows.weight(e), m_rows.flow(e) } });
+      outLinks.insert(outLinks.end(), { m_nodeIds[m_rows.target(e)], m_rows.weight(e) });
       outWeight += m_rows.weight(e);
     }
     m_outWeights.emplace_hint(m_outWeights.end(), m_nodeIds[s], outWeight);
@@ -275,6 +276,7 @@ void StateLinks::setUndirectedView(bool undirected)
   const unsigned int numSummed = m_rows.numSummedLinks();
   if (numSummed == numSummedBefore)
     return;
+  ++m_revision;
   m_totals.numLinks = m_rows.numLinks();
   m_totals.numAggregatedLinks += numSummed - numSummedBefore;
   if (!m_isEditable)
@@ -283,21 +285,11 @@ void StateLinks::setUndirectedView(bool undirected)
 
 // --- Read ---
 
-double StateLinks::sumFlow() const
-{
-  if (!m_factored)
-    return std::accumulate(m_rows.flows().begin(), m_rows.flows().end(), 0.0);
-  double sum = 0.0;
-  for (unsigned int s = 0; s < m_factored->numNodes(); ++s)
-    sum += m_factored->outFlow(s);
-  return sum;
-}
-
 std::map<unsigned int, double>& StateLinks::outWeights()
 {
   if (!m_isEditable && m_outWeights.empty()) {
     std::vector<double> outWeights(m_nodeIds.size(), 0.0);
-    forEach([&](unsigned int s, unsigned int, double weight, double) { outWeights[s] += weight; });
+    forEach([&](unsigned int s, unsigned int, double weight) { outWeights[s] += weight; });
     for (unsigned int s = 0; s < m_nodeIds.size(); ++s) {
       if (outWeights[s] != 0.0)
         m_outWeights.emplace_hint(m_outWeights.end(), m_nodeIds[s], outWeights[s]);

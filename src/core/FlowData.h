@@ -21,7 +21,7 @@ struct NodeFlow {
   double exitFlow = 0.0;
 
   NodeFlow() = default;
-  NodeFlow(double flow) : flow(flow) {}
+  explicit NodeFlow(double flow) : flow(flow) {}
 
   NodeFlow& operator+=(const NodeFlow& other)
   {
@@ -64,7 +64,7 @@ struct TeleportFlow {
 // Both. The nodes of a tree have them apart, as few searches need the second (see ModuleTree).
 struct FlowData : NodeFlow, TeleportFlow {
   FlowData() = default;
-  FlowData(double flow) : NodeFlow(flow) {}
+  explicit FlowData(double flow) : NodeFlow(flow) {}
   explicit FlowData(const NodeFlow& node, const TeleportFlow& teleport = {}) : NodeFlow(node), TeleportFlow(teleport) {}
 
   using NodeFlow::operator+=;
@@ -87,36 +87,30 @@ struct FlowData : NodeFlow, TeleportFlow {
   }
 };
 
+// Flow out of a node or into it, so that a call says which
+struct ExitFlow {
+  double value;
+};
+struct EnterFlow {
+  double value;
+};
+
+// How the flow between a node and a module changes the module if the node moves to or from it
 struct DeltaFlow {
   unsigned int module = 0;
   double deltaExit = 0.0;
   double deltaEnter = 0.0;
 
-  explicit DeltaFlow(unsigned int module, double deltaExit, double deltaEnter)
-      : module(module),
-        deltaExit(deltaExit),
-        deltaEnter(deltaEnter) {}
-
   DeltaFlow() = default;
-  DeltaFlow(const DeltaFlow&) = default;
-  DeltaFlow(DeltaFlow&&) = default;
-  DeltaFlow& operator=(const DeltaFlow&) = default;
-  DeltaFlow& operator=(DeltaFlow&&) = default;
-  ~DeltaFlow() = default;
+  explicit DeltaFlow(unsigned int module) : module(module) {}
+  DeltaFlow(unsigned int module, ExitFlow exit, EnterFlow enter = {}) : module(module), deltaExit(exit.value), deltaEnter(enter.value) {}
+  DeltaFlow(unsigned int module, EnterFlow enter) : module(module), deltaEnter(enter.value) {}
 
   DeltaFlow& operator+=(const DeltaFlow& other)
   {
-    module = other.module;
     deltaExit += other.deltaExit;
     deltaEnter += other.deltaEnter;
     return *this;
-  }
-
-  void reset()
-  {
-    module = 0;
-    deltaExit = 0.0;
-    deltaEnter = 0.0;
   }
 };
 
@@ -124,12 +118,7 @@ struct MemDeltaFlow : DeltaFlow {
   double sumDeltaPlogpPhysFlow = 0.0;
   double sumPlogpPhysFlow = 0.0;
 
-  MemDeltaFlow() = default;
-
-  explicit MemDeltaFlow(unsigned int module, double deltaExit, double deltaEnter, double sumDeltaPlogpPhysFlow = 0.0, double sumPlogpPhysFlow = 0.0)
-      : DeltaFlow(module, deltaExit, deltaEnter),
-        sumDeltaPlogpPhysFlow(sumDeltaPlogpPhysFlow),
-        sumPlogpPhysFlow(sumPlogpPhysFlow) {}
+  using DeltaFlow::DeltaFlow;
 
   MemDeltaFlow& operator+=(const MemDeltaFlow& other)
   {
@@ -137,13 +126,6 @@ struct MemDeltaFlow : DeltaFlow {
     sumDeltaPlogpPhysFlow += other.sumDeltaPlogpPhysFlow;
     sumPlogpPhysFlow += other.sumPlogpPhysFlow;
     return *this;
-  }
-
-  void reset()
-  {
-    DeltaFlow::reset();
-    sumDeltaPlogpPhysFlow = 0.0;
-    sumPlogpPhysFlow = 0.0;
   }
 };
 

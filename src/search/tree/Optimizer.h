@@ -12,6 +12,7 @@
 
 #include "../../core/FlowData.h"
 
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -32,6 +33,12 @@ struct SweepRules {
   bool mayStartNoiseModule = false;
 };
 
+// What becomes of the active nodes that are modules when consolidateModules() makes new ones
+enum class OldModules : std::uint8_t {
+  Keep, // As children of the new ones
+  Replace, // Their children go to the new ones
+};
+
 /**
  * Moves the nodes of the active network of a search between modules, to shorten the code.
  *
@@ -40,16 +47,19 @@ struct SweepRules {
  */
 class Optimizer {
 public:
+  Optimizer() = default;
   virtual ~Optimizer() = default;
+  Optimizer(const Optimizer&) = delete;
+  Optimizer& operator=(const Optimizer&) = delete;
 
   // ----------------------------------- Start -----------------------------------
 
   // Put each active node in a module of its own
   virtual void initPartition() = 0;
 
-  // Start from the given modules of the active nodes instead. If the flow of the modules is known,
-  // it saves a pass over the links.
-  virtual void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow = {}) = 0;
+  // Start from the given modules of the active nodes instead. The flow of the modules saves
+  // a pass over the links, and is empty if it is not known.
+  virtual void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow) = 0;
 
   // Free the data of the modules and the scratch space of the sweeps. The codelength stays.
   // initPartition() is needed before the next move.
@@ -82,11 +92,12 @@ public:
 
   // Make a tree node of each module, with the active nodes as children, or with their children if
   // the active nodes are modules and are to be replaced
-  virtual void consolidateModules(bool replaceExistingModules) = 0;
+  virtual void consolidateModules(OldModules oldModules) = 0;
 
-  // Go back to the codelength of the modules last consolidated, if the moves since then have not
-  // improved it. Returns whether it did.
-  virtual bool restoreConsolidatedOptimizationPointIfNoImprovement(bool forceRestore = false) = 0;
+  // Whether the moves since the modules were last consolidated have shortened the code
+  virtual bool hasImprovedSinceConsolidated() const = 0;
+  // Go back to the codelength of the modules last consolidated
+  virtual void restoreConsolidatedCodelength() = 0;
 };
 
 // Give the tree of the search the objective that the settings ask for, and make the optimizer for

@@ -2,10 +2,67 @@ from collections.abc import Mapping
 from itertools import groupby
 from numbers import Integral, Real
 from operator import itemgetter
-from typing import Any
+from typing import Any, NamedTuple
 
 # The engine's node, state and layer ids are unsigned 32-bit ints.
 MAX_NODE_ID = 2**32 - 1
+
+
+class LinkKind(NamedTuple):
+    """A kind of link that the engine takes, and how its rows are written."""
+
+    # In the messages to the user
+    name: str
+    # The engine's function for links as parallel columns. The one for a NumPy
+    # matrix has the same name followed by FromNumpy2D.
+    add_columns: str
+    # The ids of a link, in the order of the columns. A weight may follow them.
+    id_names: tuple[str, ...]
+    # Whether a row has its ids in two (layer_id, node_id) pairs
+    in_pairs: bool = False
+    # Whether a matrix of 8-bit or 16-bit numbers is refused
+    needs_wide_numbers: bool = False
+
+    @property
+    def matrix_format(self):
+        return f"({', '.join([*self.id_names, '[weight]'])})"
+
+    @property
+    def row_format(self):
+        return (
+            "(source_node, target_node, [weight])"
+            if self.in_pairs
+            else self.matrix_format
+        )
+
+    @property
+    def matrix_widths(self):
+        return len(self.id_names), len(self.id_names) + 1
+
+    @property
+    def row_lengths(self):
+        return (2, 3) if self.in_pairs else self.matrix_widths
+
+
+LINKS = LinkKind(
+    "link", "addLinks", ("source_id", "target_id"), needs_wide_numbers=True
+)
+MULTILAYER_LINKS = LinkKind(
+    "multilayer link",
+    "addMultilayerLinks",
+    ("source_layer_id", "source_node_id", "target_layer_id", "target_node_id"),
+    in_pairs=True,
+)
+MULTILAYER_INTRA_LINKS = LinkKind(
+    "multilayer intra-link",
+    "addMultilayerIntraLinks",
+    ("layer_id", "source_node_id", "target_node_id"),
+)
+MULTILAYER_INTER_LINKS = LinkKind(
+    "multilayer inter-link",
+    "addMultilayerInterLinks",
+    ("source_layer_id", "node_id", "target_layer_id"),
+)
 
 # Appended to the refusal of a string id on a first-order link: the one input
 # where names are welcome is infomap.run(links).
@@ -71,7 +128,7 @@ def is_numpy_input(value):
 def as_native_contiguous(np, array):
     """Contiguous and in the host's byte order, which the C++ side assumes.
 
-    ``add_bulk_links`` hands the raw buffer across with only the dtype's kind and
+    ``add_links`` hands the raw buffer across with only the dtype's kind and
     itemsize, and ``readUnaligned`` memcpys into a native-endian value -- so a
     big-endian array on a little-endian host was reinterpreted byte-swapped, with
     no exception and no warning. A 6-node, 7-link network read as 1 node and 1
@@ -100,35 +157,26 @@ def as_contiguous_numeric_array(np, array, name):
     return as_native_contiguous(np, array)
 
 
-def normalize_numpy_links(
-    links,
-    *,
-    name,
-    valid_columns,
-    column_description,
-    require_32_or_64_bit=False,
-):
+def _link_matrix(links, kind):
     import numpy as np
 
-    links_array = np.asarray(links)
-    columns = " or ".join(str(column) for column in valid_columns)
-    if links_array.ndim != 2:
-        raise ValueError(f"Numpy {name} arrays must be 2D with {columns} columns.")
-    if links_array.shape[1] not in valid_columns:
+    matrix = np.asarray(links)
+    widths = " or ".join(map(str, kind.matrix_widths))
+    if matrix.ndim != 2:
+        raise ValueError(f"Numpy {kind.name} arrays must be 2D with {widths} columns.")
+    if matrix.shape[1] not in kind.matrix_widths:
         raise ValueError(
-            f"Numpy {name} arrays must have {columns} columns: {column_description}."
+            f"Numpy {kind.name} arrays must have {widths} columns: {kind.matrix_format}."
         )
-
-    if require_32_or_64_bit:
-        if links_array.dtype.kind not in "uif":
-            raise ValueError(f"Numpy {name} arrays must have a numeric dtype.")
-        if links_array.dtype.itemsize not in (4, 8):
-            raise ValueError(
-                f"Numpy {name} arrays must use 32-bit or 64-bit numeric values."
-            )
-        return as_native_contiguous(np, links_array)
-
-    return as_contiguous_numeric_array(np, links_array, name)
+    if (
+        kind.needs_wide_numbers
+        and matrix.dtype.kind in "uif"
+        and matrix.dtype.itemsize not in (4, 8)
+    ):
+        raise ValueError(
+            f"Numpy {kind.name} arrays must use 32-bit or 64-bit numeric values."
+        )
+    return as_contiguous_numeric_array(np, matrix, kind.name)
 
 
 def _equal_length_columns(rows, valid_lengths):
@@ -144,176 +192,90 @@ def _equal_length_columns(rows, valid_lengths):
     return [list(map(itemgetter(index), rows)) for index in range(lengths.pop())]
 
 
-def split_optional_weight_rows(
-    rows,
-    *,
-    row_name,
-    valid_lengths,
-    unpack,
-    length_description,
-):
-    if unpack.flat and isinstance(rows, (list, tuple)):
-        columns = _equal_length_columns(rows, valid_lengths)
+def _ids_of_pairs(pairs):
+    try:
+        (source_layer_id, source_node_id), (target_layer_id, target_node_id) = pairs
+    except (TypeError, ValueError) as err:
+        raise ValueError(
+            "Each multilayer node must contain 2 values: (layer_id, node_id)."
+        ) from err
+    return source_layer_id, source_node_id, target_layer_id, target_node_id
+
+
+def link_columns(links, kind):
+    """The rows of ``links`` as one list for each id, and one of the weights."""
+    if not kind.in_pairs and isinstance(links, (list, tuple)):
+        columns = _equal_length_columns(links, kind.row_lengths)
         if columns is not None:
-            if len(columns) == unpack.column_count:
-                columns.append([1.0] * len(rows))
+            if len(columns) == len(kind.id_names):
+                columns.append([1.0] * len(links))
             return tuple(columns)
 
-    columns = [[] for _ in range(unpack.column_count)]
+    columns = [[] for _ in kind.id_names]
     weights = []
+    row_lengths = kind.row_lengths
+    lengths = " or ".join(map(str, row_lengths)) + " values"
 
-    for row in rows:
+    for link in links:
         try:
-            row_length = len(row)
+            length = len(link)
         except TypeError as err:
             raise ValueError(
-                f"Each {row_name} must be a sequence of {length_description}."
+                f"Each {kind.name} must be a sequence of {lengths}."
             ) from err
 
-        if row_length not in valid_lengths:
+        if length not in row_lengths:
             raise ValueError(
-                f"Each {row_name} must contain {length_description}: {unpack.description}."
+                f"Each {kind.name} must contain {lengths}: {kind.row_format}."
             )
 
-        values, weight = unpack(row, row_length)
-        for column, value in zip(columns, values, strict=True):
+        if length == row_lengths[0]:
+            ids, weight = link, 1.0
+        else:
+            *ids, weight = link
+        if kind.in_pairs:
+            ids = _ids_of_pairs(ids)
+        for column, value in zip(columns, ids, strict=True):
             column.append(value)
         weights.append(weight)
 
     return (*columns, weights)
 
 
-class RowUnpacker:
-    def __init__(self, column_count, description, callback, *, flat):
-        self.column_count = column_count
-        self.description = description
-        # Whether a row holds the columns in order, with the weight last.
-        self.flat = flat
-        self._callback = callback
-
-    def __call__(self, row, row_length):
-        return self._callback(row, row_length)
-
-
-def first_order_unpacker():
-    def unpack(row, row_length):
-        if row_length == 2:
-            source_id, target_id = row
-            return (source_id, target_id), 1.0
-        source_id, target_id, weight = row
-        return (source_id, target_id), weight
-
-    return RowUnpacker(2, "(source_id, target_id, [weight])", unpack, flat=True)
+def add_link(network, source_id, target_id, weight):
+    """Add one link."""
+    try:
+        network.addLink(source_id, target_id, weight)
+    except (TypeError, OverflowError):
+        explained = link_type_error("link", ((source_id,), (target_id,)), (weight,))
+        if explained is None:
+            raise
+        raise explained from None
 
 
-def flat_multilayer_unpacker(value_names):
-    def unpack(row, row_length):
-        if row_length == len(value_names):
-            return tuple(row), 1.0
-        *values, weight = row
-        return tuple(values), weight
-
-    return RowUnpacker(
-        len(value_names),
-        f"({', '.join([*value_names, '[weight]'])})",
-        unpack,
-        flat=True,
-    )
+def add_link_columns(network, *columns, kind=LINKS):
+    """Add links given as parallel columns, the weights last, in one engine call."""
+    try:
+        getattr(network, kind.add_columns)(*columns)
+    except TypeError:
+        explained = link_type_error(kind.name, columns[:-1], columns[-1])
+        if explained is None:
+            raise
+        raise explained from None
 
 
-def paired_multilayer_unpacker():
-    def unpack(row, row_length):
-        if row_length == 2:
-            source_node, target_node = row
-            weight = 1.0
-        else:
-            source_node, target_node, weight = row
+def add_links(network, links, kind):
+    """Add links given as rows or as a NumPy matrix, in order.
 
-        try:
-            source_layer_id, source_node_id = source_node
-            target_layer_id, target_node_id = target_node
-        except (TypeError, ValueError) as err:
-            raise ValueError(
-                "Each multilayer node must contain 2 values: (layer_id, node_id)."
-            ) from err
-
-        return (
-            source_layer_id,
-            source_node_id,
-            target_layer_id,
-            target_node_id,
-        ), weight
-
-    return RowUnpacker(4, "(source_node, target_node, [weight])", unpack, flat=False)
-
-
-def add_bulk_links(
-    links,
-    *,
-    numpy_method,
-    list_method,
-    name,
-    valid_columns,
-    column_description,
-    valid_lengths,
-    unpack,
-    length_description,
-    require_32_or_64_bit=False,
-):
-    """Route a links input to the right C++ bulk constructor.
-
-    NumPy input goes to ``numpy_method`` (an ``addXFromNumpy2D`` SWIG bound
-    method); any other iterable is normalized once and handed as parallel
-    sequences to ``list_method`` (an ``addX`` SWIG bound method). The hot path
-    stays in C++; no per-element Python loop is introduced. Shared by the
-    single-layer and multilayer bulk builders.
+    The engine takes them all in one call, and reads a matrix itself.
     """
-    if is_numpy_input(links):
-        links_array = normalize_numpy_links(
-            links,
-            name=name,
-            valid_columns=valid_columns,
-            column_description=column_description,
-            require_32_or_64_bit=require_32_or_64_bit,
-        )
-        numpy_method(
-            links_array,
-            links_array.shape[0],
-            links_array.shape[1],
-            links_array.dtype.kind,
-            links_array.dtype.itemsize,
-        )
+    if not is_numpy_input(links):
+        add_link_columns(network, *link_columns(links, kind), kind=kind)
         return
-
-    sequences = split_optional_weight_rows(
-        links,
-        row_name=name,
-        valid_lengths=valid_lengths,
-        unpack=unpack,
-        length_description=length_description,
+    matrix = _link_matrix(links, kind)
+    getattr(network, f"{kind.add_columns}FromNumpy2D")(
+        matrix, *matrix.shape, matrix.dtype.kind, matrix.dtype.itemsize
     )
-    try:
-        list_method(*sequences)
-    except TypeError:
-        explained = link_type_error(name, sequences[:-1], sequences[-1])
-        if explained is None:
-            raise
-        raise explained from None
-
-
-def _add_columns(add, name, id_columns, weights):
-    try:
-        add(*id_columns, weights)
-    except TypeError:
-        explained = link_type_error(name, id_columns, weights)
-        if explained is None:
-            raise
-        raise explained from None
-
-
-def add_link_columns(network, sources, targets, weights):
-    """Add links given as parallel columns, in order, in one engine call."""
-    _add_columns(network.addLinks, "link", (sources, targets), weights)
 
 
 class IntraInterLinks:
@@ -325,21 +287,19 @@ class IntraInterLinks:
     """
 
     def __init__(self):
-        self._intra = ([], [], [])
-        self._intra_weights = []
-        self._inter = ([], [], [])
-        self._inter_weights = []
+        self._intra = ([], [], [], [])
+        self._inter = ([], [], [], [])
 
     def add(self, source, target, weight):
         """Add a link between two ``(layer_id, node_id)`` pairs."""
         source_layer_id, source_node_id = source
         target_layer_id, target_node_id = target
         if source_layer_id == target_layer_id:
-            row = (source_layer_id, source_node_id, target_node_id)
-            columns, weights = self._intra, self._intra_weights
+            row = (source_layer_id, source_node_id, target_node_id, weight)
+            columns = self._intra
         elif source_node_id == target_node_id:
-            row = (source_layer_id, source_node_id, target_layer_id)
-            columns, weights = self._inter, self._inter_weights
+            row = (source_layer_id, source_node_id, target_layer_id, weight)
+            columns = self._inter
         else:
             raise ValueError(
                 "Multilayer intra/inter format does not support 'diagonal' links. "
@@ -347,23 +307,12 @@ class IntraInterLinks:
             )
         for column, value in zip(columns, row, strict=True):
             column.append(value)
-        weights.append(weight)
 
     def add_to(self, network):
-        if self._intra_weights:
-            _add_columns(
-                network.addMultilayerIntraLinks,
-                "multilayer intra-link",
-                self._intra,
-                self._intra_weights,
-            )
-        if self._inter_weights:
-            _add_columns(
-                network.addMultilayerInterLinks,
-                "multilayer inter-link",
-                self._inter,
-                self._inter_weights,
-            )
+        if self._intra[0]:
+            add_link_columns(network, *self._intra, kind=MULTILAYER_INTRA_LINKS)
+        if self._inter[0]:
+            add_link_columns(network, *self._inter, kind=MULTILAYER_INTER_LINKS)
 
 
 def partition_to_internal_ids(initial_partition: Any, id_to_label: Any) -> Any:
@@ -459,3 +408,12 @@ def set_names(network, names):
     rows = names.items() if hasattr(names, "items") else names
     rows = [_name_row(*row) for row in rows]
     network.addNames([row[0] for row in rows], [row[1] for row in rows])
+
+
+def set_meta_data(network, node_id, meta_category):
+    """Set the meta data of a node, or of each node in a mapping."""
+    if meta_category is None and hasattr(node_id, "items"):
+        for node, category in node_id.items():
+            network.addMetaData(node, category)
+    else:
+        network.addMetaData(node_id, meta_category)

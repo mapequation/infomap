@@ -3,17 +3,16 @@
 #include "objective/MemCorrection.h"
 #include "objective/MetaCorrection.h"
 #include "objective/MoveCandidates.h"
-#include "objective/PhysicalFlows.h"
+#include "utils/infomath.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <random>
 
-// MemCorrection keeps the flow of each physical node per module in one of two forms: a dense array, or a
-// small table for each physical node when the array would be too large (#1460). The two must be the
-// same function: the same states and the same moves give the same deltas in both, and the deltas add
-// up to the term calculated from scratch.
+// MemCorrection keeps the flow of each physical node per module in a small hash table for each physical
+// node (#1460). The tests compare it with a plain array of every module and physical node, both for
+// module ids that lie close and for ids so far apart that they collide in the tables.
 
 namespace infomap {
 namespace test {
@@ -38,24 +37,22 @@ namespace {
       f /= sum;
   }
 
-  // The same partition written in a module-id range that fits the dense form
-  // (stride 1) and in one that does not: ids spread over the range, so the
-  // per-physical tables see keys that collide and wrap.
+  // The same partition with module ids from 0, or spread over a wide range, so that the tables see
+  // keys that collide and wrap.
   struct Form {
     int stride;
     int numModules;
     int id(int module) const { return module * stride; }
   };
 
-  Form denseForm(int numModules)
+  Form closeIds(int numModules)
   {
     return Form { 1, numModules };
   }
 
-  Form tableForm(int numModules)
+  Form spreadIds(int numModules)
   {
-    const double limit = PhysicalFlows::maxArraySize;
-    const int stride = static_cast<int>(limit / kNumPhys / numModules) + 1;
+    const int stride = 3334;
     return Form { stride, numModules * stride };
   }
 
@@ -67,9 +64,57 @@ namespace {
     return out;
   }
 
+  // The flow of each physical node in each module as a plain array, with the term worked out from it
+  class PlainFlows {
+  public:
+    PlainFlows(const IdVector<int>& physical, const IdVector<double>& flow, const IdVector<int>& module, int numModules)
+        : m_flow(numModules, IdVector<double>(kNumPhys, 0.0))
+    {
+      for (int i = 0; i < kNumStates; ++i)
+        m_flow[module[i]][(physical[i] - 3) / 7] += flow[i];
+      for (const double f : flow)
+        m_ofStates += infomath::plogp(f);
+    }
+
+    double term() const
+    {
+      double sum = 0.0;
+      for (const auto& inModule : m_flow)
+        for (const double f : inModule)
+          sum += infomath::plogp(f);
+      return m_ofStates - sum;
+    }
+
+    // Moves flow of a physical node, and returns the change of the term
+    double move(int physical, double flow, int from, int to)
+    {
+      double &inOld = m_flow[from][(physical - 3) / 7], &inNew = m_flow[to][(physical - 3) / 7];
+      const double before = infomath::plogp(inOld) + (from == to ? 0.0 : infomath::plogp(inNew));
+      inOld -= flow;
+      if (inOld < 1e-15)
+        inOld = 0.0;
+      inNew += flow;
+      return before - infomath::plogp(inOld) - (from == to ? 0.0 : infomath::plogp(inNew));
+    }
+
+    double merge(int from, int into)
+    {
+      double change = 0.0;
+      for (int p = 0; p < kNumPhys; ++p)
+        change += move(7 * p + 3, m_flow[from][p], from, into);
+      return change;
+    }
+
+  private:
+    IdVector<IdVector<double>> m_flow;
+    double m_ofStates = 0.0;
+  };
+
+  constexpr double tolerance = 1e-13;
+
 } // namespace
 
-TEST_CASE("MemCorrection gives the same move and merge deltas in the dense and the per-physical lookup")
+TEST_CASE("MemCorrection gives the move and merge deltas of a plain array of flows")
 {
   IdVector<int> physical;
   IdVector<double> flow;
@@ -78,64 +123,52 @@ TEST_CASE("MemCorrection gives the same move and merge deltas in the dense and t
   // 60 modules for 1000 states: every module holds most physical nodes, and the
   // moves below empty and refill (module, physical) entries all the time.
   const int numModules = 60;
-  const Form dense = denseForm(numModules);
-  const Form table = tableForm(numModules);
-  const double limit = PhysicalFlows::maxArraySize;
-  REQUIRE(static_cast<double>(dense.numModules) * kNumPhys <= limit);
-  REQUIRE(static_cast<double>(table.numModules) * kNumPhys > limit);
+  for (const Form& form : { closeIds(numModules), spreadIds(numModules) }) {
+    std::mt19937 rng(1460);
+    IdVector<int> module;
+    for (int i = 0; i < kNumStates; ++i)
+      module.push_back(static_cast<int>(rng() % numModules));
 
-  std::mt19937 rng(1460);
-  IdVector<int> module;
-  for (int i = 0; i < kNumStates; ++i)
-    module.push_back(static_cast<int>(rng() % numModules));
+    MemCorrection mem(physical, flow);
+    PlainFlows plain(physical, flow, module, numModules);
+    double term = mem.initMoveLoop(inForm(module, form), form.numModules);
+    CHECK(std::abs(term - plain.term()) < tolerance);
 
-  MemCorrection a(physical, flow), b(physical, flow);
-  double termA = a.initMoveLoop(inForm(module, dense), dense.numModules);
-  double termB = b.initMoveLoop(inForm(module, table), table.numModules);
-  CHECK(termA == termB);
+    for (int step = 0; step < 20000; ++step) {
+      const int leaf = static_cast<int>(rng() % kNumStates);
+      const int to = static_cast<int>(rng() % numModules);
+      const int from = module[leaf];
+      MemCorrection::VisitCache visit;
+      const double delta = mem.moveDelta(leaf, form.id(from), form.id(to), visit);
+      if (step % 3 == 0) { // a probe only, as the move loop makes many per accepted move
+        PlainFlows probe = plain;
+        REQUIRE(std::abs(delta - probe.move(physical[leaf], flow[leaf], from, to)) < tolerance);
+        continue;
+      }
+      REQUIRE(std::abs(delta - plain.move(physical[leaf], flow[leaf], from, to)) < tolerance);
+      mem.applyMove(leaf, form.id(from), form.id(to));
+      module[leaf] = to;
+      term += delta;
+    }
 
-  for (int step = 0; step < 20000; ++step) {
-    const int leaf = static_cast<int>(rng() % kNumStates);
-    const int to = static_cast<int>(rng() % numModules);
-    const int from = module[static_cast<std::size_t>(leaf)];
-    MemCorrection::VisitCache visitA, visitB;
-    const double dA = a.moveDelta(leaf, dense.id(from), dense.id(to), visitA);
-    const double dB = b.moveDelta(leaf, table.id(from), table.id(to), visitB);
-    REQUIRE(dA == dB);
-    if (step % 3 == 0)
-      continue; // a probe only, as the move loop makes many per accepted move
-    a.applyMove(leaf, dense.id(from), dense.id(to));
-    b.applyMove(leaf, table.id(from), table.id(to));
-    module[static_cast<std::size_t>(leaf)] = to;
-    termA += dA;
-    termB += dB;
+    // Merge the modules pairwise down to 15.
+    mem.prepareMerges(inForm(module, form), form.numModules);
+    for (int from = numModules - 1; from >= 15; --from) {
+      const int to = from % 15;
+      const double delta = mem.mergeDelta(form.id(from), form.id(to));
+      REQUIRE(std::abs(delta - plain.merge(from, to)) < tolerance);
+      REQUIRE(mem.mergeDeltaLowerBound(form.id(from), form.id(to)) <= delta);
+      mem.applyMerge(form.id(from), form.id(to));
+      for (auto& m : module)
+        if (m == from)
+          m = to;
+      term += delta;
+    }
+    CHECK(term == doctest::Approx(PlainFlows(physical, flow, module, numModules).term()).epsilon(1e-12));
   }
-
-  // Merge the modules pairwise down to 15.
-  a.prepareMerges(inForm(module, dense), dense.numModules);
-  b.prepareMerges(inForm(module, table), table.numModules);
-  for (int from = numModules - 1; from >= 15; --from) {
-    const int to = from % 15;
-    const double dA = a.mergeDelta(dense.id(from), dense.id(to));
-    const double dB = b.mergeDelta(table.id(from), table.id(to));
-    REQUIRE(dA == dB);
-    REQUIRE(a.mergeDeltaLowerBound(dense.id(from), dense.id(to)) <= dA);
-    a.applyMerge(dense.id(from), dense.id(to));
-    b.applyMerge(table.id(from), table.id(to));
-    for (auto& m : module)
-      if (m == from)
-        m = to;
-    termA += dA;
-    termB += dB;
-  }
-
-  MemCorrection scratch(physical, flow);
-  const double term = scratch.initMoveLoop(inForm(module, dense), dense.numModules);
-  CHECK(termA == doctest::Approx(term).epsilon(1e-12));
-  CHECK(termB == doctest::Approx(term).epsilon(1e-12));
 }
 
-TEST_CASE("MemCorrection gives the same unit move deltas in the dense and the per-physical lookup")
+TEST_CASE("MemCorrection gives the unit move deltas of a plain array of flows")
 {
   IdVector<int> physical;
   IdVector<double> flow;
@@ -147,41 +180,42 @@ TEST_CASE("MemCorrection gives the same unit move deltas in the dense and the pe
   IdVector<int> leafToUnit;
   for (int i = 0; i < kNumStates; ++i)
     leafToUnit.push_back((i * 13) % numUnits);
-  const Form dense = denseForm(numModules);
-  const Form table = tableForm(numModules);
 
-  std::mt19937 rng(808);
-  IdVector<int> module;
-  for (int u = 0; u < numUnits; ++u)
-    module.push_back(static_cast<int>(rng() % numModules));
+  for (const Form& form : { closeIds(numModules), spreadIds(numModules) }) {
+    std::mt19937 rng(808);
+    IdVector<int> module;
+    for (int u = 0; u < numUnits; ++u)
+      module.push_back(static_cast<int>(rng() % numModules));
+    const auto ofLeaves = [&] {
+      IdVector<int> leafModule;
+      for (const int unit : leafToUnit)
+        leafModule.push_back(module[unit]);
+      return leafModule;
+    };
 
-  MemCorrection a(physical, flow), b(physical, flow);
-  a.setUnits(leafToUnit, numUnits);
-  b.setUnits(leafToUnit, numUnits);
-  double termA = a.initMoveLoop(inForm(module, dense), dense.numModules);
-  double termB = b.initMoveLoop(inForm(module, table), table.numModules);
-  CHECK(termA == termB);
+    MemCorrection mem(physical, flow);
+    mem.setUnits(leafToUnit, numUnits);
+    PlainFlows plain(physical, flow, ofLeaves(), numModules);
+    double term = mem.initMoveLoop(inForm(module, form), form.numModules);
+    CHECK(std::abs(term - plain.term()) < tolerance);
 
-  for (int step = 0; step < 5000; ++step) {
-    const int unit = static_cast<int>(rng() % numUnits);
-    const int to = static_cast<int>(rng() % numModules);
-    const int from = module[static_cast<std::size_t>(unit)];
-    MemCorrection::VisitCache visitA, visitB;
-    const double dA = a.moveDelta(unit, dense.id(from), dense.id(to), visitA);
-    const double dB = b.moveDelta(unit, table.id(from), table.id(to), visitB);
-    REQUIRE(dA == dB);
-    a.applyMove(unit, dense.id(from), dense.id(to));
-    b.applyMove(unit, table.id(from), table.id(to));
-    module[static_cast<std::size_t>(unit)] = to;
-    termA += dA;
-    termB += dB;
+    for (int step = 0; step < 5000; ++step) {
+      const int unit = static_cast<int>(rng() % numUnits);
+      const int to = static_cast<int>(rng() % numModules);
+      const int from = module[unit];
+      double expected = 0.0;
+      for (int leaf = 0; leaf < kNumStates; ++leaf)
+        if (leafToUnit[leaf] == unit)
+          expected += plain.move(physical[leaf], flow[leaf], from, to);
+      MemCorrection::VisitCache visit;
+      const double delta = mem.moveDelta(unit, form.id(from), form.id(to), visit);
+      REQUIRE(std::abs(delta - expected) < tolerance);
+      mem.applyMove(unit, form.id(from), form.id(to));
+      module[unit] = to;
+      term += delta;
+    }
+    CHECK(term == doctest::Approx(PlainFlows(physical, flow, ofLeaves(), numModules).term()).epsilon(1e-12));
   }
-
-  MemCorrection scratch(physical, flow);
-  scratch.setUnits(leafToUnit, numUnits);
-  const double term = scratch.initMoveLoop(inForm(module, dense), dense.numModules);
-  CHECK(termA == doctest::Approx(term).epsilon(1e-12));
-  CHECK(termB == doctest::Approx(term).epsilon(1e-12));
 }
 
 TEST_CASE("MemCorrection prices all candidates of a visit as it prices them one by one")
@@ -191,8 +225,7 @@ TEST_CASE("MemCorrection prices all candidates of a visit as it prices them one 
   makeStates(physical, flow);
 
   const int numModules = 60;
-  for (const bool useDense : { true, false }) {
-    const Form form = useDense ? denseForm(numModules) : tableForm(numModules);
+  for (const Form& form : { closeIds(numModules), spreadIds(numModules) }) {
     std::mt19937 rng(1611);
     IdVector<int> module;
     for (int i = 0; i < kNumStates; ++i)
@@ -242,8 +275,7 @@ TEST_CASE("MemCorrection prices all candidates of a unit's visit as it prices th
     leafToUnit.push_back((i * 13) % numUnits);
 
   const int numModules = 60;
-  for (const bool useDense : { true, false }) {
-    const Form form = useDense ? denseForm(numModules) : tableForm(numModules);
+  for (const Form& form : { closeIds(numModules), spreadIds(numModules) }) {
     std::mt19937 rng(1611);
     IdVector<int> module;
     for (int u = 0; u < numUnits; ++u)
@@ -366,9 +398,8 @@ TEST_CASE("MemCorrection proposes the module that holds most of a state's physic
     return held;
   };
 
-  for (const bool dense : { true, false }) {
-    const int numModules = 30;
-    const Form form = dense ? denseForm(numModules) : tableForm(numModules);
+  const int numModules = 30;
+  for (const Form& form : { closeIds(numModules), spreadIds(numModules) }) {
     std::mt19937 rng(7);
     IdVector<int> module(kNumStates);
     for (int i = 0; i < kNumStates; ++i)
