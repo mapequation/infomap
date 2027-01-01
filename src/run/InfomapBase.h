@@ -233,7 +233,11 @@ public:
 
   double getCodelength() const { return m_search.getCodelength(); }
 
-  double getMetaCodelength(bool unweighted = false) const { return m_search.tree().objective().getMetaCodelength(unweighted); }
+  double getMetaCodelength(bool unweighted = false) const
+  {
+    const auto& objective = m_search.tree().objective();
+    return unweighted ? objective.getMetaEntropy() : objective.getMetaCodelength();
+  }
 
   double codelength() const { return m_search.tree().getHierarchicalCodelength(); }
 
@@ -265,7 +269,7 @@ public:
   const Date& getStartDate() const { return m_run.startDate; }
   const Stopwatch& getElapsedTime() const { return m_run.elapsedTime; }
 
-  std::vector<InfoNode*>& activeNetwork() const { return m_search.activeNetwork(); }
+  const std::vector<InfoNode*>& activeNetwork() const { return m_search.activeNetwork(); }
 
   std::map<unsigned int, std::vector<unsigned int>> getMultilevelModules(bool states = false);
 

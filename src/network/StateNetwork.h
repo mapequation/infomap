@@ -122,8 +122,8 @@ protected:
   };
   InputTraits m_input;
   NodeMap m_nodes; // Nodes indexed by state id (equal physical id for first-order networks)
-  // Built for the nodes there are when they are read
-  StateLinks m_links;
+  // Built for the nodes there are when they are first read, so also by a const function
+  mutable StateLinks m_links;
   // Links that are lighter than this are ignored
   double m_weightThreshold = 0.0;
   bool m_skipSelfLinks = false;
@@ -224,14 +224,10 @@ public:
 
   // --- CSR link storage access (internal; valid after finalize). External callers
   // read links through getLinks()/getLinkResults(), which serve the consumed CSR store. ---
-  void finalizeLinks();
   // Reading the links builds them first, also through a const reference: the network is the
   // same before and after, and only held in another form. So the first read after an edit
-  // must not run at the same time as another one.
-  void ensureFinalized() const
-  {
-    if (!m_links.isBuilt()) const_cast<StateNetwork*>(this)->finalizeLinks();
-  }
+  // must not run at the same time as another one. After it, threads can read all of the network.
+  void finalizeLinks() const;
   unsigned int nodeId(unsigned int index) const { return m_links.nodeIds()[index]; }
   unsigned int indexOfId(unsigned int id) const;
   unsigned int outDegree(unsigned int index) const
@@ -246,14 +242,14 @@ public:
   template <typename Fn>
   void forEachLink(Fn&& fn) const
   {
-    ensureFinalized();
+    finalizeLinks();
     m_links.forEach(std::forward<Fn>(fn));
   }
   // fn(srcIndex, targetIndex, flow) in the same order, also when the weights are released
   template <typename Fn>
   void forEachLinkFlow(Fn&& fn) const
   {
-    ensureFinalized();
+    finalizeLinks();
     m_links.forEachFlow(std::forward<Fn>(fn));
   }
   // Whether the network has any links, in whichever form
@@ -381,7 +377,7 @@ protected:
   // The totals of the links, which are built first unless they are held in the editable form
   const StateLinks::Totals& mergedTotals() const;
   std::vector<unsigned int> sortedNodeIds() const;
-  void compactNodes();
+  void compactNodes() const;
   // Free the map of physical nodes when the state nodes tell the same
   void releasePhysicalNodes();
   // Fill it again before a node is added, to know which physical nodes are new

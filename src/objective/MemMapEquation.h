@@ -32,11 +32,11 @@ public:
 
   void initNetwork(InfoNode& root) override;
 
-  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
+  void initPartition(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
   bool startsFromModules() const override { return true; }
 
-  void initPartitionFromModules(std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules) override;
+  void initPartitionFromModules(const std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules) override;
 
   // The first physical nodes of a node: their list, the modules that hold them and those modules' data
   INFOMAP_ALWAYS_INLINE void prefetchMemoryContributions(const InfoNode& node, unsigned int step) const override
@@ -88,7 +88,7 @@ public:
                                     std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers) override;
 
-  void consolidateModules(std::vector<InfoNode*>& modules) override;
+  void consolidateModules(const std::vector<InfoNode*>& modules) override;
 
 private:
   // The change of nodeFlow_log_nodeFlow, which the codelength has with a minus sign. Both deltas have
@@ -119,7 +119,7 @@ private:
       use(physicalNode);
   }
 
-  void initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes);
+  void initPartitionOfPhysicalNodes(const std::vector<InfoNode*>& nodes);
 
   void calculateNodeFlow_log_nodeFlow();
 

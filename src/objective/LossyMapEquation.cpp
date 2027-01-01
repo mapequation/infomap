@@ -146,7 +146,7 @@ void LossyMapEquation::initNetwork(InfoNode& root)
   }
 }
 
-void LossyMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
+void LossyMapEquation::initPartition(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   Base::initPartition(nodes, moduleFlowData);
 
@@ -213,16 +213,7 @@ double LossyMapEquation::noiseRank(const InfoNode& node) const
 
 double LossyMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
 {
-  double L = Base::calcCodelengthOnModuleOfLeafNodes(parent);
-
-  // The one-level baseline (the whole network as a single module) is the lossless
-  // map-equation code length L_1 = H(p_alpha): a fixed, lambda-independent upper
-  // reference. Capture it before any noise correction so reporting and relative
-  // savings use L_1 rather than the lambda-dependent corrected one-module objective
-  // (which still drives the optimizer via m_oneLevelCodelength). Only the root whose
-  // children are the leaf nodes equals L_1, and a root of modules does not get here.
-  if (parent.isRoot())
-    m_oneLevelLossless = L;
+  const double L = Base::calcCodelengthOnModuleOfLeafNodes(parent);
 
   // Corrections apply to modules that own a visit codebook, which are the ones that hold
   // the leaf nodes. A module of modules has an index codebook, with nothing to anonymize.
@@ -297,7 +288,7 @@ void LossyMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
     addToSums(m_modules[newM], 1.0);
 }
 
-void LossyMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
+void LossyMapEquation::consolidateModules(const std::vector<InfoNode*>& modules)
 {
   // Carry the leaf sums onto the new module nodes so the next aggregation level
   // and calcCodelength see them.

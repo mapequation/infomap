@@ -21,13 +21,13 @@ InfomapIterator::InfomapIterator(const ModuleTree& tree, int moduleIndexLevel)
   read();
 }
 
-void InfomapIterator::read() noexcept
+void InfomapIterator::read()
 {
   if (m_current != nullptr)
     m_node = ResultNode(*m_current, *m_tree);
 }
 
-void InfomapIterator::step() noexcept
+void InfomapIterator::step()
 {
   const InfoNode* current = m_current;
 
@@ -86,7 +86,7 @@ double InfomapIterator::modularCentrality() const noexcept
 // InfomapIteratorPhysical
 // -------------------------------------
 
-void InfomapIteratorPhysical::step() noexcept
+void InfomapIteratorPhysical::step()
 {
   if (m_physNodes != nullptr) {
     // Go over physical nodes instead of leaf state nodes
@@ -117,7 +117,7 @@ void InfomapIteratorPhysical::step() noexcept
   m_current = &m_physIter->second.treeNode();
 }
 
-void InfomapIteratorPhysical::read() noexcept
+void InfomapIteratorPhysical::read()
 {
   if (m_physNodes != nullptr)
     m_node = m_physIter->second;

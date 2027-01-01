@@ -123,7 +123,7 @@ namespace flow {
 
   } // namespace
 
-  void writeFlow(FlowWorkspace& data, StateNetwork& network, const Config& config) noexcept
+  void writeFlow(FlowWorkspace& data, StateNetwork& network, const Config& config)
   {
     FlowSums sums;
     sums.link = writeLinkFlow(data, network);

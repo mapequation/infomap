@@ -21,7 +21,7 @@ namespace flow {
 
   // Writes the flow to the links and nodes of the network, with what enters and exits each node, and
   // tells the user how it was worked out
-  void writeFlow(FlowWorkspace&, StateNetwork&, const Config&) noexcept;
+  void writeFlow(FlowWorkspace&, StateNetwork&, const Config&);
 
 } // namespace flow
 } // namespace infomap

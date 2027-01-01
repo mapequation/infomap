@@ -149,7 +149,7 @@ void RunSession::runParallelTrial(TrialWorker& worker, unsigned int trialIndex, 
 #ifdef _OPENMP
   threadNumber = omp_get_thread_num();
 #endif
-  Stopwatch timer(true);
+  auto timer = Stopwatch::started();
 
   if (worker.haveLeafNetwork) {
     search.reset();

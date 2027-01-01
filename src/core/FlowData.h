@@ -21,7 +21,7 @@ struct NodeFlow {
   double exitFlow = 0.0;
 
   NodeFlow() = default;
-  NodeFlow(double flow) : flow(flow) {}
+  explicit NodeFlow(double flow) : flow(flow) {}
 
   NodeFlow& operator+=(const NodeFlow& other)
   {
@@ -64,7 +64,7 @@ struct TeleportFlow {
 // Both. The nodes of a tree have them apart, as few searches need the second (see ModuleTree).
 struct FlowData : NodeFlow, TeleportFlow {
   FlowData() = default;
-  FlowData(double flow) : NodeFlow(flow) {}
+  explicit FlowData(double flow) : NodeFlow(flow) {}
   explicit FlowData(const NodeFlow& node, const TeleportFlow& teleport = {}) : NodeFlow(node), TeleportFlow(teleport) {}
 
   using NodeFlow::operator+=;

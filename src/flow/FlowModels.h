@@ -20,25 +20,24 @@ namespace flow {
   struct FlowWorkspace;
 
   // The flow models. Each makes the weights of the links into flow, and sets the flow of the nodes.
-  // Those that can throw are not noexcept: a throw escaping a noexcept function calls std::terminate
-  // rather than reaching Infomap's error handler.
+  // None is noexcept, as all take memory for each node or link.
 
-  void calcUndirectedFlow(FlowWorkspace&) noexcept;
-  void calcDirdirFlow(FlowWorkspace&, const Config&) noexcept;
-  void calcRawdirFlow(FlowWorkspace&) noexcept;
+  void calcUndirectedFlow(FlowWorkspace&);
+  void calcDirdirFlow(FlowWorkspace&, const Config&);
+  void calcRawdirFlow(FlowWorkspace&);
   void usePrecomputedFlow(FlowWorkspace&, const StateNetwork&);
 
-  void calcDirectedFlow(FlowWorkspace&, const StateNetwork&, const Config&) noexcept;
+  void calcDirectedFlow(FlowWorkspace&, const StateNetwork&, const Config&);
   // For links in factored form (ImplicitLinks), which get their flow in the network
   void calcDirectedImplicitFlow(FlowWorkspace&, StateNetwork&, const Config&);
 
-  void calcDirectedRegularizedFlow(FlowWorkspace&, const StateNetwork&, const Config&) noexcept;
-  void calcUndirectedRegularizedFlow(FlowWorkspace&, const StateNetwork&, const Config&) noexcept;
+  void calcDirectedRegularizedFlow(FlowWorkspace&, const StateNetwork&, const Config&);
+  void calcUndirectedRegularizedFlow(FlowWorkspace&, const StateNetwork&, const Config&);
   // Throws if this build is without the feature
   void calcDirectedRegularizedMultilayerFlow(FlowWorkspace&, const StateNetwork&, const Config&);
 
   // The walk of --multilayer-relax-to-self
-  void calcDirectedRelaxToSelfFlow(FlowWorkspace&, const StateNetwork&, const Config&) noexcept;
+  void calcDirectedRelaxToSelfFlow(FlowWorkspace&, const StateNetwork&, const Config&);
   // Then puts the flow that crosses to another layer on the links that it goes on along there
   void relayInterLayerFlow(FlowWorkspace&, const StateNetwork&);
 

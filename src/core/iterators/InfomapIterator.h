@@ -56,14 +56,14 @@ public:
 
   bool operator!=(const InfomapIterator& other) const noexcept { return m_current != other.m_current; }
 
-  InfomapIterator& operator++() noexcept
+  InfomapIterator& operator++()
   {
     step();
     read();
     return *this;
   }
 
-  InfomapIterator operator++(int) noexcept
+  InfomapIterator operator++(int)
   {
     InfomapIterator copy(*this);
     ++(*this);
@@ -87,8 +87,8 @@ public:
 protected:
   // A step is in two parts, so that a walk can pass nodes that it does not hand out without reading
   // them: go to the next node, and then read the one it stands at
-  void step() noexcept;
-  void read() noexcept;
+  void step();
+  void read();
 
   const ModuleTree* m_tree = nullptr;
   const InfoNode* m_current = nullptr; // Where it is in the tree
@@ -110,14 +110,14 @@ public:
   explicit InfomapIteratorPhysical(const ModuleTree& tree, int moduleIndexLevel = -1)
       : InfomapIterator(tree, moduleIndexLevel) {}
 
-  InfomapIteratorPhysical& operator++() noexcept
+  InfomapIteratorPhysical& operator++()
   {
     step();
     read();
     return *this;
   }
 
-  InfomapIteratorPhysical operator++(int) noexcept
+  InfomapIteratorPhysical operator++(int)
   {
     InfomapIteratorPhysical copy(*this);
     ++(*this);
@@ -125,8 +125,8 @@ public:
   }
 
 protected:
-  void step() noexcept;
-  void read() noexcept;
+  void step();
+  void read();
 
 private:
   using PhysNodes = std::map<unsigned int, ResultNode>;
@@ -150,14 +150,14 @@ public:
   explicit FilteredIterator(const ModuleTree& tree, int moduleIndexLevel = -1)
       : Iterator(tree, moduleIndexLevel) { passUnwanted(); }
 
-  FilteredIterator& operator++() noexcept
+  FilteredIterator& operator++()
   {
     this->step();
     passUnwanted();
     return *this;
   }
 
-  FilteredIterator operator++(int) noexcept
+  FilteredIterator operator++(int)
   {
     FilteredIterator copy(*this);
     ++(*this);
@@ -165,7 +165,7 @@ public:
   }
 
 private:
-  void passUnwanted() noexcept
+  void passUnwanted()
   {
     while (!this->isEnd() && !Filter()(*this->m_current))
       this->step();

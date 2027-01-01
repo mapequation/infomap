@@ -25,7 +25,7 @@
 namespace infomap {
 
 template <typename Objective>
-void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
+void OptimizerFor<Objective>::consolidateModules(OldModules oldModules)
 {
   const auto& network = m_search.activeNetwork();
 #if INFOMAP_CHECK_INVARIANTS
@@ -38,10 +38,10 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
 #endif
 
   const unsigned int level = network[0]->depth();
-  if (m_tree.depthOfFirstLeaf() == 1)
-    replaceExistingModules = false; // The nodes are leaf nodes
-  const bool nodesAreTopModules = replaceExistingModules && level == 1;
-  const bool nodesAreSubModules = replaceExistingModules && level == 2;
+  const bool nodesAreLeafs = m_tree.depthOfFirstLeaf() == 1;
+  const bool replacesModules = oldModules == OldModules::Replace && !nodesAreLeafs;
+  const bool nodesAreTopModules = replacesModules && level == 1;
+  const bool nodesAreSubModules = replacesModules && level == 2;
 
   // Take the nodes from their parents, to put the new modules between
   auto nodes = InfoNode::takeFromParents(network);
@@ -181,13 +181,9 @@ void OptimizerFor<Objective>::releaseModuleFlow()
 }
 
 template <typename Objective>
-bool OptimizerFor<Objective>::restoreConsolidatedOptimizationPointIfNoImprovement(bool forceRestore)
+bool OptimizerFor<Objective>::hasImprovedSinceConsolidated() const
 {
-  if (forceRestore || m_objective.getCodelength() >= m_consolidatedObjective.getCodelength() - config().minimumSingleNodeCodelengthImprovement) {
-    m_objective = m_consolidatedObjective;
-    return true;
-  }
-  return false;
+  return m_objective.getCodelength() < m_consolidatedObjective.getCodelength() - config().minimumSingleNodeCodelengthImprovement;
 }
 
 } // namespace infomap

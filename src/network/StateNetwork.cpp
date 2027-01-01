@@ -224,7 +224,7 @@ bool StateNetwork::removeLink(unsigned int sourceId, unsigned int targetId)
   m_input.haveStateLinks = true;
   if (!m_links.isEditable()) {
     m_links.listFactoredLinks();
-    ensureFinalized();
+    finalizeLinks();
   }
   return m_links.remove(sourceId, targetId);
 }
@@ -305,13 +305,12 @@ unsigned int StateNetwork::indexOfId(unsigned int id) const
 
 // --- Links ---
 
-void StateNetwork::finalizeLinks()
+void StateNetwork::finalizeLinks() const
 {
   if (m_links.isBuilt())
     return;
   m_links.build(sortedNodeIds());
   compactNodes();
-  m_nodeMarkovTimes.clear(); // They are of the nodes there were
 }
 
 void StateNetwork::setNodeMarkovTimes(std::vector<double> markovTimes, bool isUndirected)
@@ -326,7 +325,7 @@ void StateNetwork::setImplicitLinks(std::unique_ptr<ImplicitLinks::Build> build,
   compactNodes();
 }
 
-void StateNetwork::compactNodes()
+void StateNetwork::compactNodes() const
 {
   m_nodes.compact();
   m_physNodes.compact();
@@ -346,21 +345,21 @@ void StateNetwork::useUndirectedLinkView(bool undirected)
 {
   if (undirected) {
     m_links.listFactoredLinks();
-    ensureFinalized();
+    finalizeLinks();
   }
   m_links.setUndirectedView(undirected);
 }
 
 double StateNetwork::sumLinkFlow() const
 {
-  ensureFinalized();
+  finalizeLinks();
   return m_links.sumFlow();
 }
 
 const StateLinks::Totals& StateNetwork::mergedTotals() const
 {
   if (!m_links.isEditable())
-    ensureFinalized();
+    finalizeLinks();
   return m_links.totals();
 }
 
@@ -373,7 +372,7 @@ double StateNetwork::sumSelfLinkWeight() const { return m_links.totals().sumSelf
 std::map<unsigned int, double>& StateNetwork::outWeights()
 {
   if (!m_links.isEditable())
-    ensureFinalized();
+    finalizeLinks();
   return m_links.outWeights();
 }
 

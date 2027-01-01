@@ -104,7 +104,7 @@ namespace flow {
 
   void calculateFlow(StateNetwork& network, const Config& config)
   {
-    network.ensureFinalized(); // CSR is the consumed link store; build it if needed
+    network.finalizeLinks(); // CSR is the consumed link store; build it if needed
 
     FlowWorkspace data(network);
     bool normalizeNodeFlow = false;
@@ -114,7 +114,7 @@ namespace flow {
       if (network.haveImplicitLinks()) {
         // Every other model reads the links one by one
         network.materializeImplicitLinks();
-        network.ensureFinalized();
+        network.finalizeLinks();
       }
       data.readLinks(network, config);
       normalizeNodeFlow = calcFlow(data, network, config);

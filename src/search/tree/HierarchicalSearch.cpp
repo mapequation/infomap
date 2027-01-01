@@ -200,7 +200,7 @@ namespace {
 
       search.setActiveNetworkFromChildrenOfRoot();
       search.initPartitionFrom(found.superModules);
-      search.consolidateModules(false);
+      search.consolidateModules(OldModules::Keep);
       tree.updateNumNonTrivialTopModules();
       ++numLevelsCreated;
 

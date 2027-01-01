@@ -151,7 +151,7 @@ public:
   const PartitionTree& tree() const noexcept { return m_tree; }
 
   // The nodes that the optimizer moves, and the number of modules that it has them in
-  std::vector<InfoNode*>& activeNetwork() const noexcept { return *m_activeNetwork; }
+  const std::vector<InfoNode*>& activeNetwork() const noexcept { return *m_activeNetwork; }
   unsigned int numActiveModules() const { return m_optimizer->numActiveModules(); }
 
   // The codelength of those modules. That of the tree is in the tree.
@@ -222,9 +222,9 @@ public:
   void initActivePartition() { m_optimizer->initPartition(); }
   void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow = {}) { m_optimizer->initPartitionFrom(modules, moduleFlow); }
 
-  void consolidateModules(bool replaceExistingModules)
+  void consolidateModules(OldModules oldModules)
   {
-    m_optimizer->consolidateModules(replaceExistingModules);
+    m_optimizer->consolidateModules(oldModules);
     m_tree.setNumNonTrivialTopModules(m_tree.countTopModulesOfManyNodes());
   }
 

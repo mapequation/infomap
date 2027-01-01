@@ -238,6 +238,9 @@ private:
 InputFile::InputFile(const std::string& path)
     : m_buffer(new Buffer(path)), m_stream(m_buffer.get())
 {
+  // A stream takes an exception as the end of the input. Without memory for the next line, the run
+  // would go on with a part of the network.
+  m_stream.exceptions(std::ios_base::badbit);
 }
 
 InputFile::~InputFile() = default;

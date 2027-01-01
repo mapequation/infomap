@@ -116,7 +116,7 @@ namespace flow {
 
   } // namespace
 
-  void calcDirectedRelaxToSelfFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config) noexcept
+  void calcDirectedRelaxToSelfFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
   {
     data.method = "directed multilayer relax-to-self (two-step)";
     data.describeTeleportation(config);

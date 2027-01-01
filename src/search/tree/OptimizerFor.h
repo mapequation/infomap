@@ -57,8 +57,9 @@ public:
   void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules) override;
   unsigned int mergeActiveNodeGroups(const std::vector<unsigned int>& groups, const std::vector<double>* maxCodebookIncrease) override;
 
-  void consolidateModules(bool replaceExistingModules) override;
-  bool restoreConsolidatedOptimizationPointIfNoImprovement(bool forceRestore) override;
+  void consolidateModules(OldModules oldModules) override;
+  bool hasImprovedSinceConsolidated() const override;
+  void restoreConsolidatedCodelength() override { m_objective = m_consolidatedObjective; }
 
 private:
   const Config& config() const noexcept { return m_search.getConfig(); }
