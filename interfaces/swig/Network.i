@@ -1,5 +1,4 @@
-// The network of an engine. Python builds it here, and R only reads it: R builds a network
-// with the functions of InfomapWrapper.
+// The network, which both packages build and read with these functions.
 
 %{
 #include "src/network/Network.h"
@@ -21,12 +20,12 @@ public:
   unsigned int numLinks() const;
   unsigned int bipartiteStartId() const;
 
-#ifdef SWIGR
+#ifdef SWIGPYTHON
+  // Without an engine around it
+  Network(const std::string& flags);
+#else
   bool haveMemoryInput() const;
 #endif
-
-#ifdef SWIGPYTHON
-  Network(const std::string& flags);
 
   void readInputData(std::string filename, bool accumulate);
 
@@ -35,9 +34,11 @@ public:
 
   bool addLink(unsigned int sourceId, unsigned int targetId, double weight);
   bool removeLink(unsigned int sourceId, unsigned int targetId);
-  void addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight);
   void addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsigned int n2, double weight);
-  void addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight);
+  %extend {
+    void addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight) { $self->addMultilayerLink({ layer1, n1 }, { layer2, n2 }, weight); }
+    void addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight) { $self->addMultilayerInterLink({ layer1, n }, layer2, interWeight); }
+  }
 
   // Whole columns
   %extend {
@@ -55,7 +56,10 @@ public:
     void addMultilayerLinks(const std::vector<unsigned int>& sourceLayerIds, const std::vector<unsigned int>& sourceNodeIds, const std::vector<unsigned int>& targetLayerIds, const std::vector<unsigned int>& targetNodeIds, const std::vector<double>& weights) { infomap::addMultilayerLinks(*$self, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights); }
     void addMultilayerIntraLinks(const std::vector<unsigned int>& layerIds, const std::vector<unsigned int>& sourceNodeIds, const std::vector<unsigned int>& targetNodeIds, const std::vector<double>& weights) { infomap::addMultilayerIntraLinks(*$self, layerIds, sourceNodeIds, targetNodeIds, weights); }
     void addMultilayerInterLinks(const std::vector<unsigned int>& sourceLayerIds, const std::vector<unsigned int>& nodeIds, const std::vector<unsigned int>& targetLayerIds, const std::vector<double>& weights) { infomap::addMultilayerInterLinks(*$self, sourceLayerIds, nodeIds, targetLayerIds, weights); }
+  }
 
+#ifdef SWIGPYTHON
+  %extend {
     void addLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addLinksFromNumpy2D(*$self, links, numRows, numColumns, dtypeKind, itemSize); }
     void addMultilayerLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addMultilayerLinksFromNumpy2D(*$self, links, numRows, numColumns, dtypeKind, itemSize); }
     void addMultilayerIntraLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize) { infomap::addMultilayerIntraLinksFromNumpy2D(*$self, links, numRows, numColumns, dtypeKind, itemSize); }
@@ -71,11 +75,11 @@ that already exists keeps its name.";
   %extend {
     unsigned int add_multilayer_node(unsigned int state_id, unsigned int layer_id, unsigned int node_id, double weight = 1.0, const char* name = nullptr)
     {
-      return $self->addMultilayerNode(state_id, layer_id, node_id, weight, name == nullptr ? "" : name);
+      return $self->addMultilayerNode(state_id, { layer_id, node_id }, weight, name == nullptr ? "" : name);
     }
     void add_multilayer_state_link(unsigned int source_state_id, unsigned int source_layer_id, unsigned int source_node_id, unsigned int target_state_id, unsigned int target_layer_id, unsigned int target_node_id, double weight = 1.0)
     {
-      $self->addMultilayerLink(source_state_id, source_layer_id, source_node_id, target_state_id, target_layer_id, target_node_id, weight);
+      $self->addMultilayerLink(source_state_id, { source_layer_id, source_node_id }, target_state_id, { target_layer_id, target_node_id }, weight);
     }
   }
 #endif

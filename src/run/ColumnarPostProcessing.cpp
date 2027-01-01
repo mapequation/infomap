@@ -30,7 +30,7 @@ namespace {
   // The path of a leaf node in a two-level tree is its module and its place in it
   bool isTwoLevel(const NodePaths& tree)
   {
-    return std::all_of(tree.begin(), tree.end(), [](const NodePaths::value_type& nodePath) { return nodePath.second.size() == 2; });
+    return std::all_of(tree.begin(), tree.end(), [](const NodePaths::value_type& nodePath) { return nodePath.path.size() == 2; });
   }
 
 } // namespace

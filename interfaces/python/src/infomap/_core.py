@@ -3,8 +3,7 @@
 `Core` is a transparent proxy: it owns the one `InfomapWrapper` instance and
 forwards every unknown attribute to it. Every other module in the package talks
 to `Core`, never to `InfomapWrapper` directly, so the binding can later be
-swapped (nanobind/pybind11) by rewriting only this file. Phase 1 preserves
-behaviour exactly -- typed accessors and bulk extraction arrive in Phase 2.
+swapped (nanobind/pybind11) by rewriting only this file.
 
 The two module-level engine functions that are part of the public package
 surface (``build_info`` and ``run`` — the ``python -m infomap`` CLI driver) are
@@ -63,20 +62,9 @@ def _with_owner(proxy, owner):
     return proxy
 
 
-# The columns of the engine's node table, in the order it hands them over, with
-# their C types (``unsigned int`` and ``double``) as ``array`` typecodes.
-_NODE_COLUMNS = {
-    "node_id": "I",
-    "state_id": "I",
-    "module_id": "I",
-    "flow": "d",
-    "depth": "I",
-    "layer_id": "I",
-    "child_index": "I",
-    "modular_centrality": "d",
-    "path_flat": "I",
-    "path_len": "I",
-}
+def _arrays(columns):
+    """The columns of an engine table as ``array`` objects of the engine's own C types."""
+    return {name: array(*column) for name, column in columns.items()}
 
 
 class NetworkInput:
@@ -152,22 +140,30 @@ class Core:
         bulk-extraction entry point for ``Result``; mirrors the iterator choice
         of the legacy per-node accessors.
         """
-        columns = self._im.nodeColumns(level, states)
-        return SimpleNamespace(
-            **{
-                name: array(typecode, column)
-                for (name, typecode), column in zip(
-                    _NODE_COLUMNS.items(), columns, strict=True
-                )
-            }
-        )
+        return SimpleNamespace(**_arrays(self._im.nodeColumns(level, states)))
+
+    # A higher-order network has two trees: over its state nodes, and one where
+    # those of the same physical node in a module are one node.
+    def _have_physical_tree(self, states: bool) -> bool:
+        return self._im.haveMemory() and not states
+
+    def iter_tree(self, level: int, states: bool):
+        """An iterator over the modules and the leaf nodes."""
+        if self._have_physical_tree(states):
+            return self._im.iterTreePhysical(level)
+        return self._im.iterTree(level)
+
+    def iter_leaf_nodes(self, level: int, states: bool):
+        """An iterator over the leaf nodes."""
+        if self._have_physical_tree(states):
+            return self._im.iterLeafNodesPhysical(level)
+        return self._im.iterLeafNodes(level)
 
     def get_link_columns(self, flow=False):
         """The links as ``(source, target, weight)`` columns, or with their flow
         as the third, ordered by source and target id. ``array`` objects, as in
         ``get_node_data``."""
-        sources, targets, values = self._im.linkColumns(flow)
-        return array("I", sources), array("I", targets), array("d", values)
+        return tuple(_arrays(self._im.linkColumns(flow)).values())
 
     def __getattr__(self, name: str) -> Any:
         # Only called for attributes missing on Core itself. Guard against

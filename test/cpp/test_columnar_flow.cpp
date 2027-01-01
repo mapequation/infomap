@@ -193,7 +193,7 @@ TEST_CASE("Columnar leaf: total enter and exit flow is the leaf's own link plus 
     InfomapWrapper im(infomap::test::defaultFlags("--columnar --num-trials 1 " + flags));
     im.readInputData(infomap::test::repoPath("examples/networks/" + network));
     im.run();
-    const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.getConfig());
+    const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.flow(), im.getConfig());
     REQUIRE(leaf.n == static_cast<int>(im.numLeafNodes()));
     const bool tele = im.getConfig().recordsTeleportation();
     double totalTele = 0.0;
@@ -233,7 +233,7 @@ TEST_CASE("Columnar leaf: total enter and exit flow is the leaf's own link plus 
     InfomapWrapper im(infomap::test::defaultFlags("--columnar --num-trials 1 " + flags));
     im.readInputData(infomap::test::repoPath("examples/networks/" + network));
     im.run();
-    const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.getConfig());
+    const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.flow(), im.getConfig());
     REQUIRE(leaf.n == static_cast<int>(im.numLeafNodes()));
     REQUIRE(leaf.layerStart.size() == static_cast<std::size_t>(leaf.n) + 1);
     std::map<int, double> layerFlow, layerWeight;
@@ -286,8 +286,8 @@ TEST_CASE("Columnar: the layers of a memory network give the teleportation betwe
       im.addLink(random() % 40, random() % 40, 1.0 + random() % 3);
     im.run();
 
-    REQUIRE(im.network().memoryTeleportation() != nullptr);
-    const auto& teleportation = *im.network().memoryTeleportation();
+    REQUIRE(im.flow().memoryTeleportation != nullptr);
+    const auto& teleportation = *im.flow().memoryTeleportation;
     const auto& states = teleportation.states();
     const auto numStates = static_cast<unsigned int>(states.size());
     std::set<std::array<unsigned int, 2>> isRemembered; // The first node by a state of the second
@@ -296,7 +296,7 @@ TEST_CASE("Columnar: the layers of a memory network give the teleportation betwe
         isRemembered.insert({ memory.physicalNode, states[state].physicalNode });
     }
 
-    const auto ofNetwork = infomap::makeColumnarLeafLevel(im.network(), im.getConfig());
+    const auto ofNetwork = infomap::makeColumnarLeafLevel(im.network(), im.flow(), im.getConfig());
     const auto ofTree = infomap::makeColumnarLeafLevel(im.search().tree().moduleTree());
     for (const auto* units : { &ofNetwork, &ofTree }) {
       REQUIRE(units->layerStart.size() == numStates + 1);
@@ -350,7 +350,7 @@ TEST_CASE("Columnar: Markov time scales the coded link flow and leaves the repor
   im.readInputData(infomap::test::repoPath("examples/networks/modular_wd.net"));
   im.run();
   const auto reported = im.getLinks(true);
-  const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.getConfig());
+  const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.flow(), im.getConfig());
   for (int i = 0; i < leaf.n; ++i) {
     for (int e = leaf.outStart[i]; e < leaf.outStart[i + 1]; ++e) {
       const auto source = im.network().nodeId(static_cast<unsigned int>(i));

@@ -395,7 +395,7 @@ TEST_CASE("toPrecision reproduces the legacy iostream output byte-for-byte [fast
     for (const unsigned int precision : precisions) {
       for (const bool fixed : { false, true }) {
         const std::string expected = toPrecisionLegacy(value, precision, fixed);
-        const std::string actual = infomap::text::toPrecision(value, precision, fixed);
+        const std::string actual = fixed ? infomap::text::toFixed(value, precision) : infomap::text::toPrecision(value, precision);
         INFO("value=" << value << " precision=" << precision << " fixed=" << fixed);
         CHECK(actual == expected);
       }

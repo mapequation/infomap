@@ -60,22 +60,7 @@ namespace flow {
       RegularizedMultilayerWalk(const Config& config, const StateNodeLayers& nodes, std::vector<FlowLink>& links)
           : m_nodes(nodes), m_links(links), m_numNodes(static_cast<unsigned int>(nodes.layer.size())), m_outLinks(m_numNodes), m_interOutWeight(m_numNodes, 0.0), m_priorRate(m_numNodes, 0.0), m_hasGivenLinks(m_numNodes, false), m_priorIsZero(config.regularizationStrength * config.intraRegularizationStrength == 0.0)
       {
-        LinkWeightPerNode inLinks(m_numNodes);
-        for (std::size_t k = 0; k < links.size(); ++k) {
-          const auto& link = links[k];
-          if (isInterLayer(k)) {
-            m_interOutWeight[link.source] += link.flow;
-            if (link.flow > priorWeightOf(link))
-              m_hasGivenLinks[link.source] = true;
-          } else {
-            m_outLinks.add(link.source, link.flow);
-            inLinks.add(link.target, link.flow);
-          }
-        }
-        m_sumOutWeight.assign(nodes.numNodesInLayer.size(), 0.0);
-        for (unsigned int i = 0; i < m_numNodes; ++i)
-          m_sumOutWeight[nodes.layer[i]] += m_outLinks.weight[i];
-
+        const LinkWeightPerNode inLinks = gatherLinkWeights();
         setPrior(config, inLinks);
         const auto sumWeight = setRates();
         // A link within a layer has its share of the step along links there, and a link between the
@@ -89,27 +74,9 @@ namespace flow {
       // The flow after a step from the given flow
       void step(const std::vector<double>& flow, std::vector<double>& next)
       {
-        m_flowFromLayers.assign(m_numNodes, 0.0);
-        for (std::size_t k = 0; k < m_links.size(); ++k) {
-          const auto& link = m_links[k];
-          if (isInterLayer(k))
-            m_flowFromLayers[link.target] += priorRate(link) * flow[link.source];
-        }
-
-        m_layerTeleportation.assign(m_sumOutWeight.size(), 0.0);
-        for (unsigned int i = 0; i < m_numNodes; ++i)
-          m_layerTeleportation[m_nodes.layer[i]] += m_alpha[i] * flowWithinLayer(i, flow);
-        for (unsigned int i = 0; i < m_numNodes; ++i) {
-          // Without self-teleportation a node receives the teleportation of the other nodes in its
-          // layer: the layer's total less its own
-          const double ownTeleportation = m_avoidsItself[i] ? m_alpha[i] * flowWithinLayer(i, flow) : 0;
-          next[i] = m_teleportWeights[i] * (m_layerTeleportation[m_nodes.layer[i]] - ownTeleportation);
-        }
-
-        for (std::size_t k = 0; k < m_links.size(); ++k) {
-          const auto& link = m_links[k];
-          next[link.target] += recordedLinkFlow(k, flow);
-        }
+        stepBetweenLayers(flow);
+        teleportWithinLayers(flow, next);
+        followLinks(flow, next);
       }
 
       // The flow of a node in the part of the step within its layer. The part between the layers is
@@ -175,6 +142,27 @@ namespace flow {
         if (link.source == link.target)
           return link.flow;
         return m_nodes.physicalId[link.source] == m_nodes.physicalId[link.target] ? std::min(link.flow, m_priorRate[link.source]) : 0.0;
+      }
+
+      // Returns the weight of the links into each node within its layer
+      LinkWeightPerNode gatherLinkWeights()
+      {
+        LinkWeightPerNode inLinks(m_numNodes);
+        for (std::size_t k = 0; k < m_links.size(); ++k) {
+          const auto& link = m_links[k];
+          if (isInterLayer(k)) {
+            m_interOutWeight[link.source] += link.flow;
+            if (link.flow > priorWeightOf(link))
+              m_hasGivenLinks[link.source] = true;
+          } else {
+            m_outLinks.add(link.source, link.flow);
+            inLinks.add(link.target, link.flow);
+          }
+        }
+        m_sumOutWeight.assign(m_nodes.numNodesInLayer.size(), 0.0);
+        for (unsigned int i = 0; i < m_numNodes; ++i)
+          m_sumOutWeight[m_nodes.layer[i]] += m_outLinks.weight[i];
+        return inLinks;
       }
 
       void setPrior(const Config& config, const LinkWeightPerNode& inLinks)
@@ -245,6 +233,37 @@ namespace flow {
         return sumWeights;
       }
 
+      void stepBetweenLayers(const std::vector<double>& flow)
+      {
+        m_flowFromLayers.assign(m_numNodes, 0.0);
+        for (std::size_t k = 0; k < m_links.size(); ++k) {
+          const auto& link = m_links[k];
+          if (isInterLayer(k))
+            m_flowFromLayers[link.target] += priorRate(link) * flow[link.source];
+        }
+      }
+
+      // Sets the flow of each node to what teleports there
+      void teleportWithinLayers(const std::vector<double>& flow, std::vector<double>& next)
+      {
+        m_layerTeleportation.assign(m_sumOutWeight.size(), 0.0);
+        for (unsigned int i = 0; i < m_numNodes; ++i)
+          m_layerTeleportation[m_nodes.layer[i]] += m_alpha[i] * flowWithinLayer(i, flow);
+        for (unsigned int i = 0; i < m_numNodes; ++i) {
+          // Without self-teleportation a node receives the teleportation of the other nodes in its
+          // layer: the layer's total less its own
+          const double ownTeleportation = m_avoidsItself[i] ? m_alpha[i] * flowWithinLayer(i, flow) : 0;
+          next[i] = m_teleportWeights[i] * (m_layerTeleportation[m_nodes.layer[i]] - ownTeleportation);
+        }
+      }
+
+      // Adds to the flow of each node what comes along links and is recorded
+      void followLinks(const std::vector<double>& flow, std::vector<double>& next) const
+      {
+        for (std::size_t k = 0; k < m_links.size(); ++k)
+          next[m_links[k].target] += recordedLinkFlow(k, flow);
+      }
+
       const StateNodeLayers& m_nodes;
       const std::vector<FlowLink>& m_links;
       unsigned int m_numNodes;
@@ -268,65 +287,84 @@ namespace flow {
       std::vector<double> m_layerTeleportation;
     };
 
+    StateNodeLayers findLayers(const FlowWorkspace& data, const StateNetwork& network)
+    {
+      StateNodeLayers nodes;
+      nodes.numPhysicalNodes = network.numPhysicalNodes();
+      std::unordered_map<unsigned int, unsigned int> layerIndex;
+      for (const unsigned int layerId : network.layers())
+        layerIndex.emplace(layerId, static_cast<unsigned int>(layerIndex.size()));
+      nodes.layer.resize(data.numNodes);
+      nodes.numNodesInLayer.assign(layerIndex.size(), 0);
+      std::unordered_map<unsigned int, unsigned int> numLayersOfPhysicalNode;
+      data.forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
+        nodes.layer[nodeIndex] = layerIndex[node.layerId];
+        ++nodes.numNodesInLayer[nodes.layer[nodeIndex]];
+        ++numLayersOfPhysicalNode[node.physicalId];
+      });
+      nodes.physicalId = data.physicalIds(network);
+      nodes.numLayersOfNode.reserve(data.numNodes);
+      nodes.interLayerPrior.reserve(data.numNodes);
+      for (const auto id : nodes.physicalId) {
+        nodes.numLayersOfNode.push_back(numLayersOfPhysicalNode[id]);
+        nodes.interLayerPrior.push_back(network.interLayerPrior(numLayersOfPhysicalNode[id]));
+      }
+      return nodes;
+    }
+
+    void walkToStationaryFlow(FlowWorkspace& data, RegularizedMultilayerWalk& walk, const Config& config)
+    {
+      data.nodeFlow.assign(data.numNodes, 1.0 / data.numNodes);
+      std::vector<double> nextFlow(data.numNodes, 0.0);
+      data.convergence = iterateToStationaryFlow(config, data.nodeFlow, [&](unsigned int iter) {
+        walk.step(data.nodeFlow, nextFlow);
+        return data.advanceFlow(nextFlow, data.numNodes, iter, "ranks", 1.0e-4);
+      });
+    }
+
+    // stepFlow is what the recorded flow is normalized by. Returns the visits to each node by links.
+    std::vector<double> setLinkFlow(FlowWorkspace& data, const RegularizedMultilayerWalk& walk, double stepFlow)
+    {
+      std::vector<double> visits(data.numNodes, 0.0);
+      for (std::size_t k = 0; k < data.flowLinks.size(); ++k) {
+        const double recorded = walk.recordedLinkFlow(k, data.nodeFlow) / stepFlow;
+        data.flowLinks[k].flow = recorded + walk.unrecordedLinkFlow(k, data.nodeFlow);
+        visits[data.flowLinks[k].target] += recorded;
+      }
+      return visits;
+    }
+
+    void setTeleportation(FlowWorkspace& data, const RegularizedMultilayerWalk& walk)
+    {
+      for (unsigned int i = 0; i < data.numNodes; ++i) {
+        data.nodeTeleportFlow[i] = walk.alpha(i) * walk.flowWithinLayer(i, data.nodeFlow);
+        data.exitFlow[i] = data.nodeTeleportFlow[i] * (1 - data.nodeTeleportWeights[i]);
+        data.enterFlow[i] = (walk.teleportationInLayerOf(i) - data.nodeTeleportFlow[i]) * data.nodeTeleportWeights[i];
+      }
+    }
+
   } // namespace
 
   void calcDirectedRegularizedMultilayerFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
   {
-    StateNodeLayers nodes;
-    nodes.numPhysicalNodes = network.numPhysicalNodes();
-    std::unordered_map<unsigned int, unsigned int> layerIndex;
-    for (const unsigned int layerId : network.layers())
-      layerIndex.emplace(layerId, static_cast<unsigned int>(layerIndex.size()));
-    nodes.layer.resize(data.numNodes);
-    nodes.numNodesInLayer.assign(layerIndex.size(), 0);
-    std::unordered_map<unsigned int, unsigned int> numLayersOfPhysicalNode;
-    data.forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
-      nodes.layer[nodeIndex] = layerIndex[node.layerId];
-      ++nodes.numNodesInLayer[nodes.layer[nodeIndex]];
-      ++numLayersOfPhysicalNode[node.physicalId];
-    });
-    nodes.physicalId = data.physicalIds(network);
-    nodes.numLayersOfNode.reserve(data.numNodes);
-    nodes.interLayerPrior.reserve(data.numNodes);
-    for (const auto id : nodes.physicalId) {
-      nodes.numLayersOfNode.push_back(numLayersOfPhysicalNode[id]);
-      nodes.interLayerPrior.push_back(network.interLayerPrior(numLayersOfPhysicalNode[id]));
-    }
-
+    const StateNodeLayers nodes = findLayers(data, network);
     RegularizedMultilayerWalk walk(config, nodes, data.flowLinks);
     data.nodeTeleportWeights = walk.teleportWeights();
-    data.nodeFlow.assign(data.numNodes, 1.0 / data.numNodes);
-    std::vector<double> nextFlow(data.numNodes, 0.0);
-    data.convergence = iterateToStationaryFlow(config, data.nodeFlow, [&](unsigned int iter) {
-      walk.step(data.nodeFlow, nextFlow);
-      return data.advanceFlow(nextFlow, data.numNodes, iter, "ranks", 1.0e-4);
-    });
+    walkToStationaryFlow(data, walk, config);
 
     // As in the unregularized flow model, unrecorded teleportation is left out of the last step,
     // and the flow that follows links is normalized
     const double unrecordedStepFlow = walk.unrecordedStepFlow(data.nodeFlow);
-    const double stepFlow = unrecordedStepFlow > 0 ? unrecordedStepFlow : 1.0;
-    std::vector<double> visits(unrecordedStepFlow > 0 ? data.numNodes : 0, 0.0);
-    for (std::size_t k = 0; k < data.flowLinks.size(); ++k) {
-      const double recorded = walk.recordedLinkFlow(k, data.nodeFlow) / stepFlow;
-      data.flowLinks[k].flow = recorded + walk.unrecordedLinkFlow(k, data.nodeFlow);
-      if (unrecordedStepFlow > 0)
-        visits[data.flowLinks[k].target] += recorded;
-    }
+    const bool isRecorded = !(unrecordedStepFlow > 0);
+    auto visits = setLinkFlow(data, walk, isRecorded ? 1.0 : unrecordedStepFlow);
 
     data.nodeTeleportFlow.assign(data.numNodes, 0.0);
     data.enterFlow.assign(data.numNodes, 0.0);
     data.exitFlow.assign(data.numNodes, 0.0);
-    if (unrecordedStepFlow > 0) {
-      // Only the steps along links are recorded, so those are all the visits
+    if (isRecorded)
+      setTeleportation(data, walk);
+    else
       data.nodeFlow = std::move(visits);
-      return;
-    }
-    for (unsigned int i = 0; i < data.numNodes; ++i) {
-      data.nodeTeleportFlow[i] = walk.alpha(i) * walk.flowWithinLayer(i, data.nodeFlow);
-      data.exitFlow[i] = data.nodeTeleportFlow[i] * (1 - data.nodeTeleportWeights[i]);
-      data.enterFlow[i] = (walk.teleportationInLayerOf(i) - data.nodeTeleportFlow[i]) * data.nodeTeleportWeights[i];
-    }
   }
 #else
   void calcDirectedRegularizedMultilayerFlow(FlowWorkspace&, const StateNetwork&, const Config&)

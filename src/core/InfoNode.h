@@ -278,7 +278,7 @@ public:
 #endif
 
   InfoNode() = default;
-  InfoNode(const NodeFlow& flow, unsigned int number = 0) : data(flow), number(number) {}
+  explicit InfoNode(const NodeFlow& flow, unsigned int number = 0) : data(flow), number(number) {}
 
   InfoNode(const InfoNode& other)
       : data(other.data),
@@ -335,6 +335,11 @@ public:
     return m_module ? m_module->physicalNodes : none;
   }
   std::vector<PhysData>& ensurePhysicalNodes() { return ensureModule().physicalNodes; }
+  void clearPhysicalNodes() noexcept
+  {
+    if (m_module)
+      m_module->physicalNodes.clear();
+  }
   void addPhysicalNode(unsigned int physicalIndex, double flow) { ensurePhysicalNodes().emplace_back(physicalIndex, flow); }
 
   InfoNode* collapsedFirstChild() const noexcept { return moduleExtras() ? moduleExtras()->collapsedChildren.first() : nullptr; }
@@ -424,15 +429,11 @@ public:
   unsigned int childIndex() const noexcept;
 
   // Generate 1-based tree path
-  std::vector<unsigned int> calculatePath() const noexcept;
+  std::vector<unsigned int> calculatePath() const;
 
   // ---------------------------- Operators ----------------------------
 
-  bool operator==(const InfoNode& rhs) const noexcept { return this == &rhs; }
-
-  bool operator!=(const InfoNode& rhs) const noexcept { return this != &rhs; }
-
-  friend std::ostream& operator<<(std::ostream& out, const InfoNode& node) noexcept
+  friend std::ostream& operator<<(std::ostream& out, const InfoNode& node)
   {
     if (node.isLeaf())
       out << "[" << node.number << "]";
@@ -443,7 +444,7 @@ public:
 
   // ---------------------------- Mutators ----------------------------
 
-  void sortChildrenOnFlow(bool recurse = true) noexcept;
+  void sortChildrenOnFlow(bool recurse = true);
 
   /**
    * Move the active child chain to the collapsed child chain without deleting

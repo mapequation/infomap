@@ -12,6 +12,7 @@
 #include "LossyMapEquation.h"
 #include "../core/InfoEdge.h"
 #include "../core/InfoNode.h"
+#include "../flow/NetworkFlow.h"
 #include "../network/StateNetwork.h"
 #include "../utils/InfomapError.h"
 #include "../utils/Log.h"
@@ -23,6 +24,53 @@
 #include <vector>
 
 namespace infomap {
+
+namespace {
+
+  // The entropy of the walk's transition from a node, over the node itself, if it has a self-link,
+  // and its distinct neighbours. The flow of the links is summed per neighbour first: an
+  // undirected link may reach the node as both an out- and an in-link (when the input lists the
+  // link in both directions) and genuine parallel links may repeat a neighbour. That makes the
+  // entropy independent of how the same undirected adjacency was written.
+  class TransitionEntropy {
+  public:
+    double of(InfoNode& node, double selfLinkFlow)
+    {
+      m_position.clear();
+      m_weights.clear();
+      for (const InfoEdge& edge : node.outEdges())
+        add(edge);
+      for (const InfoEdge& edge : node.inEdges())
+        add(edge);
+      m_weights.push_back(selfLinkFlow);
+
+      double sumWLogW = 0.0;
+      double strength = 0.0;
+      for (double weight : m_weights) {
+        sumWLogW += infomath::plogp(weight);
+        strength += weight;
+      }
+      // h = -sum (w/s) log2 (w/s) = (plogp(s) - sum plogp(w)) / s
+      return strength > 1e-16 ? (infomath::plogp(strength) - sumWLogW) / strength : 0.0;
+    }
+
+  private:
+    void add(const InfoEdge& edge)
+    {
+      const auto inserted = m_position.emplace(edge.neighbour, m_weights.size());
+      if (inserted.second)
+        m_weights.push_back(edge.flow());
+      else
+        m_weights[inserted.first->second] += edge.flow();
+    }
+
+    // The weights are summed in the order of the links. The map is only for lookup, as its
+    // iteration order is that of the standard library.
+    std::unordered_map<unsigned int, std::size_t> m_position;
+    std::vector<double> m_weights;
+  };
+
+} // namespace
 
 // ===================================================
 // Init
@@ -74,15 +122,15 @@ bool LossyMapEquation::isNoiseModule(const InfoNode& module) const
   return loss > m_lambda * module.objectiveData.lossyEntropy + 1e-12;
 }
 
-void LossyMapEquation::initLeafNodes(InfoNode& /*root*/, const StateNetwork& network)
+void LossyMapEquation::initLeafNodes(InfoNode& /*root*/, const StateNetwork& network, const NetworkFlow& flow)
 {
   m_selfLinkFlow.clear();
-  network.forEachCodedLink([&](unsigned int source, unsigned int target, double flow) {
+  flow.forEachCodedLink(network, [&](unsigned int source, unsigned int target, double linkFlow) {
     if (source != target)
       return;
     m_selfLinkFlow.resize(network.numNodes(), 0.0);
     // The flow of a link between two nodes is that of the steps both ways, and a self-link has only one
-    m_selfLinkFlow[source] += 2 * flow;
+    m_selfLinkFlow[source] += 2 * linkFlow;
   });
 }
 
@@ -99,54 +147,21 @@ void LossyMapEquation::initNetwork(InfoNode& root)
     return;
   }
 
-  // Compute each leaf node's share of the Markov entropy rate, p_alpha * h_alpha,
-  // and its plogp(p_alpha), from edge weights. h_alpha is the entropy of the walk's
-  // transition over the node itself, if it has a self-link, and its distinct
-  // neighbours, so aggregate edge weights per
-  // neighbour first: an undirected edge may reach the node as both an out- and an
-  // in-edge (when the input lists the link in both directions) and genuine parallel
-  // edges may repeat a neighbour; summing per neighbour makes h_alpha independent of
-  // how the same undirected adjacency was written. Accumulate the totals on the root
-  // so they survive tree rewrites that bypass consolidateModules.
+  // Each leaf node's share of the Markov entropy rate, p_alpha * h_alpha, and its plogp(p_alpha).
+  // The totals are on the root, so that they survive tree rewrites that bypass consolidateModules.
   root.objectiveData.lossyEntropy = 0.0;
   root.objectiveData.lossyFlowLogFlow = 0.0;
-  //
-  // The weights are summed in the order of the edges. The map is only for lookup, as its
-  // iteration order is that of the standard library.
-  std::unordered_map<unsigned int, std::size_t> neighborPosition;
-  std::vector<double> neighborWeight;
+  TransitionEntropy transitionEntropy;
   for (InfoNode& node : root) {
-    neighborPosition.clear();
-    neighborWeight.clear();
-    auto addWeight = [&](const InfoEdge& e) {
-      const auto inserted = neighborPosition.emplace(e.neighbour, neighborWeight.size());
-      if (inserted.second)
-        neighborWeight.push_back(e.flow());
-      else
-        neighborWeight[inserted.first->second] += e.flow();
-    };
-    for (const InfoEdge& e : node.outEdges())
-      addWeight(e);
-    for (const InfoEdge& e : node.inEdges())
-      addWeight(e);
-    if (!m_selfLinkFlow.empty() && node.isLeaf())
-      neighborWeight.push_back(m_selfLinkFlow[node.number]);
-    double sumWLogW = 0.0;
-    double strength = 0.0;
-    for (double weight : neighborWeight) {
-      sumWLogW += infomath::plogp(weight);
-      strength += weight;
-    }
-    // h = -sum (w/s) log2 (w/s) = (plogp(s) - sum plogp(w)) / s
-    double h = strength > 1e-16 ? (infomath::plogp(strength) - sumWLogW) / strength : 0.0;
-    node.objectiveData.lossyEntropy = node.data.flow * h;
+    const double selfLinkFlow = !m_selfLinkFlow.empty() && node.isLeaf() ? m_selfLinkFlow[node.number] : 0.0;
+    node.objectiveData.lossyEntropy = node.data.flow * transitionEntropy.of(node, selfLinkFlow);
     node.objectiveData.lossyFlowLogFlow = infomath::plogp(node.data.flow);
     root.objectiveData.lossyEntropy += node.objectiveData.lossyEntropy;
     root.objectiveData.lossyFlowLogFlow += node.objectiveData.lossyFlowLogFlow;
   }
 }
 
-void LossyMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
+void LossyMapEquation::initPartition(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   Base::initPartition(nodes, moduleFlowData);
 
@@ -213,16 +228,7 @@ double LossyMapEquation::noiseRank(const InfoNode& node) const
 
 double LossyMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
 {
-  double L = Base::calcCodelengthOnModuleOfLeafNodes(parent);
-
-  // The one-level baseline (the whole network as a single module) is the lossless
-  // map-equation code length L_1 = H(p_alpha): a fixed, lambda-independent upper
-  // reference. Capture it before any noise correction so reporting and relative
-  // savings use L_1 rather than the lambda-dependent corrected one-module objective
-  // (which still drives the optimizer via m_oneLevelCodelength). Only the root whose
-  // children are the leaf nodes equals L_1, and a root of modules does not get here.
-  if (parent.isRoot())
-    m_oneLevelLossless = L;
+  const double L = Base::calcCodelengthOnModuleOfLeafNodes(parent);
 
   // Corrections apply to modules that own a visit codebook, which are the ones that hold
   // the leaf nodes. A module of modules has an index codebook, with nothing to anonymize.
@@ -297,7 +303,7 @@ void LossyMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
     addToSums(m_modules[newM], 1.0);
 }
 
-void LossyMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
+void LossyMapEquation::consolidateModules(const std::vector<InfoNode*>& modules)
 {
   // Carry the leaf sums onto the new module nodes so the next aggregation level
   // and calcCodelength see them.

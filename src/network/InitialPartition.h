@@ -12,14 +12,17 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <utility>
 #include <vector>
 
 namespace infomap {
 
 using Path = std::vector<unsigned int>; // 1-based indexing
 
-using NodePath = std::pair<unsigned int, Path>;
+// Where a leaf node is in the tree
+struct NodePath {
+  unsigned int nodeId = 0; // The state id
+  Path path;
+};
 
 using NodePaths = std::vector<NodePath>;
 

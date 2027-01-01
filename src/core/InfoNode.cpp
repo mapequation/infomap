@@ -299,7 +299,7 @@ InfoNode* InfoNode::previous() const noexcept
   return nullptr;
 }
 
-std::vector<unsigned int> InfoNode::calculatePath() const noexcept
+std::vector<unsigned int> InfoNode::calculatePath() const
 {
   const InfoNode* current = this;
   std::vector<unsigned int> path;
@@ -452,7 +452,7 @@ void InfoNode::deleteChildren() noexcept
     moduleExtras()->collapsedChildren.clear();
 }
 
-void InfoNode::sortChildrenOnFlow(bool recurse) noexcept
+void InfoNode::sortChildrenOnFlow(bool recurse)
 {
   const auto hasMoreFlow = [](const InfoNode& a, const InfoNode& b) { return a.data.flow > b.data.flow; };
   if (!std::is_sorted(begin(), end(), hasMoreFlow)) {

@@ -1,11 +1,15 @@
 #include "vendor/doctest.h"
 
 #include "Infomap.h"
+#include "core/ColumnarBoundaryFlow.h"
+#include "core/ColumnarLeafLevel.h"
+#include "core/ColumnarStack.h"
 #include "network/ClusterMap.h"
 #include "search/PartitionInput.h"
 #include "utils/InfomapError.h"
 #include "output/Output.h"
 #include "output/PerLevelCodelength.h"
+#include "search/columnar/StackNodes.h"
 #include "search/tree/ModuleSnapshot.h"
 
 #include "TestUtils.h"
@@ -59,7 +63,7 @@ std::vector<unsigned int> childStateIds(const InfoNode& node)
   return ids;
 }
 
-std::map<EdgeKey, double> aggregatedInterModuleFlow(std::vector<InfoNode*>& nodes, bool undirected)
+std::map<EdgeKey, double> aggregatedInterModuleFlow(const std::vector<InfoNode*>& nodes, bool undirected)
 {
   std::map<EdgeKey, double> flows;
   for (auto* node : nodes) {
@@ -130,7 +134,7 @@ TEST_CASE("Cluster-data clu fixture initializes a two-level partition [fast][cor
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
 
   initPartitionFromFile(im, infomap::test::clusterFixturePath("twotriangles_two_modules.clu"), false);
 
@@ -155,7 +159,7 @@ TEST_CASE("The modules of each level are numbered in the order of the tree, also
   InfomapWrapper im(infomap::test::defaultFlags());
   for (unsigned int i = 1; i <= 8; ++i)
     im.addLink(i, i % 8 + 1);
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
   initPartitionFromFile(im, path, false);
   std::remove(path.c_str());
 
@@ -176,7 +180,7 @@ TEST_CASE("Tree cluster-data fixture initializes a multi-level tree [fast][core]
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
 
   initPartitionFromFile(im, infomap::test::clusterFixturePath("twotriangles_three_level.tree"), false);
 
@@ -234,7 +238,7 @@ TEST_CASE("A physical traversal leaves the engine's tree untouched [fast][core][
     // A full physical walk, and positions kept past the end of it.
     std::vector<infomap::InfomapIterator> kept;
     for (auto it = im->iterTreePhysical(); !it.isEnd(); ++it)
-      kept.push_back(it.copy());
+      kept.push_back(it);
     CHECK(kept.size() > 0);
     // Every kept position still resolves, and resolves to what it did when it was taken,
     // rather than pointing into storage the source iterator dropped when it left the leaf
@@ -720,7 +724,7 @@ TEST_CASE("Mixed-depth cluster data is rejected instead of crashing [fast][core]
   // partition's rows gave the same tree two different codelengths instead (#898).
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
 
   try {
     initPartitionFromFile(im, infomap::test::clusterFixturePath("twotriangles_mixed_depth.tree"), false);
@@ -755,7 +759,7 @@ TEST_CASE("Mixed-depth cluster data is accepted under --two-level [fast][core][p
   // same error (#1469).
   InfomapWrapper im(infomap::test::defaultFlags("--two-level"));
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
 
   initPartitionFromFile(im, infomap::test::clusterFixturePath("twotriangles_mixed_depth.tree"), false);
 
@@ -806,7 +810,7 @@ TEST_CASE("A bare top-level tree row is a module of one node [fast][core][partit
   for (const auto* fixture : { "twotriangles_top_level_leaf.tree", "twotriangles_top_level_leaf_first.tree" }) {
     InfomapWrapper im(infomap::test::defaultFlags());
     im.readInputData(infomap::test::networkFixturePath("twotriangles_flow.net"));
-    im.m_search.initNetwork(im.network());
+    im.m_search.initNetwork(im.network(), im.flow());
     initPartitionFromFile(im, infomap::test::clusterFixturePath(fixture), false);
 
     CHECK(im.numTopModules() == 2);
@@ -826,7 +830,7 @@ TEST_CASE("A tree of bare rows only keeps its one module per node [fast][core][p
 
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::networkFixturePath("twotriangles_flow.net"));
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
   initPartitionFromFile(im, infomap::test::clusterFixturePath("twotriangles_all_bare.tree"), false);
 
   CHECK(im.numTopModules() == 6);
@@ -877,7 +881,7 @@ TEST_CASE("A bare top-level row colliding with a sub-module is rejected [fast][c
   // spelling used to slip past that check by being in no module at all.
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::networkFixturePath("twotriangles_flow.net"));
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
 
   try {
     initPartitionFromFile(im, infomap::test::clusterFixturePath("twotriangles_top_level_leaf_conflict.tree"), false);
@@ -898,7 +902,7 @@ TEST_CASE("A two-level search from a deeper tree keeps its top level [fast][core
   // level becomes the starting partition, which is what --two-level means.
   InfomapWrapper im(infomap::test::defaultFlags("--two-level"));
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
 
   initPartitionFromFile(im, infomap::test::clusterFixturePath("twotriangles_three_level.tree"), false);
 
@@ -922,7 +926,7 @@ TEST_CASE("removeSubModules flattens a ragged tree whose shallow branch comes fi
   // (#898).
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
   initPartitionFromFile(im, infomap::test::clusterFixturePath("twotriangles_ragged_branches.tree"), false);
 
   // The fixture's shape, pinned so an edit to it cannot silently stop exercising this:
@@ -1416,7 +1420,7 @@ TEST_CASE("An unknown node id in cluster data leaves the partition alone [fast][
   auto groupingFrom = [](const std::string& clusterFile) {
     InfomapWrapper im(infomap::test::defaultFlags("--no-infomap"));
     im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-    im.m_search.initNetwork(im.network());
+    im.m_search.initNetwork(im.network(), im.flow());
     initPartitionFromFile(im, infomap::test::clusterFixturePath(clusterFile), false);
 
     std::map<unsigned int, const infomap::InfoNode*> parentByStateId;
@@ -1451,7 +1455,7 @@ TEST_CASE("Tree cluster-data reinit and rerun stay stable on the same instance [
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
 
   auto runTreePartition = [&]() {
-    im.m_search.initNetwork(im.network());
+    im.m_search.initNetwork(im.network(), im.flow());
     initPartitionFromFile(im, infomap::test::clusterFixturePath("twotriangles_three_level.tree"), false);
 
     CHECK(im.numLeafNodes() == 6);
@@ -1519,6 +1523,64 @@ TEST_CASE("A two-level partition re-initialised after a multi-level one scores t
 
   CHECK(twoLevelCodelength(*reused) == doctest::Approx(expected));
   CHECK(reused->getIndexCodelength() == doctest::Approx(fresh->getIndexCodelength()));
+}
+
+// The search makes its tree straight from the stack. The other way, by the path of each node, is the one
+// for trees that are read or restored.
+TEST_CASE("A tree made from a columnar stack is the one that its paths give [fast][core][partition][columnar]")
+{
+  using namespace infomap;
+  // The module of each triangle, and of each of those, in another order than the nodes come to them
+  const std::vector<std::vector<int>> parents = { { 4, 2, 7, 0, 8, 3, 6, 1, 5 }, { 1, 2, 1, 0, 1, 0, 0, 2, 2 }, { 1, 0, 1 } };
+
+  // Each module and node in the order of the tree: its depth, number, flow and codelength
+  using Rows = std::vector<std::tuple<int, unsigned int, double, double, double>>;
+  const std::function<void(const InfoNode&, int, Rows&)> addRows = [&](const InfoNode& node, int depth, Rows& rows) {
+    rows.emplace_back(depth, node.isLeaf() ? node.number : 0, node.data.flow, node.data.enterFlow, node.codelength());
+    for (const InfoNode& child : node)
+      addRows(child, depth + 1, rows);
+  };
+  const auto rowsOf = [&](const InfoNode& root) {
+    Rows rows;
+    addRows(root, 0, rows);
+    return rows;
+  };
+
+  for (const std::string flags : { "", "--directed", "--two-level" }) {
+    for (int numModuleLevels = 1; numModuleLevels <= 3; ++numModuleLevels) {
+      CAPTURE(flags);
+      CAPTURE(numModuleLevels);
+      test::InfomapWithTestEngine im(test::defaultFlags("--columnar --no-infomap " + flags));
+      im.readInputData(test::repoPath("examples/networks/ninetriangles.net"));
+      im.run();
+
+      const ColumnarLevel leaves = makeColumnarLeafLevel(im.network(), im.flow(), im.getConfig());
+      REQUIRE(leaves.n == 27);
+      const auto flow = ColumnarBoundaryFlow::forLeaves(leaves, im.getConfig().isUndirectedClustering(), im.getConfig().recordsTeleportation());
+      ColumnarStack stack;
+      stack.bind(leaves, flow);
+      IdVector<int> triangleOf;
+      for (int leaf = 0; leaf < leaves.n; ++leaf)
+        triangleOf.push_back(parents[0][leaf / 3]);
+      stack.setFlat(triangleOf, 9);
+      if (numModuleLevels > 1)
+        stack.pushLevel(IdVector<int>(parents[1]), 3);
+      if (numModuleLevels > 2)
+        stack.pushLevel(IdVector<int>(parents[2]), 2);
+
+      PartitionSearch& search = im.m_search;
+      search.initTree(nodePathsOf(stack, search.tree()));
+      const auto expected = rowsOf(search.tree().root());
+      const double codelength = search.tree().getHierarchicalCodelength();
+      REQUIRE(im.maxTreeDepth() == (flags == "--two-level" ? 2 : numModuleLevels + 1));
+      REQUIRE(codelength > 0.0);
+
+      search.reset();
+      search.initTree(stack);
+      CHECK(rowsOf(search.tree().root()) == expected);
+      CHECK(search.tree().getHierarchicalCodelength() == codelength);
+    }
+  }
 }
 
 TEST_CASE("A flat tree materialization scores its modules [fast][core][partition][lifecycle]")
@@ -1792,13 +1854,13 @@ TEST_CASE("Reinitializing a network clears collapsed root children [fast][core][
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
 
   CHECK(im.root().childDegree() == 6);
   CHECK(im.root().collapseChildren() == 6);
   CHECK(im.root().childDegree() == 0);
 
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
 
   CHECK(im.root().childDegree() == 6);
   CHECK(im.root().collapsedFirstChild() == nullptr);
@@ -2276,7 +2338,7 @@ TEST_CASE("Soft cluster-data can be optimized away when it is suboptimal [fast][
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
 
   initPartitionFromFile(im, infomap::test::clusterFixturePath("twotriangles_single_module.clu"), false);
 
@@ -2294,7 +2356,7 @@ TEST_CASE("Hard cluster-data preserves the imposed coarse partition [fast][core]
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
 
   initPartitionFromFile(im, infomap::test::clusterFixturePath("twotriangles_two_modules.clu"), true);
 
@@ -2330,7 +2392,7 @@ TEST_CASE("Hard cluster-data reinit and rerun stay stable on the same instance [
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
 
   auto runHardPartition = [&]() {
-    im.m_search.initNetwork(im.network());
+    im.m_search.initNetwork(im.network(), im.flow());
     initPartitionFromFile(im, infomap::test::clusterFixturePath("twotriangles_two_modules.clu"), true);
 
     CHECK(im.numLeafNodes() == 2);
@@ -2363,7 +2425,7 @@ TEST_CASE("Hard cluster-data rerun preserves leaf metadata on the same instance 
   im.initMetaData(infomap::test::fixturePath("meta/twotriangles.meta"));
 
   auto runHardPartition = [&]() {
-    im.m_search.initNetwork(im.network());
+    im.m_search.initNetwork(im.network(), im.flow());
     initPartitionFromFile(im, infomap::test::clusterFixturePath("twotriangles_two_modules.clu"), true);
 
     CHECK(im.numLeafNodes() == 2);
@@ -2394,7 +2456,7 @@ TEST_CASE("Consolidate modules preserves aggregated inter-module flow [fast][cor
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
   im.m_search.setActiveNetworkFromLeafs();
   im.m_search.initActivePartition();
 
@@ -2404,7 +2466,7 @@ TEST_CASE("Consolidate modules preserves aggregated inter-module flow [fast][cor
   const auto expectedFlows = aggregatedInterModuleFlow(im.activeNetwork(), im.getConfig().isUndirectedClustering());
   REQUIRE(expectedFlows.size() == 1);
 
-  im.m_search.consolidateModules(false);
+  im.m_search.consolidateModules(infomap::OldModules::Keep);
 
   CHECK(im.numTopModules() == 2);
   CHECK(im.root().childDegree() == 2);
@@ -2415,7 +2477,7 @@ TEST_CASE("Invalid cluster-data fixtures fail deterministically [fast][core][par
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
 
   // An input error, so the CLI exits 2 rather than 7 (#1263).
   CHECK_THROWS_WITH_AS(
@@ -2442,13 +2504,13 @@ TEST_CASE("Invalid cluster-data failure does not poison later valid init on the 
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
 
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
   CHECK_THROWS_WITH_AS(
       initPartitionFromFile(im, infomap::test::clusterFixturePath("invalid_missing_module.clu"), false),
       "Couldn't parse node key and cluster id from line '1'",
       std::runtime_error);
 
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
   initPartitionFromFile(im, infomap::test::clusterFixturePath("twotriangles_two_modules.clu"), false);
 
   CHECK(im.numLeafNodes() == 6);
@@ -2466,13 +2528,13 @@ TEST_CASE("Invalid tree cluster-data failure does not poison later valid tree in
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
 
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
   CHECK_THROWS_WITH_AS(
       initPartitionFromFile(im, infomap::test::clusterFixturePath("invalid_zero_path.tree"), false),
       "Invalid tree path '0:1' on line 1 ('0:1 0.1 \"A\" 1'). A path is positive integers separated by ':', such as 1:2:1.",
       std::runtime_error);
 
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
   initPartitionFromFile(im, infomap::test::clusterFixturePath("twotriangles_three_level.tree"), false);
 
   CHECK(im.numLeafNodes() == 6);
@@ -2524,7 +2586,7 @@ TEST_CASE("Tree with rows that mix physical and state id columns fails determini
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
 
   CHECK_THROWS_WITH_AS(
       initPartitionFromFile(im, infomap::test::clusterFixturePath("mixed_id_columns.tree"), false),
@@ -2538,7 +2600,7 @@ TEST_CASE("Tree with a repeated state id is refused, not linked into two modules
   // crashed in initTree (#1335).
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-  im.m_search.initNetwork(im.network());
+  im.m_search.initNetwork(im.network(), im.flow());
 
   try {
     initPartitionFromFile(im, infomap::test::clusterFixturePath("repeated_state_id.tree"), false);
@@ -3542,7 +3604,7 @@ TEST_CASE("A tree row whose path is not positive integers separated by ':' is re
 TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
 {
   infomap::LayerNodes layerNodes;
-  layerNodes.add(1, 2, 7);
+  layerNodes.add({ 1, 2 }, 7);
   const auto read = [&](const std::string& row, bool isMultilayer = false) {
     const auto path = infomap::test::tempFilePath("infomap_unreadable_number.tree");
     {
@@ -3587,7 +3649,7 @@ TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast]
 TEST_CASE("A clu row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
 {
   infomap::LayerNodes layerNodes;
-  layerNodes.add(1, 2, 7);
+  layerNodes.add({ 1, 2 }, 7);
   const auto read = [&](const std::string& row, bool isMultilayer = false) {
     const auto path = infomap::test::tempFilePath("infomap_unreadable_number.clu");
     {

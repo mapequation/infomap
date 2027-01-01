@@ -43,9 +43,9 @@ int main(int argc, char** argv)
 
   // from (layer physical) to (layer physical) weight
   auto& network = infomapWrapper.network();
-  network.addMultilayerLink(2, 1, 1, 2, 1.0);
-  network.addMultilayerLink(1, 2, 2, 1, 1.0);
-  network.addMultilayerLink(3, 2, 2, 3, 1.0);
+  network.addMultilayerLink({ 2, 1 }, { 1, 2 }, 1.0);
+  network.addMultilayerLink({ 1, 2 }, { 2, 1 }, 1.0);
+  network.addMultilayerLink({ 3, 2 }, { 2, 3 }, 1.0);
 
   infomapWrapper.run();
 

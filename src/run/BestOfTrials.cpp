@@ -50,7 +50,7 @@ NodePaths leafPaths(PartitionTree& partition)
   NodePaths paths;
   paths.reserve(partition.numLeafNodes());
   for (InfomapLeafIterator it(partition.moduleTree(), 1); !it.isEnd(); ++it)
-    paths.emplace_back(it->stateId, it.path());
+    paths.push_back({ it->stateId, it.path() });
   return paths;
 }
 

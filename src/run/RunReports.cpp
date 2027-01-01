@@ -51,15 +51,15 @@ namespace {
 
   // How the power iteration went. If it failed, the flow is not the stationary distribution of
   // the network, and that goes for every codelength too.
-  Json flowSummary(const StateNetwork& network)
+  Json flowSummary(const FlowConvergence& convergence)
   {
     Json flow;
-    flow["converged"] = network.flowConverged();
-    flow["iterations"] = network.flowIterations();
-    flow["error"] = network.flowError();
+    flow["converged"] = convergence.converged;
+    flow["iterations"] = convergence.iterations;
+    flow["error"] = convergence.error;
     // How slowly the walk mixes. There is no rate if no step was measured.
-    flow["rate"] = std::isfinite(network.flowRate()) ? Json(network.flowRate()) : Json(nullptr);
-    flow["accelerated"] = network.flowAccelerated();
+    flow["rate"] = std::isfinite(convergence.rate) ? Json(convergence.rate) : Json(nullptr);
+    flow["accelerated"] = convergence.acceleratedIterations > 0;
     return flow;
   }
 
@@ -73,8 +73,8 @@ namespace {
     json["trials"] = result.numTrials();
     json["best_trial"] = result.bestTrialIndex + 1;
     json["auto_stopped"] = result.stoppedEarly;
-    if (best.network.haveFlowConvergence())
-      json["flow"] = flowSummary(best.network);
+    if (best.run.flowConvergence.haveIteration)
+      json["flow"] = flowSummary(best.run.flowConvergence);
 
     json["trial_codelengths"] = Json::array();
     json["trial_top_modules"] = Json::array();
@@ -155,7 +155,22 @@ namespace {
     return relativeToResultsFile(path, best.config().trialResultsPath);
   }
 
-  void writeTrialResults(const RunResult& result, const PartitionResult& best, TimingRegistry& timing)
+  // The paths of the trees of the best trial, which are written for it, or none with no trees
+  void addBestTreeFiles(Json& json, const RunResult& result, const PartitionResult& best, TimingRegistry& timing)
+  {
+    const auto& config = best.config();
+    json["best_tree_file"] = "";
+    if (!config.printTree || config.noFileOutput)
+      return;
+    const auto basename = outputBasename(config, config.trialOffset + result.bestTrialIndex + 1);
+    json["best_tree_file"] = writeBestTree(best, basename, false, timing);
+    // The physical tree of a higher-order network is a projection, where a node can be in
+    // several modules. Only the tree of the states holds the partition that was found.
+    if (config.haveMemory())
+      json["best_states_tree_file"] = writeBestTree(best, basename, true, timing);
+  }
+
+  Json trialResults(const RunResult& result, const PartitionResult& best, TimingRegistry& timing)
   {
     const auto& config = best.config();
     Json json;
@@ -168,16 +183,7 @@ namespace {
     json["trial_offset"] = config.trialOffset;
     json["num_trials"] = config.numTrials;
 
-    json["best_tree_file"] = "";
-    if (config.printTree && !config.noFileOutput) {
-      const auto bestTrial = config.trialOffset + result.bestTrialIndex + 1;
-      const auto basename = outputBasename(config, bestTrial);
-      json["best_tree_file"] = writeBestTree(best, basename, false, timing);
-      // The physical tree of a higher-order network is a projection, where a node can be in
-      // several modules. Only the tree of the states holds the partition that was found.
-      if (config.haveMemory())
-        json["best_states_tree_file"] = writeBestTree(best, basename, true, timing);
-    }
+    addBestTreeFiles(json, result, best, timing);
 
     json["trials"] = Json::array();
     for (unsigned int i = 0; i < result.numTrials(); ++i) {
@@ -190,7 +196,7 @@ namespace {
                                  { "thread", trial.thread },
                                  { "time_s", trial.seconds } });
     }
-    writeReport(config.trialResultsPath, json, config);
+    return json;
   }
 
 } // namespace
@@ -205,7 +211,7 @@ void writeRunReports(const RunResult& result, const PartitionResult& best, Timin
   if (!config.runManifestPath.empty())
     writeReport(config.runManifestPath, runManifestJson(config, best.run.identities), config);
   if (!config.trialResultsPath.empty())
-    writeTrialResults(result, best, timing);
+    writeReport(config.trialResultsPath, trialResults(result, best, timing), config);
 }
 
 } // namespace infomap

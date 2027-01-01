@@ -68,7 +68,7 @@ void ModuleTree::clear() noexcept
   m_root.deleteChildren(); // but not the leaf nodes, which are not theirs
   for (InfoNode* node : m_leafNodesAreModules ? m_collapsedLeafNodes : m_leafNodes)
     m_nodePool.free(node);
-  m_root.ensurePhysicalNodes().clear();
+  m_root.clearPhysicalNodes();
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   m_root.objectiveData.clear();
 #endif
@@ -262,11 +262,11 @@ void ModuleTree::shareLeafEdges(const ModuleTree& other)
     m_leafNodes[i]->shareEdgesOf(*other.m_leafNodes[i]);
 }
 
-void ModuleTree::useVirtualLeafEdges(std::shared_ptr<const VirtualLeafEdges::ImplicitLinks> links, double flowScale)
+void ModuleTree::useVirtualLeafEdges(std::shared_ptr<const VirtualLeafEdges::ImplicitLinks> links, std::shared_ptr<const VirtualLeafEdges::ImplicitLinks::FlowScales> flow, double flowScale)
 {
   if (links->numNodes() != numLeafNodes())
     throw std::logic_error("ModuleTree::useVirtualLeafEdges(): the links are not those of the leaf nodes");
-  m_virtualLeafEdges = std::make_unique<const VirtualLeafEdges>(std::move(links), flowScale);
+  m_virtualLeafEdges = std::make_unique<const VirtualLeafEdges>(std::move(links), std::move(flow), flowScale);
 }
 
 void ModuleTree::useLeafLevelEdges(std::shared_ptr<const ColumnarLevel> level)

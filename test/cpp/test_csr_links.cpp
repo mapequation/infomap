@@ -48,14 +48,14 @@ CsrLinks build(const LinkMap& entered, unsigned int numNodes)
   links.start(numNodes, entered.size());
   for (const auto& link : entered)
     links.add(link.first.first, link.first.second, link.second);
-  links.finish();
+  links.endRows();
   return links;
 }
 
 LinkMap asMap(const infomap::Network& network)
 {
   LinkMap map;
-  network.forEachLink([&](unsigned int s, unsigned int t, double weight, double) {
+  network.forEachLink([&](unsigned int s, unsigned int t, double weight) {
     map[{ network.nodeId(s), network.nodeId(t) }] = weight;
   });
   return map;
@@ -78,22 +78,11 @@ TEST_CASE("CsrLinks sums opposite links and restores them bit for bit [fast][cor
     links.sumOppositeLinks(); // a second time changes nothing
     CHECK(asMap(links, numNodes) == summed);
     CHECK(links.numSummedLinks() == entered.size() - summed.size());
-    CHECK(links.flows() == std::vector<double>(summed.size(), 0.0));
 
     links.restoreOppositeLinks();
     CHECK(asMap(links, numNodes) == entered);
     CHECK(links.numSummedLinks() == 0);
-    CHECK(links.flows() == std::vector<double>(entered.size(), 0.0));
   }
-}
-
-TEST_CASE("CsrLinks keeps the flows when no link has an opposite link [fast][core][csr]")
-{
-  auto links = build({ { { 0, 1 }, 1.0 }, { { 0, 2 }, 1.0 } }, 3);
-  links.flow(1) = 0.5;
-  links.sumOppositeLinks();
-  links.restoreOppositeLinks();
-  CHECK(links.flows() == std::vector<double> { 0.0, 0.5 });
 }
 
 TEST_CASE("CsrLinks without rows has an undirected view without links [fast][core][csr]")
