@@ -18,6 +18,7 @@
 namespace infomap {
 
 class StateNetwork;
+struct NetworkFlow;
 struct PartitionResult;
 
 // What a run ended with, as plain tables for the bindings. The functions need no more than the
@@ -54,6 +55,37 @@ struct NodeData {
   std::vector<unsigned int> path_flat; // The paths after each other
   std::vector<unsigned int> path_len; // The length of the path of each node
 };
+
+// fn(name, column) for each column, under the name it has in every binding
+template <typename Fn>
+void forEachColumn(const NodeData& nodes, Fn&& fn)
+{
+  fn("node_id", nodes.node_id);
+  fn("state_id", nodes.state_id);
+  fn("module_id", nodes.module_id);
+  fn("flow", nodes.flow);
+  fn("depth", nodes.depth);
+  fn("layer_id", nodes.layer_id);
+  fn("child_index", nodes.child_index);
+  fn("modular_centrality", nodes.modular_centrality);
+  fn("path_flat", nodes.path_flat);
+  fn("path_len", nodes.path_len);
+}
+
+// The links as one column for each field, with one value of each link: its weight or its flow
+struct LinkColumns {
+  std::vector<unsigned int> source;
+  std::vector<unsigned int> target;
+  std::vector<double> value;
+};
+
+template <typename Fn>
+void forEachColumn(const LinkColumns& links, Fn&& fn)
+{
+  fn("source", links.source);
+  fn("target", links.target);
+  fn("value", links.value);
+}
 
 // The numbers of a run, in one piece
 struct ResultSummary {
@@ -102,10 +134,17 @@ std::map<unsigned int, unsigned int> modulesByNode(const PartitionResult& result
 // The modules of each node from the top level down
 std::map<unsigned int, std::vector<unsigned int>> multilevelModulesByNode(const PartitionResult& result, bool states);
 
-// The weight of each link, or its flow
-std::map<std::pair<unsigned int, unsigned int>, double> linkValues(const StateNetwork& network, bool flow);
+// The weight of each link
+std::map<std::pair<unsigned int, unsigned int>, double> linkValues(const StateNetwork& network);
 
-std::vector<LinkResult> linkTable(const StateNetwork& network);
+// The flow of each link
+std::map<std::pair<unsigned int, unsigned int>, double> linkFlows(const StateNetwork& network, const NetworkFlow& flow);
+
+// The same as columns, in the same order: by the ids of the source and the target
+LinkColumns linkValueColumns(const StateNetwork& network);
+LinkColumns linkFlowColumns(const StateNetwork& network, const NetworkFlow& flow);
+
+std::vector<LinkResult> linkTable(const StateNetwork& network, const NetworkFlow& flow);
 
 // The state nodes that have a name of their own. The others go by that of their physical node.
 std::map<unsigned int, std::string> stateNodeNames(const StateNetwork& network);

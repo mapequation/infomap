@@ -19,10 +19,11 @@ namespace infomap {
 struct Config;
 class ModuleTree;
 class StateNetwork;
+struct NetworkFlow;
 
 // The leaf level of the columnar search, with the links that the map equation codes and without
-// self-links. From a network with flow, in the order of its nodes.
-ColumnarLevel makeColumnarLeafLevel(const StateNetwork& network, const Config& config);
+// self-links. From a network and its flow, in the order of its nodes.
+ColumnarLevel makeColumnarLeafLevel(const StateNetwork& network, const NetworkFlow& flow, const Config& config);
 // From the leaf nodes of a tree, where links to other nodes than these are left out
 ColumnarLevel makeColumnarLeafLevel(const ModuleTree& tree);
 

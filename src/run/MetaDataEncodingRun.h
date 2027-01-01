@@ -24,6 +24,7 @@ namespace infomap {
 struct Config;
 struct MetaDataEncodingFlow;
 class Network;
+struct NetworkFlow;
 class PartitionSearch;
 class TimingRegistry;
 
@@ -45,8 +46,8 @@ struct MetaDataEncodingLevel {
   IdVector<int> plainModules; // Of each node, in the partition of the network without the meta data
 };
 
-// The coded flow of a network with flow, which takes a search of the network without its meta data
-std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const Network& network, const Config& config);
+// The coded flow of a network from its flow, which takes a search of the network without its meta data
+std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const Network& network, const NetworkFlow& flow, const Config& config);
 
 /**
  * What a run has for the metadata-dependent encoding: the coded flow of the network, which its
@@ -55,7 +56,7 @@ std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const 
  */
 class MetaDataEncodingRun final : public SearchEngine {
 public:
-  MetaDataEncodingRun(PartitionSearch& search, const Network& network, TimingRegistry& timing);
+  MetaDataEncodingRun(PartitionSearch& search, const Network& network, const NetworkFlow& flow, TimingRegistry& timing);
 
   std::unique_ptr<TrialSearch> makeTrialSearch(PartitionSearch& search) override;
   TrialSearch& mainSearch() override { return *m_mainSearch; }

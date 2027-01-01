@@ -44,10 +44,6 @@ public:
 
   double getLossyDistortion() const override { return m_sumNoiseEntropy; } // D
 
-  // L_1 = H(p_alpha): the lossless one-level reference, captured in calcCodelength
-  // of the root. Independent of lambda; used for reporting and relative savings.
-  double getOneLevelLossless() const override { return m_oneLevelLossless; }
-
   // The largest modules that are noise now (c_i > 0). Whether a node gains
   // from joining a noise module does not depend on links to it, so such a move is
   // rarely among the neighbouring modules the core loop otherwise considers.
@@ -64,8 +60,9 @@ public:
   // the leaf nodes (P_i, F_i, H_i) are carried on the module node by consolidateModules().
   bool isNoiseModule(const InfoNode& module) const override;
 
-  // The lossless one does not depend on lambda. The search prices one module as any other instead.
-  double referenceOneLevelCodelength(double /*oneLevelCodelength*/) const override { return m_oneLevelLossless; }
+  // The lossless one, L_1 = H(p_alpha), which is the longest there is and does not depend on lambda.
+  // The search prices one module as any other instead.
+  double calcReferenceOneLevelCodelength(const InfoNode& root, double /*oneLevelCodelength*/) const override { return Base::calcCodelengthOnModuleOfLeafNodes(root); }
 
   void checkSupported(const Config& config) const override;
 
@@ -75,11 +72,11 @@ public:
   bool readsLeafEdges() const override { return true; }
 
   // Keeps the flow on the self-links, which are no edges of the leaf nodes
-  void initLeafNodes(InfoNode& root, const StateNetwork& network) override;
+  void initLeafNodes(InfoNode& root, const StateNetwork& network, const NetworkFlow& flow) override;
 
   void initNetwork(InfoNode& root) override;
 
-  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
+  void initPartition(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
   OldSideTerms hoistOldSide(InfoNode& current,
                             DeltaFlow& oldModuleDelta,
@@ -114,7 +111,7 @@ public:
                                     std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers) override;
 
-  void consolidateModules(std::vector<InfoNode*>& modules) override;
+  void consolidateModules(const std::vector<InfoNode*>& modules) override;
 
 private:
   double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
@@ -163,7 +160,6 @@ private:
   double m_sumCorrection = 0.0; // sum_i c_i  (J = codelength - m_sumCorrection)
   double m_sumNoiseLoss = 0.0; // sum over noise modules of l_i
   double m_sumNoiseEntropy = 0.0; // sum over noise modules of H_i
-  mutable double m_oneLevelLossless = 0.0; // L_1 = H(p_alpha), set when scoring the root
 };
 
 } // namespace infomap

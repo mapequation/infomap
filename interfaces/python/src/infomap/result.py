@@ -474,14 +474,6 @@ class Result(_ResultWritersMixin):
         # node tables, under the same keys.
         object.__setattr__(self, "_kept", {})
 
-    @staticmethod
-    def _tree_iterator(core, level: int, states: bool):
-        """Mirror :meth:`Infomap.get_tree`: physical tree for higher-order
-        networks unless ``states`` is requested."""
-        if core.haveMemory() and not states:
-            return core.iterTreePhysical(level)
-        return core.iterTree(level)
-
     def _effective_num_modules_at(self, level: int) -> float:
         """The effective number of modules at ``level``, read once per level."""
         if level >= self.num_levels - 1:
@@ -1297,9 +1289,7 @@ class Result(_ResultWritersMixin):
         """
         resolved = resolve_level("tree", level, depth, depth_level)
         self._check_generation()
-        return self._guard_iteration(
-            self._tree_iterator(self._engine._core, resolved, states)
-        )
+        return self._guard_iteration(self._engine._core.iter_tree(resolved, states))
 
     @overload
     def multilevel_modules(

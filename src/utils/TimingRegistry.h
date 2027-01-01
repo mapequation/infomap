@@ -28,7 +28,7 @@ public:
     Scope(TimingRegistry& registry, std::string phase)
         : m_registry(&registry),
           m_phase(std::move(phase)),
-          m_timer(true),
+          m_timer(Stopwatch::started()),
           m_active(true)
     {
     }
@@ -48,8 +48,11 @@ public:
 
     ~Scope()
     {
-      if (m_active && m_registry != nullptr) {
+      if (!m_active || m_registry == nullptr)
+        return;
+      try {
         m_registry->addPhase(m_phase, m_timer.getElapsedTimeInSec());
+      } catch (...) { // NOLINT(bugprone-empty-catch) -- without memory for its name, a phase is left out of the report
       }
     }
 

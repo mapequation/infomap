@@ -51,6 +51,8 @@ namespace flow {
       {
       }
 
+      unsigned int numNodes() const { return static_cast<unsigned int>(m_meanInWeight.size()); }
+
       // The share of the teleportation that lands on the node
       double targetWeight(unsigned int node) const { return m_meanInWeight[node] / m_sumInWeight; }
 
@@ -90,6 +92,109 @@ namespace flow {
       double m_sumInWeight;
     };
 
+    struct DirectedLinkWeights {
+      LinkWeightPerNode out;
+      LinkWeightPerNode in;
+    };
+
+    DirectedLinkWeights directedLinkWeights(const FlowWorkspace& data)
+    {
+      DirectedLinkWeights links { LinkWeightPerNode(data.numNodes), LinkWeightPerNode(data.numNodes) };
+      for (const auto& link : data.flowLinks) {
+        links.out.add(link.source, link.flow);
+        links.in.add(link.target, link.flow);
+      }
+      return links;
+    }
+
+    LinkWeightPerNode undirectedLinkWeights(const FlowWorkspace& data)
+    {
+      LinkWeightPerNode links(data.numNodes);
+      for (const auto& link : data.flowLinks) {
+        links.add(link.source, link.flow);
+        if (link.source != link.target)
+          links.add(link.target, link.flow);
+      }
+      return links;
+    }
+
+    // Of each node, as LinkPrior has them
+    struct StepRates {
+      std::vector<double> teleportation;
+      std::vector<double> links;
+    };
+
+    StepRates stepRates(const LinkPrior& prior, const std::vector<double>& linkWeight)
+    {
+      StepRates rates { std::vector<double>(prior.numNodes()), std::vector<double>(prior.numNodes()) };
+      for (unsigned int i = 0; i < prior.numNodes(); ++i) {
+        rates.teleportation[i] = prior.teleportationRate(i, linkWeight[i]);
+        rates.links[i] = prior.linkRate(i, rates.teleportation[i]);
+      }
+      return rates;
+    }
+
+    void setTeleportWeights(FlowWorkspace& data, const LinkPrior& prior)
+    {
+      for (unsigned int i = 0; i < data.numNodes; ++i)
+        data.nodeTeleportWeights[i] = prior.targetWeight(i);
+    }
+
+    // The links have the probability of a step along them
+    void walkToStationaryFlow(FlowWorkspace& data, const StepRates& rates, const Config& config)
+    {
+      const auto& alpha = rates.teleportation;
+      const auto& linkRate = rates.links;
+      const StepsByTarget steps(data.flowLinks, data.numNodes);
+      std::vector<double> nextFlow(data.numNodes, 0.0);
+      const auto iteration = [&](unsigned int iter) {
+        const double sumTeleportation = std::inner_product(alpha.begin(), alpha.end(), data.nodeFlow.begin(), 0.0);
+        for (unsigned int i = 0; i < data.numNodes; ++i) {
+          nextFlow[i] = data.nodeTeleportWeights[i] * (config.noSelfLinks ? (sumTeleportation - alpha[i] * data.nodeFlow[i]) : sumTeleportation);
+        }
+        steps.addStep(nextFlow, [&](double& sum, unsigned int source, double probability) {
+          const double flow = linkRate[source] * probability * data.nodeFlow[source];
+          sum += flow;
+        });
+        return data.advanceFlow(nextFlow, data.numNodes, iter, "ranks");
+      };
+      data.convergence = iterateToStationaryFlow(config, data.nodeFlow, iteration);
+    }
+
+    // The walk is stationary where each node has flow in proportion to the weight of its links,
+    // those of the prior too
+    void setStationaryFlow(FlowWorkspace& data, const LinkWeightPerNode& links, const LinkPrior& prior)
+    {
+      double sumPriorWeight = 0.0;
+      for (unsigned int i = 0; i < data.numNodes; ++i)
+        sumPriorWeight += prior.outWeight(i);
+      for (unsigned int i = 0; i < data.numNodes; ++i)
+        data.nodeFlow[i] = (links.weight[i] + prior.outWeight(i)) / (data.sumWeightedDegree + sumPriorWeight);
+    }
+
+    // From the flow of the nodes. The links have the probability of a step along them.
+    void setDirectedLinkFlow(FlowWorkspace& data, const StepRates& rates)
+    {
+      for (auto& link : data.flowLinks)
+        link.flow *= rates.links[link.source] * data.nodeFlow[link.source];
+    }
+
+    void setUndirectedLinkFlow(FlowWorkspace& data, const StepRates& rates)
+    {
+      for (auto& link : data.flowLinks) {
+        // Both directions of an undirected link, but a self-link has only one, as in
+        // calcUndirectedFlow()
+        const double numDirections = link.source != link.target ? 2 : 1;
+        link.flow *= rates.links[link.source] * data.nodeFlow[link.source] * numDirections;
+      }
+    }
+
+    void setTeleportFlow(FlowWorkspace& data, const StepRates& rates)
+    {
+      data.nodeTeleportFlow.resize(data.numNodes);
+      std::transform(data.nodeFlow.begin(), data.nodeFlow.end(), rates.teleportation.begin(), data.nodeTeleportFlow.begin(), std::multiplies<double>());
+    }
+
     void setUniformFlow(FlowWorkspace& data)
     {
       const auto uniformFlow = 1.0 / data.numNodes;
@@ -100,7 +205,7 @@ namespace flow {
 
   } // namespace
 
-  void calcDirectedRegularizedFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config) noexcept
+  void calcDirectedRegularizedFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
   {
     data.method = "directed regularized flow";
     data.teleportation = "recorded, Bayesian prior to nodes";
@@ -109,50 +214,23 @@ namespace flow {
       return;
     }
 
-    LinkWeightPerNode outLinks(data.numNodes);
-    LinkWeightPerNode inLinks(data.numNodes);
-    for (const auto& link : data.flowLinks) {
-      outLinks.add(link.source, link.flow);
-      inLinks.add(link.target, link.flow);
-    }
+    const DirectedLinkWeights links = directedLinkWeights(data);
     // Average link weight sum(s_in + s_out) / sum(k_in + k_out) (Eq. 13 in Smiljanić et al. 2021).
-    // Every link is one out-link and one in-link, a self-link too, as in outLinks and inLinks,
+    // Every link is one out-link and one in-link, a self-link too, as in the link weights,
     // so this is not the undirected data.sumWeightedDegree / sumDegree.
     const double averageWeight = data.sumLinkWeight / network.numLinks();
-    const LinkPrior prior(priorRate(network, config) / averageWeight, outLinks.means(), inLinks.means(), config.noSelfLinks);
+    const LinkPrior prior(priorRate(network, config) / averageWeight, links.out.means(), links.in.means(), config.noSelfLinks);
 
-    std::vector<double> alpha(data.numNodes);
-    std::vector<double> linkRate(data.numNodes);
-    for (unsigned int i = 0; i < data.numNodes; ++i) {
-      data.nodeTeleportWeights[i] = prior.targetWeight(i);
-      alpha[i] = prior.teleportationRate(i, outLinks.weight[i]);
-      linkRate[i] = prior.linkRate(i, alpha[i]);
-    }
+    const StepRates rates = stepRates(prior, links.out.weight);
+    setTeleportWeights(data, prior);
 
     ListedLinks { data.flowLinks }.divideBySource(data.sumLinkOutWeight);
-    const StepsByTarget steps(data.flowLinks, data.numNodes);
-    std::vector<double> nextFlow(data.numNodes, 0.0);
-    const auto iteration = [&](unsigned int iter) {
-      const double sumTeleportation = std::inner_product(alpha.begin(), alpha.end(), data.nodeFlow.begin(), 0.0);
-      for (unsigned int i = 0; i < data.numNodes; ++i) {
-        nextFlow[i] = data.nodeTeleportWeights[i] * (config.noSelfLinks ? (sumTeleportation - alpha[i] * data.nodeFlow[i]) : sumTeleportation);
-      }
-      steps.addStep(nextFlow, [&](double& sum, unsigned int source, double probability) {
-        const double flow = linkRate[source] * probability * data.nodeFlow[source];
-        sum += flow;
-      });
-      return data.advanceFlow(nextFlow, data.numNodes, iter, "ranks");
-    };
-    data.convergence = iterateToStationaryFlow(config, data.nodeFlow, iteration);
-
-    for (auto& link : data.flowLinks) {
-      link.flow *= linkRate[link.source] * data.nodeFlow[link.source];
-    }
-    data.nodeTeleportFlow.resize(data.numNodes);
-    std::transform(data.nodeFlow.begin(), data.nodeFlow.end(), alpha.begin(), data.nodeTeleportFlow.begin(), std::multiplies<double>());
+    walkToStationaryFlow(data, rates, config);
+    setDirectedLinkFlow(data, rates);
+    setTeleportFlow(data, rates);
   }
 
-  void calcUndirectedRegularizedFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config) noexcept
+  void calcUndirectedRegularizedFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
   {
     data.method = "undirected regularized flow";
     data.teleportation = "recorded, Bayesian prior to nodes";
@@ -163,38 +241,17 @@ namespace flow {
       return;
     }
 
-    LinkWeightPerNode links(data.numNodes);
-    for (const auto& link : data.flowLinks) {
-      links.add(link.source, link.flow);
-      if (link.source != link.target)
-        links.add(link.target, link.flow);
-    }
+    const LinkWeightPerNode links = undirectedLinkWeights(data);
     const double averageWeight = data.sumWeightedDegree / sumDegree;
     const LinkPrior prior(priorRate(network, config) / averageWeight, links.means(), links.means(), config.noSelfLinks);
 
-    double sumPriorWeight = 0.0;
-    for (unsigned int i = 0; i < data.numNodes; ++i) {
-      sumPriorWeight += prior.outWeight(i);
-    }
+    const StepRates rates = stepRates(prior, links.weight);
+    setTeleportWeights(data, prior);
 
-    // The walk is stationary where each node has flow in proportion to the weight of its links,
-    // those of the prior too
     ListedLinks { data.flowLinks }.divideBySource(data.sumLinkOutWeight);
-    data.nodeTeleportFlow.assign(data.numNodes, 0.0);
-    std::vector<double> linkRate(data.numNodes);
-    for (unsigned int i = 0; i < data.numNodes; ++i) {
-      const double alpha = prior.teleportationRate(i, links.weight[i]);
-      linkRate[i] = prior.linkRate(i, alpha);
-      data.nodeTeleportWeights[i] = prior.targetWeight(i);
-      data.nodeFlow[i] = (links.weight[i] + prior.outWeight(i)) / (data.sumWeightedDegree + sumPriorWeight);
-      data.nodeTeleportFlow[i] = data.nodeFlow[i] * alpha;
-    }
-    for (auto& link : data.flowLinks) {
-      // Both directions of an undirected link, but a self-link has only one, as in
-      // calcUndirectedFlow()
-      const double numDirections = link.source != link.target ? 2 : 1;
-      link.flow *= linkRate[link.source] * data.nodeFlow[link.source] * numDirections;
-    }
+    setStationaryFlow(data, links, prior);
+    setUndirectedLinkFlow(data, rates);
+    setTeleportFlow(data, rates);
   }
 
 } // namespace flow

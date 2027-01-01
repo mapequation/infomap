@@ -81,7 +81,7 @@ namespace reference {
       const std::lock_guard<std::mutex> lock(m_mutex);
       // The network has its flow by now
       if (m_mapEquation == nullptr)
-        readNetwork(m_infomap.network(), m_infomap.getConfig());
+        readNetwork(m_infomap.network(), m_infomap.flow(), m_infomap.getConfig());
       Scope scope;
       scope.isNetwork = true;
       scope.name = "network";
@@ -213,7 +213,7 @@ namespace reference {
 #endif
     }
 
-    void readNetwork(const Network& network, const Config& config)
+    void readNetwork(const Network& network, const NetworkFlow& flow, const Config& config)
     {
       Coding coding;
       coding.teleportationIsCoded = config.recordsTeleportation();
@@ -235,30 +235,32 @@ namespace reference {
       if (haveParameters)
         coding.preferredNumModules = config.preferredNumberOfModules;
 
+      coding.teleportsWithinLayers = flow.teleportsWithinLayers;
+
       std::vector<Leaf> leaves;
       for (const auto& entry : network.nodes()) {
         const auto& node = entry.second;
+        const auto nodeFlow = flow.node(leaves.size());
         Leaf leaf;
-        leaf.flow = node.flow;
+        leaf.flow = nodeFlow.flow;
         leaf.physicalId = node.physicalId;
         leaf.layer = node.layerId;
         const auto metaData = network.metaData().find(node.id);
         if (metaData != network.metaData().end())
           leaf.category = metaData->second.at(0);
         leaf.isOnRightSide = network.isBipartite() && node.physicalId >= network.bipartiteStartId();
-        leaf.teleportFlow = node.teleFlow;
-        leaf.teleportWeight = node.teleportWeight;
-        coding.teleportsWithinLayers = coding.teleportsWithinLayers || node.teleportsWithinLayer;
+        leaf.teleportFlow = nodeFlow.teleportFlow;
+        leaf.teleportWeight = nodeFlow.teleportWeight;
         leaves.push_back(leaf);
       }
 
       std::vector<Step> steps;
       const bool isUndirected = config.isUndirectedClustering();
-      network.forEachCodedLink([&](unsigned int source, unsigned int target, double flow) {
+      flow.forEachCodedLink(network, [&](unsigned int source, unsigned int target, double linkFlow) {
         // Half of the flow on an undirected link goes each way
-        steps.push_back({ source, target, isUndirected ? flow / 2 : flow });
+        steps.push_back({ source, target, isUndirected ? linkFlow / 2 : linkFlow });
         if (isUndirected)
-          steps.push_back({ target, source, flow / 2 });
+          steps.push_back({ target, source, linkFlow / 2 });
       });
       m_mapEquation.reset(new MapEquation(leaves, steps, coding));
       coding.isLossy = false;

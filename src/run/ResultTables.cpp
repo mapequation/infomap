@@ -11,12 +11,14 @@
 #include "../core/iterators/InfomapIterator.h"
 #include "../core/iterators/leafModules.h"
 #include "../output/PartitionResult.h"
+#include "../flow/NetworkFlow.h"
 #include "../network/StateNetwork.h"
 #include "../utils/infomath.h"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <tuple>
 
 namespace infomap {
 
@@ -45,6 +47,39 @@ namespace {
     return table;
   }
 
+  // The links that forEachLink(fn) lists with fn(sourceIndex, targetIndex, value), by id. They
+  // come in that order except in factored form, and only then is the map needed.
+  template <typename ForEachLink>
+  LinkColumns linkColumnsById(const StateNetwork& network, ForEachLink forEachLink)
+  {
+    LinkColumns links;
+    const auto add = [&links](unsigned int source, unsigned int target, double value) {
+      links.source.push_back(source);
+      links.target.push_back(target);
+      links.value.push_back(value);
+    };
+    links.source.reserve(network.numLinks());
+    links.target.reserve(network.numLinks());
+    links.value.reserve(network.numLinks());
+    bool ordered = true;
+    forEachLink([&](unsigned int sourceIndex, unsigned int targetIndex, double value) {
+      const auto source = network.nodeId(sourceIndex);
+      const auto target = network.nodeId(targetIndex);
+      ordered = ordered && (links.source.empty() || std::tie(links.source.back(), links.target.back()) < std::tie(source, target));
+      add(source, target, value);
+    });
+    if (ordered)
+      return links;
+
+    std::map<std::pair<unsigned int, unsigned int>, double> byId;
+    for (std::size_t i = 0; i < links.value.size(); ++i)
+      byId[{ links.source[i], links.target[i] }] = links.value[i];
+    links = {};
+    for (const auto& link : byId)
+      add(link.first.first, link.first.second, link.second);
+    return links;
+  }
+
 } // namespace
 
 ResultSummary resultSummary(const PartitionResult& result)
@@ -62,7 +97,7 @@ ResultSummary resultSummary(const PartitionResult& result)
   summary.relative_codelength_savings = partition.relativeCodelengthSavings();
   summary.entropy_rate = partition.entropyRate();
   summary.meta_codelength = partition.objective().getMetaCodelength();
-  summary.meta_entropy = partition.objective().getMetaCodelength(true);
+  summary.meta_entropy = partition.objective().getMetaEntropy();
   summary.codelengths = result.run.codelengths;
 
   summary.num_levels = result.numLevels();
@@ -75,9 +110,9 @@ ResultSummary resultSummary(const PartitionResult& result)
   summary.num_physical_nodes = network.numPhysicalNodes();
   summary.num_links = network.numLinks();
 
-  summary.flow_converged = network.flowConverged();
-  summary.flow_iterations = network.flowIterations();
-  summary.flow_error = network.flowError();
+  summary.flow_converged = result.run.flowConvergence.converged;
+  summary.flow_iterations = result.run.flowConvergence.iterations;
+  summary.flow_error = result.run.flowConvergence.error;
 
   summary.elapsed_time = result.run.elapsedTime.getElapsedTimeInSec();
   return summary;
@@ -128,21 +163,40 @@ std::map<unsigned int, std::vector<unsigned int>> multilevelModulesByNode(const 
   return modules;
 }
 
-std::map<std::pair<unsigned int, unsigned int>, double> linkValues(const StateNetwork& network, bool flow)
+std::map<std::pair<unsigned int, unsigned int>, double> linkValues(const StateNetwork& network)
 {
   std::map<std::pair<unsigned int, unsigned int>, double> links;
-  network.forEachLink([&](unsigned int source, unsigned int target, double weight, double linkFlow) {
-    links[{ network.nodeId(source), network.nodeId(target) }] = flow ? linkFlow : weight;
+  network.forEachLink([&](unsigned int source, unsigned int target, double weight) {
+    links[{ network.nodeId(source), network.nodeId(target) }] = weight;
   });
   return links;
 }
 
-std::vector<LinkResult> linkTable(const StateNetwork& network)
+std::map<std::pair<unsigned int, unsigned int>, double> linkFlows(const StateNetwork& network, const NetworkFlow& flow)
+{
+  std::map<std::pair<unsigned int, unsigned int>, double> links;
+  flow.forEachLinkFlow(network, [&](unsigned int source, unsigned int target, double linkFlow) {
+    links[{ network.nodeId(source), network.nodeId(target) }] = linkFlow;
+  });
+  return links;
+}
+
+LinkColumns linkValueColumns(const StateNetwork& network)
+{
+  return linkColumnsById(network, [&](const auto& fn) { network.forEachLink(fn); });
+}
+
+LinkColumns linkFlowColumns(const StateNetwork& network, const NetworkFlow& flow)
+{
+  return linkColumnsById(network, [&](const auto& fn) { flow.forEachLinkFlow(network, fn); });
+}
+
+std::vector<LinkResult> linkTable(const StateNetwork& network, const NetworkFlow& flow)
 {
   std::vector<LinkResult> links;
   links.reserve(network.numLinks());
-  network.forEachLink([&](unsigned int source, unsigned int target, double weight, double flow) {
-    links.emplace_back(network.nodeId(source), network.nodeId(target), weight, flow);
+  flow.forEachLink(network, [&](unsigned int source, unsigned int target, double weight, double linkFlow) {
+    links.emplace_back(network.nodeId(source), network.nodeId(target), weight, linkFlow);
   });
   return links;
 }

@@ -1,3 +1,4 @@
+from itertools import islice
 from operator import itemgetter
 
 import networkx as nx
@@ -62,6 +63,26 @@ def test_the_attributes_of_a_node_are_read_only(make_infomap):
     for name in ("node_id", "state_id", "layer_id", "state_nodes"):
         with pytest.raises(AttributeError):
             setattr(node, name, 3)
+
+
+@pytest.mark.parametrize("network", ["twotriangles.net", "states.net"])
+@pytest.mark.parametrize("walk", ["nodes", "physical_nodes", "tree", "physical_tree"])
+def test_an_iterator_goes_on_where_it_was_read_to(
+    make_infomap, example_network_path, network, walk
+):
+    im = make_infomap()
+    im.read_file(str(example_network_path(network)))
+    im.run()
+
+    paths = [node.path for node in getattr(im, walk)]
+    iterator = getattr(im, walk)
+    assert next(iterator).path == paths[0]
+    assert [node.path for node in islice(iterator, 2)] == paths[1:3]
+    assert [node.path for node in iterator] == paths[3:]
+    assert list(iterator) == []
+    assert next(iterator, None) is None
+    iterator.stepForward()
+    assert iterator.isEnd()
 
 
 def test_multilevel_modules_on_states(make_infomap, example_network_path):
