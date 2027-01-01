@@ -30,7 +30,7 @@ private:
   void open();
 
   const Date m_startDate;
-  Stopwatch m_timer { true };
+  Stopwatch m_timer = Stopwatch::started();
   bool m_isOpen = false;
 };
 

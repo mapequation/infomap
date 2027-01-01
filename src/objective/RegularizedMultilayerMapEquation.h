@@ -31,7 +31,7 @@ class RegularizedMultilayerMapEquation final : public BaseEquation {
 public:
   using DeltaFlowDataType = Delta;
 
-  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
+  void initPartition(const std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
   // The layer teleportation of the modules is only set up for nodes alone in their modules
   bool startsFromModules() const override { return false; }
@@ -45,10 +45,10 @@ public:
                                     std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers) override;
 
-  void consolidateModules(std::vector<InfoNode*>& modules) override;
+  void consolidateModules(const std::vector<InfoNode*>& modules) override;
 
 private:
-  void initPartitionLayerTeleFlowData(std::vector<InfoNode*>& nodes);
+  void initPartitionLayerTeleFlowData(const std::vector<InfoNode*>& nodes);
 
   // Add what the teleportation within layers between a node and a module brings to a delta. The old
   // module is counted without the node. It is a template to choose that outside the loop: inside, it

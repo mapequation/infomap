@@ -30,6 +30,7 @@
 namespace infomap {
 
 class Network;
+struct NetworkFlow;
 class ColumnarStack;
 struct ColumnarLevel;
 
@@ -92,12 +93,12 @@ public:
   // Start
   // ===================================================
 
-  // Make the leaf nodes from a network with flow, or as the tree of another search has done from
+  // Make the leaf nodes from a network and its flow, or as the tree of another search has done from
   // the same network. See PartitionTree::makeLeafNodes(). A caller that has the statistics of the
   // links can release their weights first.
-  void initNetwork(const Network& network);
-  void initNetwork(const Network& network, LinkStatistics links, std::shared_ptr<const ColumnarLevel> leafLevel);
-  void initNetwork(const Network& network, const PartitionTree& other, std::shared_ptr<const ColumnarLevel> leafLevel);
+  void initNetwork(const Network& network, const NetworkFlow& flow);
+  void initNetwork(const Network& network, const NetworkFlow& flow, LinkStatistics links, std::shared_ptr<const ColumnarLevel> leafLevel);
+  void initNetwork(const Network& network, const NetworkFlow& flow, const PartitionTree& other, std::shared_ptr<const ColumnarLevel> leafLevel);
 
   // Make them from the nodes of a module in the tree of another search, in the order they have
   // there, or from its top modules, whose flow is then the flow that enters them. The search has to
@@ -151,7 +152,7 @@ public:
   const PartitionTree& tree() const noexcept { return m_tree; }
 
   // The nodes that the optimizer moves, and the number of modules that it has them in
-  std::vector<InfoNode*>& activeNetwork() const noexcept { return *m_activeNetwork; }
+  const std::vector<InfoNode*>& activeNetwork() const noexcept { return *m_activeNetwork; }
   unsigned int numActiveModules() const { return m_optimizer->numActiveModules(); }
 
   // The codelength of those modules. That of the tree is in the tree.
@@ -222,9 +223,9 @@ public:
   void initActivePartition() { m_optimizer->initPartition(); }
   void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow = {}) { m_optimizer->initPartitionFrom(modules, moduleFlow); }
 
-  void consolidateModules(bool replaceExistingModules)
+  void consolidateModules(OldModules oldModules)
   {
-    m_optimizer->consolidateModules(replaceExistingModules);
+    m_optimizer->consolidateModules(oldModules);
     m_tree.setNumNonTrivialTopModules(m_tree.countTopModulesOfManyNodes());
   }
 
@@ -245,7 +246,7 @@ private:
 
   // Before and after the tree gets the leaf nodes of a network
   void prepareForNetwork(const Network& network);
-  void scoreNetwork(const Network& network);
+  void scoreNetwork(const Network& network, const NetworkFlow& flow);
   void scoreSubNetwork();
 
   // The parts of initTree()

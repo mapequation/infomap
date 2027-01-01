@@ -78,17 +78,15 @@ INFOMAP_HOT unsigned int OptimizerFor<Objective>::sweepFor()
   const auto& network = m_search.activeNetwork();
   const auto numNodes = static_cast<unsigned int>(network.size());
   const SweptNodes<SideBySide> nodes(network, m_nodes);
-  Random& random = m_search.random();
 
   m_objective.collectNoiseModules(m_moduleFlowData, m_moduleMembers, m_noiseModules);
   const bool haveNoiseModules = !m_noiseModules.empty();
 
   listNodesToVisit(nodes);
-  random.shuffle(m_visits);
+  m_search.random().shuffle(m_visits);
 
   if (m_deltaFlow.capacity() < numNodes)
     m_deltaFlow = VectorMap<Delta>(numNodes);
-  auto& deltaFlow = m_deltaFlow;
 
   const auto numVisits = static_cast<unsigned int>(m_visits.size());
   const unsigned int numRandomMoves = std::min(config().numRandomMoves, numNodes);
@@ -107,31 +105,16 @@ INFOMAP_HOT unsigned int OptimizerFor<Objective>::sweepFor()
     if (staysWithJoinedNodes(current))
       continue;
 
-    // The flow to and from each module that the node has links to. Edges made on demand stay in
-    // the scratch space, where they are read again if the node moves.
-    deltaFlow.startRound();
+    // Edges made on demand stay in the scratch space, where they are read again if the node moves
     Edges outEdges = Factored ? m_tree.outEdges(current, m_outEdgeScratch) : current.outEdges();
-    for (const auto& e : outEdges) {
-      const unsigned int module = nodes.moduleOf(e.neighbour);
-      deltaFlow.add(module, Delta(module, ExitFlow { e.flow() }));
-    }
     Edges inEdges = Factored ? m_tree.inEdges(current, m_inEdgeScratch) : current.inEdges();
-    for (const auto& e : inEdges) {
-      const unsigned int module = nodes.moduleOf(e.neighbour);
-      deltaFlow.add(module, Delta(module, EnterFlow { e.flow() }));
-    }
 
-    const auto degree = static_cast<unsigned int>((outEdges.end() - outEdges.begin()) + (inEdges.end() - inEdges.begin()));
-    if (degree <= config().maxDegreeForRandomMoves) {
-      for (unsigned int j = 0; j < numRandomMoves; ++j) {
-        const unsigned int module = network[random.randInt(0, numNodes - 1)]->index;
-        deltaFlow.add(module, Delta(module));
-      }
-    }
-
-    Delta& oldModuleDelta = addUnlinkedModules(current, deltaFlow);
-    m_objective.addMemoryContributions(current, oldModuleDelta, deltaFlow);
-    m_objective.addTeleportationFlow(current, m_moduleFlowData, deltaFlow);
+    m_deltaFlow.startRound();
+    addLinkedModules(nodes, outEdges, inEdges, m_deltaFlow);
+    if (numRandomMoves > 0 && numEdges(outEdges, inEdges) <= config().maxDegreeForRandomMoves)
+      addRandomModules(numRandomMoves);
+    Delta& oldModuleDelta = addUnlinkedModules(current, m_deltaFlow);
+    addFlowWithoutLinks(current, oldModuleDelta, m_deltaFlow);
 
     auto best = findBestMove<Factored>(current, oldModuleDelta);
     if (best.module() == current.index) {
@@ -180,6 +163,31 @@ INFOMAP_ALWAYS_INLINE inline void OptimizerFor<Objective>::prefetchMemoryNodes(c
 }
 
 template <typename Objective>
+template <bool SideBySide>
+INFOMAP_ALWAYS_INLINE inline void OptimizerFor<Objective>::addLinkedModules(const SweptNodes<SideBySide>& nodes, const Edges& outEdges, const Edges& inEdges, VectorMap<Delta>& deltaFlow)
+{
+  for (const auto& e : outEdges) {
+    const unsigned int module = nodes.moduleOf(e.neighbour);
+    deltaFlow.add(module, Delta(module, ExitFlow { e.flow() }));
+  }
+  for (const auto& e : inEdges) {
+    const unsigned int module = nodes.moduleOf(e.neighbour);
+    deltaFlow.add(module, Delta(module, EnterFlow { e.flow() }));
+  }
+}
+
+template <typename Objective>
+INFOMAP_ALWAYS_INLINE inline void OptimizerFor<Objective>::addRandomModules(unsigned int numRandomModules)
+{
+  const auto& network = m_search.activeNetwork();
+  const auto numNodes = static_cast<unsigned int>(network.size());
+  for (unsigned int j = 0; j < numRandomModules; ++j) {
+    const unsigned int module = network[m_search.random().randInt(0, numNodes - 1)]->index;
+    m_deltaFlow.add(module, Delta(module));
+  }
+}
+
+template <typename Objective>
 INFOMAP_ALWAYS_INLINE inline auto OptimizerFor<Objective>::addUnlinkedModules(const InfoNode& current, VectorMap<Delta>& deltaFlow) const -> Delta&
 {
   for (const unsigned int noiseModule : m_noiseModules) {
@@ -194,6 +202,13 @@ INFOMAP_ALWAYS_INLINE inline auto OptimizerFor<Objective>::addUnlinkedModules(co
   if (m_moduleMembers[current.index] > 1 && !m_emptyModules.empty())
     deltaFlow.add(m_emptyModules.back(), Delta(m_emptyModules.back()));
   return oldModuleDelta;
+}
+
+template <typename Objective>
+INFOMAP_ALWAYS_INLINE inline void OptimizerFor<Objective>::addFlowWithoutLinks(InfoNode& current, Delta& oldModuleDelta, VectorMap<Delta>& deltaFlow)
+{
+  m_objective.addMemoryContributions(current, oldModuleDelta, deltaFlow);
+  m_objective.addTeleportationFlow(current, m_moduleFlowData, deltaFlow);
 }
 
 template <typename Objective>
@@ -393,49 +408,67 @@ void OptimizerFor<Objective>::moveActiveNodesToPredefinedModules(const std::vect
   relistEmptyModules();
 }
 
+// The numbers of the nodes of each group, in ascending order
+struct NodesOfGroups {
+  std::vector<unsigned int> nodes; // Group by group
+  std::vector<unsigned int> start; // Where those of each group start
+};
+
+// Of as many groups as there are nodes. Some can be empty.
+inline NodesOfGroups listNodesOfGroups(const std::vector<unsigned int>& groups)
+{
+  const auto numNodes = static_cast<unsigned int>(groups.size());
+  NodesOfGroups list;
+  list.start.assign(numNodes + 1, 0);
+  for (const unsigned int group : groups)
+    ++list.start[group + 1];
+  std::partial_sum(list.start.begin(), list.start.end(), list.start.begin());
+
+  list.nodes.resize(numNodes);
+  std::vector<unsigned int> next(list.start.begin(), list.start.end() - 1);
+  for (unsigned int i = 0; i < numNodes; ++i)
+    list.nodes[next[groups[i]]++] = i;
+  return list;
+}
+
 template <typename Objective>
 unsigned int OptimizerFor<Objective>::mergeActiveNodeGroups(const std::vector<unsigned int>& groups, const std::vector<double>* maxCodebookIncrease)
 {
-  const auto& network = m_search.activeNetwork();
-  const auto numNodes = static_cast<unsigned int>(network.size());
-  if (groups.size() != numNodes)
+  if (groups.size() != m_search.activeNetwork().size())
     throw std::length_error("Size of groups differ from size of active network.");
 
-  // The nodes of each group, in network order
-  std::vector<unsigned int> groupStart(numNodes + 1, 0);
-  for (unsigned int group : groups)
-    ++groupStart[group + 1];
-  std::partial_sum(groupStart.begin(), groupStart.end(), groupStart.begin());
-  std::vector<unsigned int> members(numNodes);
-  {
-    std::vector<unsigned int> fill(groupStart.begin(), groupStart.end() - 1);
-    for (unsigned int i = 0; i < numNodes; ++i)
-      members[fill[groups[i]]++] = i;
-  }
-
+  const NodesOfGroups list = listNodesOfGroups(groups);
   unsigned int numMerged = 0;
-  for (unsigned int group = 0; group < numNodes; ++group) {
-    const unsigned int first = groupStart[group];
-    const unsigned int last = groupStart[group + 1];
-    if (last - first < 2)
+  for (std::size_t group = 0; group < groups.size(); ++group) {
+    const auto nodes = rowOf(list.nodes, list.start, group);
+    if (nodes.end() - nodes.begin() < 2)
       continue;
-    const double codelengthBefore = m_objective.getCodelength();
-    const double indexCodelengthBefore = m_objective.getIndexCodelength();
-    for (unsigned int k = first + 1; k < last; ++k)
-      moveNodeToModule(*network[members[k]], members[first]);
-    const double deltaCodelength = m_objective.getCodelength() - codelengthBefore;
-    const double deltaIndexCodelength = m_objective.getIndexCodelength() - indexCodelengthBefore;
-    if (deltaCodelength < -config().minimumCodelengthImprovement
-        && (maxCodebookIncrease == nullptr || deltaCodelength - deltaIndexCodelength < (*maxCodebookIncrease)[group])) {
+    if (mergeNodesIfShorter(nodes, maxCodebookIncrease == nullptr ? std::numeric_limits<double>::infinity() : (*maxCodebookIncrease)[group]))
       ++numMerged;
-      continue;
-    }
-    // Each node started alone in the module of its own index. Undo in reverse order
-    // (keeps m_emptyModules consistent).
-    for (unsigned int k = last; k-- > first + 1;)
-      moveNodeToModule(*network[members[k]], members[k]);
   }
   return numMerged;
+}
+
+template <typename Objective>
+bool OptimizerFor<Objective>::mergeNodesIfShorter(Range<const unsigned int*> nodes, double maxCodebookIncrease)
+{
+  const auto& network = m_search.activeNetwork();
+  const unsigned int* const first = nodes.begin();
+  const double codelengthBefore = m_objective.getCodelength();
+  const double indexCodelengthBefore = m_objective.getIndexCodelength();
+  for (const unsigned int* node = first + 1; node != nodes.end(); ++node)
+    moveNodeToModule(*network[*node], *first);
+
+  const double deltaCodelength = m_objective.getCodelength() - codelengthBefore;
+  const double deltaIndexCodelength = m_objective.getIndexCodelength() - indexCodelengthBefore;
+  if (deltaCodelength < -config().minimumCodelengthImprovement && deltaCodelength - deltaIndexCodelength < maxCodebookIncrease)
+    return true;
+
+  // Each node started alone in the module of its own index. Undo in reverse order
+  // (keeps m_emptyModules consistent).
+  for (const unsigned int* node = nodes.end(); --node != first;)
+    moveNodeToModule(*network[*node], *node);
+  return false;
 }
 
 template <typename Objective>
@@ -471,12 +504,24 @@ bool OptimizerFor<Objective>::startNoiseModule()
   // Never the whole network
   ranked.resize(std::min(ranked.size(), network.size() - 1));
 
-  // Move the ranked nodes one by one into an empty module and remember the prefix
-  // with the lowest codelength. The codelength first rises, since a small noise
-  // module costs more in module switches than it saves in node names.
-  const unsigned int noiseModule = m_emptyModules.back();
   const double startCodelength = m_objective.getCodelength();
-  double bestCodelength = startCodelength;
+  const std::size_t numMoved = moveBestPrefix(ranked, m_emptyModules.back());
+  Log(4).print("Noise seed: kept {} of {} ranked nodes, codelength {} -> {}\n", numMoved, ranked.size(), startCodelength, m_objective.getCodelength());
+  if (numMoved == 0)
+    return false;
+
+  setNodesToVisit(std::vector<bool>(network.size(), true));
+  return true;
+}
+
+template <typename Objective>
+std::size_t OptimizerFor<Objective>::moveBestPrefix(const std::vector<unsigned int>& ranked, unsigned int noiseModule)
+{
+  // Move all of them one by one and remember the prefix with the lowest codelength. The
+  // codelength first rises, since a small noise module costs more in module switches than it
+  // saves in node names.
+  const auto& network = m_search.activeNetwork();
+  double bestCodelength = m_objective.getCodelength();
   std::size_t bestCount = 0;
   std::vector<unsigned int> oldModules(ranked.size());
   for (std::size_t k = 0; k < ranked.size(); ++k) {
@@ -491,12 +536,7 @@ bool OptimizerFor<Objective>::startNoiseModule()
   // Undo in reverse order beyond the best prefix (keeps m_emptyModules consistent)
   for (std::size_t k = ranked.size(); k-- > bestCount;)
     moveNodeToModule(*network[ranked[k]], oldModules[k]);
-  Log(4).print("Noise seed: kept {} of {} ranked nodes, codelength {} -> {}\n", bestCount, ranked.size(), startCodelength, m_objective.getCodelength());
-  if (bestCount == 0)
-    return false;
-
-  setNodesToVisit(std::vector<bool>(network.size(), true));
-  return true;
+  return bestCount;
 }
 
 #if INFOMAP_CHECK_INVARIANTS

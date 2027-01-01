@@ -155,7 +155,7 @@ TEST_CASE("Network aggregates duplicate links after finalize [fast][core]")
   // Aggregated CSR weight read straight from the consumed store (mode A no longer
   // derives outWeights).
   double mergedWeight = -1.0;
-  network.forEachLink([&](unsigned int, unsigned int, double w, double) { mergedWeight = w; });
+  network.forEachLink([&](unsigned int, unsigned int, double w) { mergedWeight = w; });
   CHECK(mergedWeight == doctest::Approx(3.5));
 }
 
@@ -227,7 +227,7 @@ TEST_CASE("addLink after finalize re-merges via definalize, preserving FP order 
 
   CHECK(network.numLinks() == 2);
   double w12 = -1.0, w13 = -1.0;
-  network.forEachLink([&](unsigned int s, unsigned int t, double w, double) {
+  network.forEachLink([&](unsigned int s, unsigned int t, double w) {
     if (network.nodeId(s) == 1 && network.nodeId(t) == 2) w12 = w;
     if (network.nodeId(s) == 1 && network.nodeId(t) == 3) w13 = w;
   });
@@ -290,7 +290,7 @@ TEST_CASE("Isolated/dangling node is in-bounds in mode-A CSR [fast][core][csr]")
   CHECK(network.outDegree(network.indexOfId(9)) == 0);
   CHECK_FALSE(network.isDangling(network.indexOfId(1)));
   unsigned int emitted = 0;
-  network.forEachLink([&](unsigned int, unsigned int, double, double) { ++emitted; });
+  network.forEachLink([&](unsigned int, unsigned int, double) { ++emitted; });
   CHECK(emitted == 1); // the isolated node contributes no link
 }
 
@@ -366,7 +366,7 @@ TEST_CASE("multilayer-relax-to-self couples diagonal nodes in the simulated path
   const unsigned s11 = sid(1, 1);
 
   std::map<unsigned int, double> out; // target state id -> weight
-  network.forEachLink([&](unsigned s, unsigned t, double w, double) {
+  network.forEachLink([&](unsigned s, unsigned t, double w) {
     if (network.nodeId(s) == s11) out[network.nodeId(t)] = w;
   });
 
@@ -398,7 +398,7 @@ TEST_CASE("default simulated path still spreads to neighbours [fast][core][multi
   const unsigned s11 = sid(1, 1);
 
   std::map<unsigned int, double> out;
-  network.forEachLink([&](unsigned s, unsigned t, double w, double) {
+  network.forEachLink([&](unsigned s, unsigned t, double w) {
     if (network.nodeId(s) == s11) out[network.nodeId(t)] = w;
   });
 
@@ -426,7 +426,7 @@ TEST_CASE("multilayer-relax-to-self couples diagonal nodes in the explicit *Inte
   const unsigned s11 = sid(1, 1);
 
   std::map<unsigned int, double> out;
-  network.forEachLink([&](unsigned s, unsigned t, double w, double) {
+  network.forEachLink([&](unsigned s, unsigned t, double w) {
     if (network.nodeId(s) == s11) out[network.nodeId(t)] = w;
   });
 
@@ -452,7 +452,7 @@ TEST_CASE("explicit *Inter to-self link is dropped when the node is absent in th
   const unsigned s11 = sid(1, 1);
 
   std::map<unsigned int, double> out;
-  network.forEachLink([&](unsigned s, unsigned t, double w, double) {
+  network.forEachLink([&](unsigned s, unsigned t, double w) {
     if (network.nodeId(s) == s11) out[network.nodeId(t)] = w;
   });
 
@@ -475,7 +475,7 @@ TEST_CASE("multilayer-relax-to-self adds reverse diagonal inter link for undirec
   auto sid = [&](unsigned layer, unsigned phys) { return network.layerNodes().at({ layer, phys }); };
 
   std::map<unsigned int, std::map<unsigned int, double>> out; // src -> (tgt -> w)
-  network.forEachLink([&](unsigned s, unsigned t, double w, double) {
+  network.forEachLink([&](unsigned s, unsigned t, double w) {
     out[network.nodeId(s)][network.nodeId(t)] = w;
   });
 
@@ -504,7 +504,7 @@ std::map<std::pair<unsigned int, unsigned int>, unsigned int> linksPerLayerPair(
   std::map<unsigned int, unsigned int> layerOf;
   network.layerNodes().forEach([&](infomap::LayerNode node, unsigned int stateId) { layerOf[stateId] = node.layer; });
   std::map<std::pair<unsigned int, unsigned int>, unsigned int> counts;
-  network.forEachLink([&](unsigned int s, unsigned int t, double, double) {
+  network.forEachLink([&](unsigned int s, unsigned int t, double) {
     ++counts[{ layerOf.at(network.nodeId(s)), layerOf.at(network.nodeId(t)) }];
   });
   return counts;
@@ -696,7 +696,7 @@ struct ListedLink {
 std::vector<ListedLink> listLinks(const Network& network)
 {
   std::vector<ListedLink> links;
-  network.forEachLink([&](unsigned int s, unsigned int t, double weight, double) {
+  network.forEachLink([&](unsigned int s, unsigned int t, double weight) {
     links.push_back({ network.nodeId(s), network.nodeId(t), weight });
   });
   return links;
@@ -712,10 +712,11 @@ TEST_CASE("The links of a network keep their flow when the weights are released 
 
   Network& network = im.network();
   std::vector<ListedLink> before;
-  network.forEachLink([&](unsigned int s, unsigned int t, double, double flow) { before.push_back({ s, t, flow }); });
+  const infomap::NetworkFlow& linkFlow = im.flow();
+  linkFlow.forEachLinkFlow(network, [&](unsigned int s, unsigned int t, double flow) { before.push_back({ s, t, flow }); });
   network.releaseLinkWeights();
   std::vector<ListedLink> after;
-  network.forEachLinkFlow([&](unsigned int s, unsigned int t, double flow) { after.push_back({ s, t, flow }); });
+  linkFlow.forEachLinkFlow(network, [&](unsigned int s, unsigned int t, double flow) { after.push_back({ s, t, flow }); });
   CHECK(after.size() == 3);
   CHECK(after == before);
   CHECK(network.numLinks() == 3);
@@ -812,7 +813,7 @@ TEST_CASE("The intra-layer links to a node are kept once in an undirected networ
         network.addMultilayerIntraLink(link[0], link[2], link[1], c.weightBack);
     }
     network.postProcessInputData();
-    network.ensureFinalized();
+    network.finalizeLinks();
     REQUIRE(network.haveImplicitLinks());
     const auto& links = network.implicitLinks();
     CHECK(links.isSymmetric == c.isSymmetric);
@@ -837,7 +838,7 @@ TEST_CASE("Simulated multilayer relaxation stores the intra-layer links only [fa
   Network network(Config("--silent --directed", false));
   addRelaxLayers(network);
   network.postProcessInputData();
-  network.ensureFinalized();
+  network.finalizeLinks();
 
   REQUIRE(network.haveImplicitLinks());
   const auto& links = network.implicitLinks();
@@ -876,7 +877,7 @@ TEST_CASE("The summed weights of the factored form are those of the links it lis
 
     std::vector<double> outWeight(network.numNodes(), 0.0);
     std::vector<double> selfLinkWeight(network.numNodes(), 0.0);
-    network.forEachLink([&](unsigned int s, unsigned int t, double weight, double) {
+    network.forEachLink([&](unsigned int s, unsigned int t, double weight) {
       outWeight[s] += weight;
       if (s == t) {
         selfLinkWeight[s] += weight;
@@ -1332,7 +1333,7 @@ TEST_CASE("StateNetwork builds CSR link storage after finalize [fast][core][csr]
   CHECK(network.nodeId(0) == 1);                         // sorted ids {1,2,3}
 
   std::vector<std::tuple<unsigned int, unsigned int, double>> seen;
-  network.forEachLink([&](unsigned int s, unsigned int t, double w, double) {
+  network.forEachLink([&](unsigned int s, unsigned int t, double w) {
     seen.emplace_back(network.nodeId(s), network.nodeId(t), w);
   });
   REQUIRE(seen.size() == 3);
@@ -1368,7 +1369,7 @@ TEST_CASE("CSR build matches a map reference with dense, sparse and huge ids [fa
     CHECK(network.numNodes() == ids.size());
     CHECK(network.numLinks() == reference.size());
     std::map<std::pair<unsigned int, unsigned int>, double> seen;
-    network.forEachLink([&](unsigned int s, unsigned int t, double w, double) {
+    network.forEachLink([&](unsigned int s, unsigned int t, double w) {
       seen[std::make_pair(network.nodeId(s), network.nodeId(t))] = w;
     });
     CHECK(seen == reference); // exact: duplicates are summed in arrival order

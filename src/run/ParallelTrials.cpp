@@ -149,12 +149,12 @@ void RunSession::runParallelTrial(TrialWorker& worker, unsigned int trialIndex, 
 #ifdef _OPENMP
   threadNumber = omp_get_thread_num();
 #endif
-  Stopwatch timer(true);
+  auto timer = Stopwatch::started();
 
   if (worker.haveLeafNetwork) {
     search.reset();
   } else {
-    search.initNetwork(m_network, m_search.tree(), m_engine->leafLevel());
+    search.initNetwork(m_network, m_flow, m_search.tree(), m_engine->leafLevel());
     worker.haveLeafNetwork = true;
   }
   initTrialPartition(search);

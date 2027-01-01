@@ -18,14 +18,15 @@
 #include <algorithm>
 #include <stdexcept>
 #include <unordered_map>
+#include <utility>
 
 namespace infomap {
 
-void Network::setConfig(const Config& config)
+void Network::setConfig(Config config)
 {
-  m_config = config;
-  m_weightThreshold = config.weightThreshold;
-  m_skipSelfLinks = config.noSelfLinks;
+  m_config = std::move(config);
+  m_weightThreshold = m_config.weightThreshold;
+  m_skipSelfLinks = m_config.noSelfLinks;
   m_multilayerStateIdBitShift = m_config.matchableMultilayerIds == 0
       ? 0
       : static_cast<unsigned int>(std::ceil(std::log2(m_config.matchableMultilayerIds)));
@@ -39,7 +40,7 @@ bool Network::haveLinksThatAreLeftOutBy(double weightThreshold, bool noSelfLinks
     return true;
   bool haveLighterLink = false;
   if (weightThreshold > 0.0)
-    forEachLink([&](unsigned int, unsigned int, double weight, double) { haveLighterLink = haveLighterLink || weight < weightThreshold; });
+    forEachLink([&](unsigned int, unsigned int, double weight) { haveLighterLink = haveLighterLink || weight < weightThreshold; });
   return haveLighterLink;
 }
 

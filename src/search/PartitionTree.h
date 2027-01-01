@@ -24,6 +24,7 @@
 namespace infomap {
 
 class Network;
+struct NetworkFlow;
 struct LinkStatistics;
 struct ColumnarLevel;
 
@@ -56,20 +57,20 @@ public:
   // Start
   // ===================================================
 
-  // Make the leaf nodes from a network with flow, and the statistics of its links. With the leaf
+  // Make the leaf nodes from a network and its flow, and the statistics of its links. With the leaf
   // level of a columnar search of the same network they read their edges from it, where that is
   // possible, and store none.
-  void makeLeafNodes(const Network& network, LinkStatistics links, std::shared_ptr<const ColumnarLevel> leafLevel);
+  void makeLeafNodes(const Network& network, const NetworkFlow& flow, LinkStatistics links, std::shared_ptr<const ColumnarLevel> leafLevel);
 
   // Make them as another tree has done from the same network. They share the edges it stores.
-  void makeLeafNodes(const Network& network, const PartitionTree& other, std::shared_ptr<const ColumnarLevel> leafLevel);
+  void makeLeafNodes(const Network& network, const NetworkFlow& flow, const PartitionTree& other, std::shared_ptr<const ColumnarLevel> leafLevel);
 
   // Make them from the children of a node in another tree, in the order they have there
   void makeLeafNodes(const PartitionTree& source, InfoNode& parent, bool onlyLinkedNodes);
 
   // Add the teleportation to the nodes of a finished tree of the whole network, for those who read
   // it there. An objective that uses it has it from the start.
-  void addTeleportFlow(const Network& network);
+  void addTeleportFlow(const NetworkFlow& flow);
 
   void setObjective(std::unique_ptr<MapEquationBase> objective) noexcept
   {
@@ -239,7 +240,7 @@ public:
   double getOneLevelCodelength() const noexcept { return m_oneLevelCodelength; }
 
   // The one-level codelength to compare the partition with
-  double referenceOneLevelCodelength() const { return objective().referenceOneLevelCodelength(getOneLevelCodelength()); }
+  double referenceOneLevelCodelength() const noexcept { return m_referenceOneLevelCodelength; }
 
   // How much shorter the codelength is than with one module, as a part of the latter
   double relativeCodelengthSavings() const
@@ -292,9 +293,9 @@ private:
   };
 
   // The leaf nodes with their flow, below the root
-  void addNodes(const Network& network);
+  void addNodes(const Network& network, const NetworkFlow& flow);
   // Whether the leaf nodes read their edges from the leaf level or the network, and store none
-  bool readsEdgesElsewhere(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel);
+  bool readsEdgesElsewhere(const Network& network, const NetworkFlow& flow, std::shared_ptr<const ColumnarLevel> leafLevel);
 
   const Config& m_config;
   const bool m_isWholeNetwork;
@@ -313,6 +314,7 @@ private:
   std::unique_ptr<MapEquationBase> m_objective;
   bool m_objectiveTermsAreForLeafNetwork = false;
   double m_oneLevelCodelength = 0.0;
+  double m_referenceOneLevelCodelength = 0.0;
   double m_hierarchicalCodelength = 0.0;
   double m_indexCodelengthOfTree = 0.0;
   bool m_haveIndexCodelengthOfTree = false;
