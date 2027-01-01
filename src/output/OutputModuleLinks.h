@@ -12,24 +12,27 @@
 
 #include <map>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace infomap {
 
 struct PartitionResult;
 
-using OutputModuleLink = std::pair<unsigned int, unsigned int>; // The numbers of two children of a module, from 1
-using OutputModuleLinkFlow = std::pair<OutputModuleLink, double>;
-using OutputModuleLinkFlows = std::vector<OutputModuleLinkFlow>; // Sorted, one for each pair
-using OutputModuleLinks = std::map<std::string, OutputModuleLinkFlows>; // By the path of the module, such as 1:2
+// The flow between two children of a module, by their numbers in it, from 1
+struct OutputModuleLink {
+  unsigned int source;
+  unsigned int target;
+  double flow;
+};
+using OutputModuleLinks = std::vector<OutputModuleLink>; // Sorted, one for each pair
+using OutputModuleLinksByPath = std::map<std::string, OutputModuleLinks>; // Of each module, such as 1:2
 
 /**
  * The flow between the children of each module. A link of the network belongs to the lowest module
  * that holds both of its ends, as a link between the two children that they are in. With
  * `physicalLevel` the leaves of the tree are the physical nodes, each with its states in a module.
  */
-OutputModuleLinks aggregateModuleLinks(const PartitionResult& result, bool physicalLevel);
+OutputModuleLinksByPath aggregateModuleLinks(const PartitionResult& result, bool physicalLevel);
 
 } // namespace infomap
 

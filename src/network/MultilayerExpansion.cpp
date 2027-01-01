@@ -143,9 +143,9 @@ void MultilayerExpansion::expandGivenInterLinks()
   Console::detail(1, "connecting layers");
   for (const auto& it : m_input.interLinks) {
     const LayerNode& source = it.first;
-    m_network.addMultilayerNode(source.layer, source.node); // also without a link to add
+    m_network.addMultilayerNode(source); // also without a link to add
     for (const auto& link : it.second)
-      addInterLayerLink(source.layer, source.node, link.first, link.second);
+      addInterLayerLink(source, link.first, link.second);
   }
 
   if (!m_config.isUndirectedFlow())
@@ -153,7 +153,7 @@ void MultilayerExpansion::expandGivenInterLinks()
   for (const auto& it : m_input.interLinks) {
     const LayerNode& source = it.first;
     for (const auto& link : it.second)
-      addInterLayerLink(link.first, source.node, source.layer, link.second);
+      addInterLayerLink({ link.first, source.node }, source.layer, link.second);
   }
 }
 
@@ -163,28 +163,28 @@ void MultilayerExpansion::addIntraLayerLinks()
     const auto& rows = layer.links->rows();
     for (unsigned int s = 0; s < layer.links->numNodes(); ++s) {
       for (const auto e : rows.row(s))
-        m_network.addMultilayerLink(layer.id, layer.links->nodeId(s), layer.id, layer.links->nodeId(rows.target(e)), rows.weight(e));
+        m_network.addMultilayerLink({ layer.id, layer.links->nodeId(s) }, { layer.id, layer.links->nodeId(rows.target(e)) }, rows.weight(e));
     }
   }
 }
 
-void MultilayerExpansion::addInterLayerLink(unsigned int sourceLayer, unsigned int physId, unsigned int targetLayer, double weight)
+void MultilayerExpansion::addInterLayerLink(LayerNode source, unsigned int targetLayer, double weight)
 {
   // Without out-links in the target layer there is nothing to spread the link over. With
   // relax-to-self the flow would be lost there, as it follows those links onward.
   const Layer* target = findLayer(targetLayer);
-  const OutLinks outLinks = target == nullptr ? OutLinks {} : outLinksOf(*target->links, physId);
+  const OutLinks outLinks = target == nullptr ? OutLinks {} : outLinksOf(*target->links, source.node);
   if (outLinks.empty())
     return;
 
-  const unsigned int sourceState = m_network.addMultilayerNode(sourceLayer, physId);
+  const unsigned int sourceState = m_network.addMultilayerNode(source);
   if (m_config.multilayerRelaxToSelf) {
-    addLink(sourceState, m_network.addMultilayerNode(targetLayer, physId), weight);
+    addLink(sourceState, m_network.addMultilayerNode({ targetLayer, source.node }), weight);
     return;
   }
-  const double sumOutWeight = outWeightOf(*target->links, physId);
+  const double sumOutWeight = outWeightOf(*target->links, source.node);
   for (const auto e : outLinks.positions) {
-    const unsigned int targetState = m_network.addMultilayerNode(targetLayer, outLinks.targetId(e));
+    const unsigned int targetState = m_network.addMultilayerNode({ targetLayer, outLinks.targetId(e) });
     addLink(sourceState, targetState, sumOutWeight == 0.0 ? 0.0 : weight * outLinks.weight(e) / sumOutWeight);
   }
 }
@@ -210,7 +210,7 @@ void MultilayerExpansion::expandByNodeStrength()
 void MultilayerExpansion::relaxStateNode(const Layer& layer, unsigned int node)
 {
   const unsigned int physId = layer.links->nodeId(node);
-  const unsigned int sourceState = m_network.addMultilayerNode(layer.id, physId);
+  const unsigned int sourceState = m_network.addMultilayerNode({ layer.id, physId });
 
   double sumOutWeight = 0.0;
   for (const auto& target : m_layers) {
@@ -231,7 +231,7 @@ void MultilayerExpansion::relaxStateNode(const Layer& layer, unsigned int node)
       // spread over the links the node has in that layer
       const double weight = relaxRate * outWeightOf(*target.links, physId) / sumOutWeight;
       if (weight >= minExpandedWeight)
-        addLink(sourceState, m_network.addMultilayerNode(target.id, physId), weight);
+        addLink(sourceState, m_network.addMultilayerNode({ target.id, physId }), weight);
       continue;
     }
 
@@ -242,7 +242,7 @@ void MultilayerExpansion::relaxStateNode(const Layer& layer, unsigned int node)
     if (isOwnLayer)
       scale += (1.0 - relaxRate) / layer.links->outWeight(node); // not zero, as there are out-links
     for (const auto e : outLinks.positions) {
-      const unsigned int targetState = m_network.addMultilayerNode(target.id, outLinks.targetId(e));
+      const unsigned int targetState = m_network.addMultilayerNode({ target.id, outLinks.targetId(e) });
       const double weight = scale * outLinks.weight(e);
       if (weight >= minExpandedWeight)
         addLink(sourceState, targetState, weight);
@@ -299,8 +299,8 @@ void MultilayerExpansion::relaxToSimilarLayers(unsigned int physId)
         // The state node takes its weight, which is where teleportation lands, from the
         // link it is created for. A state node that is only linked to has none.
         const double weight = outLinks.weight(e);
-        const unsigned int sourceState = m_network.addMultilayerNode(layer.id, physId, weight);
-        const unsigned int targetState = m_network.addMultilayerNode(target.id, outLinks.targetId(e), 0.0);
+        const unsigned int sourceState = m_network.addMultilayerNode({ layer.id, physId }, weight);
+        const unsigned int targetState = m_network.addMultilayerNode({ target.id, outLinks.targetId(e) }, 0.0);
         if (isOwnLayer && alwaysRelaxes)
           continue;
         addLink(sourceState, targetState, weight == 0.0 ? 0.0 : scale * weight);
@@ -440,10 +440,10 @@ std::vector<unsigned int> MultilayerExpansion::nodesHeldBy(const LayerLinks& lin
 
 void MultilayerExpansion::addRegularizedLinks(const Layer& layer, unsigned int physId, const std::vector<unsigned int>& layersOfNode, double interLayerWeight)
 {
-  const unsigned int sourceState = m_network.addMultilayerNode(layer.id, physId);
+  const unsigned int sourceState = m_network.addMultilayerNode({ layer.id, physId });
   const OutLinks outLinks = outLinksOf(*layer.links, physId);
   for (const auto e : outLinks.positions) {
-    const unsigned int targetState = m_network.addMultilayerNode(layer.id, outLinks.targetId(e));
+    const unsigned int targetState = m_network.addMultilayerNode({ layer.id, outLinks.targetId(e) });
     if (outLinks.weight(e) < minExpandedWeight)
       continue;
     m_network.addLink(sourceState, targetState, outLinks.weight(e));
@@ -461,7 +461,7 @@ void MultilayerExpansion::addRegularizedLinks(const Layer& layer, unsigned int p
   for (const unsigned int targetLayer : layersOfNode) {
     if (m_config.noSelfLinks && targetLayer == layer.id)
       continue;
-    addLink(sourceState, m_network.addMultilayerNode(targetLayer, physId), weight);
+    addLink(sourceState, m_network.addMultilayerNode({ targetLayer, physId }), weight);
   }
 }
 

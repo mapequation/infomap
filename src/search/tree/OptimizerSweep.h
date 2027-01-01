@@ -113,19 +113,19 @@ INFOMAP_HOT unsigned int OptimizerFor<Objective>::sweepFor()
     Edges outEdges = Factored ? m_tree.outEdges(current, m_outEdgeScratch) : current.outEdges();
     for (const auto& e : outEdges) {
       const unsigned int module = nodes.moduleOf(e.neighbour);
-      deltaFlow.add(module, Delta(module, e.flow(), 0.0));
+      deltaFlow.add(module, Delta(module, ExitFlow { e.flow() }));
     }
     Edges inEdges = Factored ? m_tree.inEdges(current, m_inEdgeScratch) : current.inEdges();
     for (const auto& e : inEdges) {
       const unsigned int module = nodes.moduleOf(e.neighbour);
-      deltaFlow.add(module, Delta(module, 0.0, e.flow()));
+      deltaFlow.add(module, Delta(module, EnterFlow { e.flow() }));
     }
 
     const auto degree = static_cast<unsigned int>((outEdges.end() - outEdges.begin()) + (inEdges.end() - inEdges.begin()));
     if (degree <= config().maxDegreeForRandomMoves) {
       for (unsigned int j = 0; j < numRandomMoves; ++j) {
         const unsigned int module = network[random.randInt(0, numNodes - 1)]->index;
-        deltaFlow.add(module, Delta(module, 0.0, 0.0));
+        deltaFlow.add(module, Delta(module));
       }
     }
 
@@ -184,15 +184,15 @@ INFOMAP_ALWAYS_INLINE inline auto OptimizerFor<Objective>::addUnlinkedModules(co
 {
   for (const unsigned int noiseModule : m_noiseModules) {
     if (m_moduleMembers[noiseModule] > 0)
-      deltaFlow.add(noiseModule, Delta(noiseModule, 0.0, 0.0));
+      deltaFlow.add(noiseModule, Delta(noiseModule));
   }
 
-  deltaFlow.add(current.index, Delta(current.index, 0.0, 0.0));
+  deltaFlow.add(current.index, Delta(current.index));
   Delta& oldModuleDelta = deltaFlow[current.index];
 
   // A node that is alone would only change one empty module for another
   if (m_moduleMembers[current.index] > 1 && !m_emptyModules.empty())
-    deltaFlow.add(m_emptyModules.back(), Delta(m_emptyModules.back(), 0.0, 0.0));
+    deltaFlow.add(m_emptyModules.back(), Delta(m_emptyModules.back()));
   return oldModuleDelta;
 }
 
@@ -336,8 +336,8 @@ void OptimizerFor<Objective>::moveNodeToModule(InfoNode& current, unsigned int n
 {
   if (newModule == current.index)
     return;
-  Delta oldModuleDelta(current.index, 0.0, 0.0);
-  Delta newModuleDelta(newModule, 0.0, 0.0);
+  Delta oldModuleDelta(current.index);
+  Delta newModuleDelta(newModule);
   addDeltaFlow(current, oldModuleDelta, newModuleDelta);
   updateEmptyModules(current.index, newModule);
   makeMove(current, oldModuleDelta, newModuleDelta);

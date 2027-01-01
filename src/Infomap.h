@@ -68,7 +68,7 @@ public:
   void addLink(unsigned int sourceId, unsigned int targetId, double weight = 1.0) { m_network.addLink(sourceId, targetId, weight); }
   void addLink(unsigned int sourceId, unsigned int targetId, unsigned long weight) { m_network.addLink(sourceId, targetId, weight); }
   void addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights) { infomap::addLinks(m_network, sourceIds, targetIds, weights); }
-  void addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight = 1.0) { m_network.addMultilayerLink(layer1, n1, layer2, n2, weight); }
+  void addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight = 1.0) { m_network.addMultilayerLink({ layer1, n1 }, { layer2, n2 }, weight); }
   void addMultilayerLinks(const std::vector<unsigned int>& sourceLayerIds,
                           const std::vector<unsigned int>& sourceNodeIds,
                           const std::vector<unsigned int>& targetLayerIds,
@@ -79,7 +79,7 @@ public:
                                const std::vector<unsigned int>& sourceNodeIds,
                                const std::vector<unsigned int>& targetNodeIds,
                                const std::vector<double>& weights) { infomap::addMultilayerIntraLinks(m_network, layerIds, sourceNodeIds, targetNodeIds, weights); }
-  void addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight) { m_network.addMultilayerInterLink(layer1, n, layer2, interWeight); }
+  void addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight) { m_network.addMultilayerInterLink({ layer1, n }, layer2, interWeight); }
   void addMultilayerInterLinks(const std::vector<unsigned int>& sourceLayerIds,
                                const std::vector<unsigned int>& nodeIds,
                                const std::vector<unsigned int>& targetLayerIds,
@@ -108,7 +108,7 @@ public:
   // if the combination is not present.
   unsigned int getMultilayerStateId(unsigned int layerId, unsigned int nodeId) const
   {
-    if (const auto* stateId = m_network.layerNodes().find(layerId, nodeId))
+    if (const auto* stateId = m_network.layerNodes().find({ layerId, nodeId }))
       return *stateId;
     throw std::out_of_range("No state id for (layer " + std::to_string(layerId) + ", node " + std::to_string(nodeId) + "); build the multilayer network before requesting it");
   }

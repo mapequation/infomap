@@ -174,15 +174,15 @@ INFOMAP_ALWAYS_INLINE inline void OptimizerFor<Objective>::proposeMove(unsigned 
   deltaFlow.startRound();
   for (const auto& e : current.outEdges()) {
     const unsigned int module = m_nodes.module[e.neighbour];
-    deltaFlow.add(module, Delta(module, e.flow(), 0.0));
+    deltaFlow.add(module, Delta(module, ExitFlow { e.flow() }));
   }
   for (const auto& e : current.inEdges()) {
     const unsigned int module = m_nodes.module[e.neighbour];
-    deltaFlow.add(module, Delta(module, 0.0, e.flow()));
+    deltaFlow.add(module, Delta(module, EnterFlow { e.flow() }));
   }
   for (const auto target : rowOf(m_randomMoveTargets, m_randomMoveTargetOffsets, visit)) {
     const unsigned int module = network[target]->index;
-    deltaFlow.add(module, Delta(module, 0.0, 0.0));
+    deltaFlow.add(module, Delta(module));
   }
   Delta& oldModuleDelta = addUnlinkedModules(current, deltaFlow);
   m_objective.addMemoryContributions(current, oldModuleDelta, deltaFlow);
@@ -285,8 +285,8 @@ unsigned int OptimizerFor<Objective>::commitMoves()
         ++numInvalidTarget;
         continue;
       }
-      Delta oldModuleDelta(proposal.oldModule, 0.0, 0.0);
-      Delta newModuleDelta(proposal.newModule, 0.0, 0.0);
+      Delta oldModuleDelta(proposal.oldModule);
+      Delta newModuleDelta(proposal.newModule);
       addDeltaFlow(current, oldModuleDelta, newModuleDelta);
       const double deltaCodelength = getDeltaCodelength(current, oldModuleDelta, newModuleDelta);
       if (deltaCodelength >= -config().minimumSingleNodeCodelengthImprovement) {
