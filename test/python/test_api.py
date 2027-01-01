@@ -119,6 +119,34 @@ def test_get_dataframe_supports_states_and_depth_level(
     assert list(depth_df.itertuples(index=False, name=None)) == expected_depth
 
 
+def test_get_dataframe_reads_whole_columns(monkeypatch, make_infomap):
+    pytest.importorskip("pandas")
+
+    im = make_infomap()
+    im.add_links([(0, 1), (1, 2), (2, 0), (2, 3), (3, 4), (4, 5), (5, 3)])
+    im.set_name(1, "one")
+    im.run()
+
+    nodes = [(n.node_id, n.flow, n.path, n.is_leaf) for n in im.get_nodes()]
+    names = [{1: "one"}.get(node_id, node_id) for node_id, *_ in nodes]
+
+    # An attribute that the node table lacks, and a column that is asked for twice
+    dataframe = im.get_dataframe(["flow", "is_leaf", "path", "flow"])
+    assert list(dataframe.columns) == ["flow", "is_leaf", "path", "flow"]
+    assert list(dataframe.itertuples(index=False, name=None)) == [
+        (flow, is_leaf, path, flow) for _, flow, path, is_leaf in nodes
+    ]
+
+    def one_at_a_time(self, *args):
+        raise AssertionError("read from one node at a time")
+
+    monkeypatch.setattr(type(im), "_get_nodes_impl", one_at_a_time)
+    for dataframe in (im.get_dataframe(), im.to_dataframe()):
+        assert list(dataframe["node_id"]) == [node_id for node_id, *_ in nodes]
+        assert list(dataframe["path"]) == [path for _, _, path, _ in nodes]
+        assert list(dataframe["name"]) == names
+
+
 def test_to_dataframe_alias_matches_get_dataframe(make_infomap, example_network_path):
     pytest.importorskip("pandas")
 
