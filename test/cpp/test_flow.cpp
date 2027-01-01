@@ -1,6 +1,7 @@
 #include "vendor/doctest.h"
 
 #include "Infomap.h"
+#include "network/MemoryTeleportation.h"
 #include "utils/InfomapError.h"
 
 #include "TestUtils.h"
@@ -1459,6 +1460,69 @@ TEST_CASE("The prior of a memory network leads to the states that remember the s
       CAPTURE(t);
       CHECK(flow == doctest::Approx(landing).epsilon(1e-9));
       sumFlow += flow;
+    }
+    CHECK(sumFlow == doctest::Approx(1.0));
+  }
+}
+
+TEST_CASE("The regularized flow of a memory network is stationary also where the walk is caught for long [fast][core][flow][mem]")
+{
+  // Six groups of 50 physical nodes, with links to the next ones in the group. A state (i, j) follows
+  // the links from j, and those from the last node of a group also lead to the next group, seldom.
+  // The states (0, 1) and (1, 0) have links only to each other. A strong prior leaves both quickly.
+  const unsigned int numNodes = 300;
+  const auto stateOf = [](unsigned int node, unsigned int previousOffset) { return 1 + 3 * node + previousOffset - 1; };
+  const auto inGroup = [](unsigned int node, unsigned int offset) { return node / 50 * 50 + (node + offset) % 50; };
+  for (const std::string strength : { "1", "0.001" }) {
+    CAPTURE(strength);
+    InfomapWrapper im(infomap::test::defaultFlags("--directed --regularized --no-infomap --regularization-strength " + strength));
+    for (unsigned int node = 0; node < numNodes; ++node) {
+      for (const unsigned int offset : { 1U, 2U, 3U })
+        im.addStateNode(stateOf(node, offset), node + 1);
+    }
+    im.addStateNode(901, 1);
+    im.addStateNode(902, 2);
+    im.addLink(901, 902, 1.0);
+    im.addLink(902, 901, 1.0);
+    for (unsigned int node = 0; node < numNodes; ++node) {
+      for (const unsigned int offset : { 1U, 2U, 3U }) {
+        im.addLink(stateOf(node, offset), stateOf(inGroup(node, offset), offset), 2.0);
+        im.addLink(stateOf(node, offset), stateOf(inGroup(node, offset % 3 + 1), offset % 3 + 1), 1.0);
+      }
+      if (node % 50 == 49)
+        im.addLink(stateOf(node, 1), stateOf((node + 50) % numNodes, 1), 0.01);
+    }
+    im.run();
+
+    const auto& network = im.network();
+    CHECK(network.flowConverged());
+    CHECK(network.flowError() < 1e-13);
+    CHECK(network.flowAccelerated());
+    CHECK(network.flowIterations() < 100);
+
+    // What arrives at each state, by the links and by the teleportation
+    REQUIRE(network.memoryTeleportation() != nullptr);
+    const auto& teleportation = *network.memoryTeleportation();
+    const auto& states = teleportation.states();
+    std::vector<double> arriving(states.size(), 0.0);
+    std::vector<double> teleportedFrom(teleportation.numPhysicalNodes(), 0.0);
+    network.forEachLinkFlow([&](unsigned int, unsigned int target, double flow) { arriving[target] += flow; });
+    for (const auto& state : states)
+      teleportedFrom[state.physicalNode] += state.flow;
+    for (unsigned int i = 0; i < states.size(); ++i) {
+      double withoutMemory = std::accumulate(teleportedFrom.begin(), teleportedFrom.end(), 0.0);
+      for (const unsigned int node : teleportation.rememberedBy(states[i].physicalNode))
+        withoutMemory -= teleportedFrom[node];
+      arriving[i] += states[i].weight * withoutMemory;
+      for (const auto& memory : teleportation.memoriesOf(i))
+        arriving[i] += memory.weight * teleportedFrom[memory.physicalNode];
+    }
+    double sumFlow = 0.0;
+    unsigned int i = 0;
+    for (const auto& node : network.nodes()) {
+      CAPTURE(node.first);
+      CHECK(node.second.flow == doctest::Approx(arriving[i++]).epsilon(1e-9));
+      sumFlow += node.second.flow;
     }
     CHECK(sumFlow == doctest::Approx(1.0));
   }

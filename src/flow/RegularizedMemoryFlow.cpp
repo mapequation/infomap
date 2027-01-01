@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "FlowWorkspace.h"
+#include "FlowCorrection.h"
 #include "FlowModels.h"
 #include "FlowLinks.h"
 #include "LinkWeightPerNode.h"
@@ -62,6 +63,7 @@ namespace flow {
       }
 
       double linkRate(unsigned int state) const { return m_linkRate[state]; }
+      const std::vector<double>& linkRates() const { return m_linkRate; }
       double teleportationRate(unsigned int state) const { return m_alpha[state]; }
       // The share of what the prior takes from a node that the state does not remember
       double weightWithoutMemory(unsigned int state) const { return m_landing[m_physicalNode[state]] / m_numStates[m_physicalNode[state]]; }
@@ -261,14 +263,22 @@ namespace flow {
     const StepsByTarget steps(data.flowLinks, data.numNodes);
     data.nodeFlow.assign(data.numNodes, 1.0 / data.numNodes);
     std::vector<double> nextFlow(data.numNodes, 0.0);
-    data.convergence = iterateToStationaryFlow(config, data.nodeFlow, [&](unsigned int iter) {
+    const auto step = [&](unsigned int iter) {
       prior.step(data.nodeFlow, nextFlow);
       steps.addStep(nextFlow, [&](double& sum, unsigned int source, double probability) {
         const double flow = prior.linkRate(source) * probability * data.nodeFlow[source];
         sum += flow;
       });
       return data.advanceFlow(nextFlow, data.numNodes, iter, "ranks", 1.0e-4);
-    });
+    };
+    // The prior is weak in a large network, and a walk that follows its links until it teleports
+    // stays long where it is. Without a prior it never teleports from a state that has links.
+    if (config.regularizationStrength > 0) {
+      FlowCorrection correction(data.flowLinks, prior.linkRates());
+      data.convergence = iterateToStationaryFlow(config, data.nodeFlow, step, [&](const std::vector<double>& before, std::vector<double>& flow) { correction.correct(before, flow); });
+    } else {
+      data.convergence = iterateToStationaryFlow(config, data.nodeFlow, step);
+    }
 
     for (auto& link : data.flowLinks)
       link.flow *= prior.linkRate(link.source) * data.nodeFlow[link.source];

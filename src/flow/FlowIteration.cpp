@@ -378,6 +378,73 @@ namespace flow {
     return result;
   }
 
+  FlowConvergence iterateToStationaryFlow(const Config& config, std::vector<double>& flow, const FlowStep& step, const FlowStepCorrection& correct)
+  {
+    // The correction groups the nodes by their flow, which first takes shape in some plain steps
+    constexpr unsigned int kNumPlainSteps = 10;
+    // How many steps to wait for the change to halve again, at the rounding floor and above it
+    constexpr unsigned int kPatienceAtFloor = 5;
+    constexpr unsigned int kPatience = 30;
+    const double floor = std::max(config.flowTolerance, 1e3 * std::numeric_limits<double>::epsilon());
+
+    FlowAcceleration acceleration;
+    std::vector<double> before;
+    std::vector<double> best = flow;
+    double bestChange = std::numeric_limits<double>::infinity();
+    double halvedTo = std::numeric_limits<double>::infinity();
+    unsigned int halvedAt = 0;
+    unsigned int numSteps = 0;
+    std::vector<double> plainChanges;
+    for (;;) {
+      before = flow;
+      const double change = step(numSteps);
+      ++numSteps;
+      if (numSteps <= kNumPlainSteps)
+        plainChanges.push_back(change);
+      if (change < bestChange) {
+        bestChange = change;
+        best = flow;
+      }
+      if (change < 0.5 * halvedTo) {
+        halvedTo = change;
+        halvedAt = numSteps;
+      }
+      const bool isAtFloor = bestChange <= floor && numSteps - halvedAt >= kPatienceAtFloor;
+      const bool isAtLimit = config.maxFlowIterations > 0 && numSteps >= config.maxFlowIterations;
+      if (bestChange <= config.flowTolerance || isAtFloor || isAtLimit || numSteps - halvedAt >= kPatience)
+        break;
+      if (numSteps < kNumPlainSteps)
+        continue;
+      if (change > bestChange)
+        acceleration.reset(); // What it has stored can be what made the change grow
+      correct(before, flow);
+      acceleration.mix(before, flow);
+    }
+    flow.swap(best);
+
+    FlowConvergence result;
+    result.haveIteration = true;
+    result.iterations = numSteps;
+    result.error = bestChange;
+    result.converged = bestChange <= floor;
+    result.acceleratedIterations = numSteps - static_cast<unsigned int>(plainChanges.size());
+    // The change of the first step says how far off the start is, and nothing about the walk
+    if (plainChanges.size() > 2)
+      result.rate = std::pow(plainChanges.back() / plainChanges[1], 1.0 / static_cast<double>(plainChanges.size() - 2));
+    if (result.converged)
+      return result;
+    if (config.maxFlowIterations > 0 && numSteps >= config.maxFlowIterations) {
+      warnAboutUnconvergedFlow(result, false);
+      return result;
+    }
+    Config plainConfig = config;
+    if (config.maxFlowIterations > 0)
+      plainConfig.maxFlowIterations -= numSteps;
+    result = iterateToStationaryFlow(plainConfig, flow, step);
+    result.iterations += numSteps;
+    return result;
+  }
+
   FlowConvergence iterateTeleportingFlow(const Config& config, std::vector<double>& flow, double teleportationProbability, const TeleportingFlowStep& step)
   {
     double alpha = teleportationProbability;
