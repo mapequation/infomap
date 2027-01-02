@@ -91,9 +91,6 @@ Configure these integrations before the first release:
    The R package is not a separate Release Please component. Release Please
    bumps its committed `DESCRIPTION` version as a generic `extra-files` entry so
    release artifacts and repository metadata stay aligned.
-   `scripts/stage_r_package.py` also resyncs the staged `DESCRIPTION` from
-   `_version.py` whenever `make build-r` or the r-universe `configure` script
-   runs.
 
    Before you merge, run `make bench-correctness` on the release PR's branch.
    It runs a debug build over the benchmark networks and re-scores every
