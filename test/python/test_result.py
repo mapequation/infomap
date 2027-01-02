@@ -428,9 +428,9 @@ def test_to_dataframe_resolves_the_selector_before_needing_pandas(
 def test_legacy_max_depth_points_at_num_levels():
     # The legacy Infomap.max_depth used to steer to result.max_depth, itself a
     # deprecated alias now; the replacement is the canonical property.
-    from infomap._results import _LEGACY_RESULT_ACCESSORS
+    from infomap._results import LEGACY_READERS
 
-    assert _LEGACY_RESULT_ACCESSORS["max_depth"] == "result.num_levels"
+    assert LEGACY_READERS["max_depth"] == "result.num_levels"
 
 
 def test_nodes_iterator_acquired_before_a_rerun_yields_its_own_run(

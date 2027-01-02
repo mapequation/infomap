@@ -42,7 +42,7 @@ from ._options import (
 )
 from ._results import (
     _InfomapResultsMixin,
-    _install_accessor_deprecations,
+    _legacy_reader,
     _warn_method_deprecated,
     entropy,
     perplexity,
@@ -1615,6 +1615,7 @@ class Infomap(_NetworkBuilder, _InfomapResultsMixin, _InfomapWritersMixin):
         return self._options
 
     @property
+    @_legacy_reader("result.codelength")
     def codelength(self):
         """Get the total (hierarchical) codelength.
 
@@ -1634,6 +1635,7 @@ class Infomap(_NetworkBuilder, _InfomapResultsMixin, _InfomapWritersMixin):
         return self._core.codelength()
 
     @property
+    @_legacy_reader("result.codelengths")
     def codelengths(self):
         """Get the total (hierarchical) codelength for each trial.
 
@@ -1652,6 +1654,7 @@ class Infomap(_NetworkBuilder, _InfomapResultsMixin, _InfomapWritersMixin):
         return self._core.codelengths()
 
     @property
+    @_legacy_reader("result.elapsed_time")
     def elapsed_time(self):
         """Get the elapsed run time in seconds.
 
@@ -1664,19 +1667,6 @@ class Infomap(_NetworkBuilder, _InfomapResultsMixin, _InfomapWritersMixin):
             Use ``result = im.run(); result.elapsed_time``.
         """
         return self._core.elapsedTime()
-
-
-# The result-scalar accessors defined directly on Infomap (the mixin owns the
-# rest); wrap them to emit the same pending-deprecation warning. See
-# _results.py::_install_accessor_deprecations.
-_install_accessor_deprecations(
-    Infomap,
-    {
-        "codelength": "result.codelength",
-        "codelengths": "result.codelengths",
-        "elapsed_time": "result.elapsed_time",
-    },
-)
 
 
 def build_info():

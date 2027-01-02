@@ -4,13 +4,15 @@ import functools
 import os
 import sys
 import warnings
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from math import log2
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from ._optional import require_pandas
 from ._options import LEGACY_SURFACE_WARNING
 from .errors import InfomapError, _translate_engine_errors
+
+_Reader = TypeVar("_Reader", bound=Callable[..., Any])
 
 _PACKAGE_PREFIX = os.path.dirname(os.path.abspath(__file__)) + os.sep
 
@@ -27,90 +29,48 @@ _HIGHER_ORDER_MODULES_MESSAGE = (
 )
 
 
-def _emit_accessor_deprecation(member: str, replacement: str) -> None:
-    """Emit the legacy-tier deprecation warning for a legacy on-instance accessor.
+# The readers of a run that are left on ``Infomap`` through 2.x, and what each is
+# on the ``Result``. ``_legacy_reader`` fills it, and ``Result`` looks in it when
+# one of these names is typed on a Result.
+LEGACY_READERS: dict[str, str] = {}
 
-    The legacy result mirror on ``Infomap`` stays usable through 2.x and leaves
-    in 3.0. Like the advanced-tier keyword warning, this is a
-    ``LEGACY_SURFACE_WARNING`` -- a ``DeprecationWarning`` subclass, so it is
-    visible in ``__main__`` under PEP 565 and to anything that escalates
-    warnings, and silenceable by name without touching the rest of the
-    ecosystem's deprecations; see its definition in ``_options``. The
-    caller-frame check keeps internal readers (the summary card,
-    ``_repr_html_``, any in-package reuse) quiet, so only user code is flagged.
+
+def _warn_method_deprecated(member: str, advice: str) -> None:
+    """Warn that ``Infomap.member`` leaves in 3.0. Call it from the member itself.
+
+    Calls from within the package, such as from the summary card, do not warn.
     """
-    # frame 0 = this function, frame 1 = the accessor wrapper, frame 2 = the
-    # code that read the accessor (property __get__ is C-level, so it adds no
-    # Python frame for either methods or properties).
+    # frame 0 is this function, frame 1 the member, and frame 2 what called it. A
+    # property has no frame of its own.
     caller = sys._getframe(2)
     if caller.f_code.co_filename.startswith(_PACKAGE_PREFIX):
         return
     warnings.warn(
-        f"Infomap.{member} is deprecated and leaves in 3.0; read {replacement} "
-        "off the Result returned by im.run() instead.",
+        f"Infomap.{member} is deprecated and leaves in 3.0; {advice}",
         LEGACY_SURFACE_WARNING,
         stacklevel=3,
     )
 
 
-def _warn_method_deprecated(member: str, replacement: str) -> None:
-    """Emit the legacy-tier deprecation warning for a legacy ``Infomap`` method.
+def _legacy_reader(replacement: str) -> Callable[[_Reader], _Reader]:
+    """Mark a method or the getter of a property as a legacy reader of a run.
 
-    Companion to :func:`_emit_accessor_deprecation` for the deprecated
-    constructor / run helpers (``from_options``, ``run_with_options``,
-    ``from_scipy_sparse_matrix``, ``from_edge_index``) whose replacement is a
-    different call, not a ``Result`` attribute -- so the message names the
-    replacement directly instead of "read ... off the Result". Same
-    ``LEGACY_SURFACE_WARNING`` category, caller-frame guard, and stacklevel
-    as the accessor warning, so the whole deprecated surface signals uniformly.
-    Call it as the first statement of the deprecated method's body.
+    It works as before, and warns that ``replacement`` is what to read instead.
     """
-    caller = sys._getframe(2)
-    if caller.f_code.co_filename.startswith(_PACKAGE_PREFIX):
-        return
-    warnings.warn(
-        f"Infomap.{member} is deprecated and leaves in 3.0; {replacement}",
-        LEGACY_SURFACE_WARNING,
-        stacklevel=3,
-    )
 
+    def mark(func: Any) -> Any:
+        member = func.__name__
+        LEGACY_READERS[member] = replacement
+        advice = f"read {replacement} off the Result returned by im.run() instead."
 
-def _wrap_accessor(func, member: str, replacement: str):
-    @functools.wraps(func)
-    def wrapper(self, *args, **kwargs):
-        _emit_accessor_deprecation(member, replacement)
-        return func(self, *args, **kwargs)
+        @functools.wraps(func)
+        def reader(self, *args, **kwargs):
+            _warn_method_deprecated(member, advice)
+            return func(self, *args, **kwargs)
 
-    return wrapper
+        return reader
 
-
-def _install_accessor_deprecations(cls, replacements) -> None:
-    """Wrap each deprecated accessor named in ``replacements`` so it emits the
-    pending-deprecation warning before delegating to the original.
-
-    Data-driven (mirroring ``_ADVANCED_TIER_KWARGS`` for the keyword surface) so
-    the deprecated members and their replacements live in one table. Members not
-    defined directly on ``cls`` are skipped. ``functools.wraps`` preserves each
-    member's ``__doc__`` (with its ``.. deprecated::`` note) and signature for
-    ``help()``/autodoc and IDE introspection.
-    """
-    for member, replacement in replacements.items():
-        attr = cls.__dict__.get(member)
-        if attr is None:
-            continue
-        if isinstance(attr, property):
-            setattr(
-                cls,
-                member,
-                property(
-                    _wrap_accessor(attr.fget, member, replacement),
-                    attr.fset,
-                    attr.fdel,
-                    attr.__doc__,
-                ),
-            )
-        elif callable(attr):
-            setattr(cls, member, _wrap_accessor(attr, member, replacement))
+    return mark
 
 
 if TYPE_CHECKING:
@@ -235,74 +195,19 @@ class _InfomapResultsMixin:
 
         network: Any  # the untyped SWIG network instance
 
-    # -- internal, non-deprecated implementations -------------------------------
-    # The deprecated public accessors below delegate to these shared internals
-    # so that internal callers can reach the same data without going through a
-    # deprecated public accessor.
-
-    def _get_modules_impl(self, depth_level=1, states=False):
-        # Guard higher-order access in Python so the legacy path raises the same
-        # message and taxonomy type as Result.modules() (parity is a gate). The
-        # C++ getModules would otherwise throw a terser, differently-worded
-        # message here; raising the shared text keeps the two surfaces identical.
-        if self._core.haveMemory() and not states:
-            raise InfomapError(_HIGHER_ORDER_MODULES_MESSAGE)
-        with _translate_engine_errors():
-            return self._core.getModules(depth_level, states)
-
-    def _get_multilevel_modules_impl(self, states=False):
-        with _translate_engine_errors():
-            return self._core.getMultilevelModules(states)
-
-    def _get_tree_impl(self, depth_level=1, states=False):
-        return self._core.iter_tree(depth_level, states)
-
-    def _get_nodes_impl(self, depth_level=1, states=False):
-        return self._core.iter_leaf_nodes(depth_level, states)
-
-    def _node_table_impl(self, depth_level, states):
+    def _node_table(self, depth_level, states):
         from .result import _Snapshot
 
         return _Snapshot(self._core.get_node_data(depth_level, states))
 
-    def _node_column_impl(self, nodes, column, depth_level, states):
+    def _node_column(self, nodes, column, depth_level, states):
         """A column of the node table ``nodes``, or another attribute of the
         iterators, which has to be read from one node at a time."""
         if column in nodes.COLUMNS:
             return nodes.pandas_column(column)
-        return [
-            getattr(node, column) for node in self._get_nodes_impl(depth_level, states)
-        ]
+        return [getattr(node, column) for node in self.get_nodes(depth_level, states)]
 
-    def _get_links_impl(self, data="weight"):
-        if data not in ("weight", "flow"):
-            raise ValueError('data must be one of "weight" or "flow"')
-        return zip(*self._core.get_link_columns(data != "weight"), strict=True)
-
-    def _get_name_impl(self, node_id, default=None):
-        name = self._core.getName(node_id)
-        if name == "":
-            return default
-        return name
-
-    def _get_names_impl(self):
-        return self._core.getNames()
-
-    def _get_state_names_impl(self):
-        return self._core.getStateNames()
-
-    def _leaf_modules_impl(self):
-        return self._core.iter_leaf_modules()
-
-    def _num_leaf_modules_impl(self):
-        return sum(1 for _ in self._leaf_modules_impl())
-
-    def _max_depth_impl(self):
-        return self._core.maxTreeDepth()
-
-    def _get_effective_num_modules_impl(self, depth_level=1):
-        return self._core.getEffectiveNumModules(depth_level)
-
+    @_legacy_reader("result.modules()")
     def get_modules(self, depth_level=1, states=False):
         """Get a dict with node ids as keys and module ids as values for a given depth in the hierarchical tree.
 
@@ -402,8 +307,13 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.modules(depth, states=states)``.
         """
-        return self._get_modules_impl(depth_level, states)
+        # The engine refuses this too, in other words than Result.modules()
+        if self._core.haveMemory() and not states:
+            raise InfomapError(_HIGHER_ORDER_MODULES_MESSAGE)
+        with _translate_engine_errors():
+            return self._core.getModules(depth_level, states)
 
+    @_legacy_reader("result.multilevel_modules()")
     def get_multilevel_modules(self, states=False):
         """Get a dict with node ids as keys and a tuple of module ids as values,
         one per level from the top down.
@@ -493,9 +403,11 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.multilevel_modules(states=states)``.
         """
-        return self._get_multilevel_modules_impl(states)
+        with _translate_engine_errors():
+            return self._core.getMultilevelModules(states)
 
     @property
+    @_legacy_reader("result.modules()")
     def modules(self):
         """A view of the top-level modules, mapping
         ``node_id`` to ``module_id``.
@@ -535,9 +447,10 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.modules()``.
         """
-        return self._get_modules_impl(depth_level=1, states=False).items()
+        return self.get_modules().items()
 
     @property
+    @_legacy_reader("result.multilevel_modules()")
     def multilevel_modules(self):
         """A view of the multilevel modules, mapping
         ``node_id`` to a tuple of ``module_id``.
@@ -562,8 +475,9 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.multilevel_modules()``.
         """
-        return self._get_multilevel_modules_impl().items()
+        return self.get_multilevel_modules().items()
 
+    @_legacy_reader("result.tree()")
     def get_tree(self, depth_level=1, states=False):
         """A view of the hierarchical tree, iterating
         over the modules as well as the leaf-nodes.
@@ -601,8 +515,9 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.tree(depth, states=states)``.
         """
-        return self._get_tree_impl(depth_level, states)
+        return self._core.iter_tree(depth_level, states)
 
+    @_legacy_reader("result.nodes()")
     def get_nodes(self, depth_level=1, states=False):
         """A view of the nodes in the hierarchical tree, iterating depth first
         from the root.
@@ -640,9 +555,10 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.nodes(depth, states=states)``.
         """
-        return self._get_nodes_impl(depth_level, states)
+        return self._core.iter_leaf_nodes(depth_level, states)
 
     @property
+    @_legacy_reader("result.tree(states=True)")
     def tree(self):
         """A view of the hierarchical tree, iterating
         over the modules as well as the leaf-nodes.
@@ -662,9 +578,10 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.tree(states=True)``.
         """
-        return self._get_tree_impl(depth_level=1, states=True)
+        return self.get_tree(states=True)
 
     @property
+    @_legacy_reader("result.tree(states=False)")
     def physical_tree(self):
         """A view of the hierarchical tree, iterating
         over the modules as well as the leaf-nodes.
@@ -687,9 +604,10 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.tree(states=False)``.
         """
-        return self._get_tree_impl(depth_level=1, states=False)
+        return self.get_tree()
 
     @property
+    @_legacy_reader("result.leaf_modules()")
     def leaf_modules(self):
         """A view of the leaf modules, i.e. the bottom modules containing leaf nodes.
 
@@ -707,9 +625,10 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.leaf_modules()``.
         """
-        return self._leaf_modules_impl()
+        return self._core.iter_leaf_modules()
 
     @property
+    @_legacy_reader("result.nodes(states=True)")
     def nodes(self):
         """A view of the nodes in the hierarchical tree, iterating depth first
         from the root.
@@ -730,9 +649,10 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.nodes(states=True)``.
         """
-        return self._get_nodes_impl(depth_level=1, states=True)
+        return self.get_nodes(states=True)
 
     @property
+    @_legacy_reader("result.nodes(states=False)")
     def physical_nodes(self):
         """A view of the nodes in the hierarchical tree, iterating depth first
         from the root.
@@ -754,8 +674,9 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.nodes(states=False)``.
         """
-        return self._get_nodes_impl(depth_level=1, states=False)
+        return self.get_nodes()
 
+    @_legacy_reader("result.to_dataframe()")
     def get_dataframe(
         self,
         columns: Sequence[str] | None = None,
@@ -832,12 +753,12 @@ class _InfomapResultsMixin:
         if columns is None:
             columns = _DEFAULT_DATAFRAME_COLUMNS
 
-        nodes = self._node_table_impl(depth_level, states)
-        names = self._get_names_impl() if "name" in columns else {}
+        nodes = self._node_table(depth_level, states)
+        names = self._core.getNames() if "name" in columns else {}
         data = [
             [names.get(node_id) or node_id for node_id in nodes.node_id]
             if column == "name"
-            else self._node_column_impl(nodes, column, depth_level, states)
+            else self._node_column(nodes, column, depth_level, states)
             for column in columns
         ]
         # Numbered while the frame is built, since a column can be asked for twice
@@ -845,6 +766,7 @@ class _InfomapResultsMixin:
         dataframe.columns = columns
         return dataframe
 
+    @_legacy_reader("result.to_dataframe()")
     def to_dataframe(
         self,
         columns: Sequence[str] | None = None,
@@ -901,11 +823,11 @@ class _InfomapResultsMixin:
         ]
         # "state_name" falls back to the physical name, so it needs both maps.
         need_names = bool({"name", "state_name"} & set(resolved_columns))
-        names = self._get_names_impl() if need_names else {}
+        names = self._core.getNames() if need_names else {}
         state_names = (
-            self._get_state_names_impl() if "state_name" in resolved_columns else {}
+            self._core.getStateNames() if "state_name" in resolved_columns else {}
         )
-        nodes = self._node_table_impl(level, states)
+        nodes = self._node_table(level, states)
 
         def read(requested, resolved):
             if resolved == "name":
@@ -918,7 +840,7 @@ class _InfomapResultsMixin:
                     )
                 ]
             try:
-                return self._node_column_impl(nodes, resolved, level, states)
+                return self._node_column(nodes, resolved, level, states)
             except AttributeError as exc:
                 raise _unknown_dataframe_column_error(requested) from exc
 
@@ -939,6 +861,7 @@ class _InfomapResultsMixin:
 
         return dataframe
 
+    @_legacy_reader("result.names[node_id]")
     def get_name(self, node_id, default=None):
         """Get the name of a node.
 
@@ -966,8 +889,10 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.names.get(node_id)``.
         """
-        return self._get_name_impl(node_id, default)
+        name = self._core.getName(node_id)
+        return default if name == "" else name
 
+    @_legacy_reader("result.names")
     def get_names(self):
         """Get all node names.
 
@@ -984,9 +909,10 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.names``.
         """
-        return self._get_names_impl()
+        return self._core.getNames()
 
     @property
+    @_legacy_reader("result.names")
     def names(self):
         """Get all node names.
 
@@ -1005,8 +931,9 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.names``.
         """
-        return self._get_names_impl()
+        return self._core.getNames()
 
+    @_legacy_reader("result.state_names")
     def get_state_names(self):
         """Get all state-node names.
 
@@ -1027,9 +954,10 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.state_names``.
         """
-        return self._get_state_names_impl()
+        return self._core.getStateNames()
 
     @property
+    @_legacy_reader("result.state_names")
     def state_names(self):
         """Get all state-node names.
 
@@ -1048,8 +976,9 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.state_names``.
         """
-        return self._get_state_names_impl()
+        return self._core.getStateNames()
 
+    @_legacy_reader("result.links()")
     def get_links(self, data="weight"):
         """A view of the currently assigned links and their weights or flow.
 
@@ -1101,9 +1030,12 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.links(data=data)``.
         """
-        return self._get_links_impl(data)
+        if data not in ("weight", "flow"):
+            raise ValueError('data must be one of "weight" or "flow"')
+        return zip(*self._core.get_link_columns(data != "weight"), strict=True)
 
     @property
+    @_legacy_reader("result.links()")
     def links(self):
         """A view of the currently assigned links and their weights.
 
@@ -1139,9 +1071,10 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.links()``.
         """
-        return self._get_links_impl()
+        return self.get_links()
 
     @property
+    @_legacy_reader('result.links(data="flow")')
     def flow_links(self):
         """A view of the currently assigned links and their flow.
 
@@ -1177,7 +1110,7 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.links(data="flow")``.
         """
-        return self._get_links_impl(data="flow")
+        return self.get_links(data="flow")
 
     @property
     def num_nodes(self):
@@ -1222,6 +1155,7 @@ class _InfomapResultsMixin:
         return self.network.numPhysicalNodes()
 
     @property
+    @_legacy_reader("result.num_top_modules")
     def num_top_modules(self):
         """Get the number of top modules in the tree
 
@@ -1236,6 +1170,7 @@ class _InfomapResultsMixin:
         return self._core.numTopModules()
 
     @property
+    @_legacy_reader("result.num_non_trivial_top_modules")
     def num_non_trivial_top_modules(self):
         """Get the number of non-trivial top modules in the tree
 
@@ -1252,6 +1187,7 @@ class _InfomapResultsMixin:
         return self._core.numNonTrivialTopModules()
 
     @property
+    @_legacy_reader("result.num_leaf_modules")
     def num_leaf_modules(self):
         """Get the number of leaf modules in the tree
 
@@ -1263,8 +1199,9 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.num_leaf_modules``.
         """
-        return self._num_leaf_modules_impl()
+        return sum(1 for _ in self._core.iter_leaf_modules())
 
+    @_legacy_reader("result.effective_num_modules()")
     def get_effective_num_modules(self, depth_level=1):
         """The flow weighted effective number of modules.
 
@@ -1286,9 +1223,10 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.effective_num_modules(depth)``.
         """
-        return self._get_effective_num_modules_impl(depth_level)
+        return self._core.getEffectiveNumModules(depth_level)
 
     @property
+    @_legacy_reader("result.effective_num_top_modules")
     def effective_num_top_modules(self):
         """The flow weighted effective number of top modules.
 
@@ -1302,9 +1240,10 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.effective_num_top_modules``.
         """
-        return self._get_effective_num_modules_impl(depth_level=1)
+        return self.get_effective_num_modules()
 
     @property
+    @_legacy_reader("result.effective_num_leaf_modules")
     def effective_num_leaf_modules(self):
         """The flow weighted effective number of leaf modules.
 
@@ -1318,9 +1257,10 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.effective_num_leaf_modules``.
         """
-        return self._get_effective_num_modules_impl(depth_level=-1)
+        return self.get_effective_num_modules(depth_level=-1)
 
     @property
+    @_legacy_reader("result.num_levels")
     def max_depth(self):
         """Get the max depth of the hierarchical tree.
 
@@ -1332,9 +1272,10 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.num_levels``.
         """
-        return self._max_depth_impl()
+        return self._core.maxTreeDepth()
 
     @property
+    @_legacy_reader("result.num_levels")
     def num_levels(self):
         """Get the max depth of the hierarchical tree.
         Alias of ``max_depth``.
@@ -1351,9 +1292,10 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.num_levels``.
         """
-        return self._max_depth_impl()
+        return self._core.maxTreeDepth()
 
     @property
+    @_legacy_reader("result.have_memory")
     def have_memory(self):
         """Returns true for multilayer and memory networks.
 
@@ -1368,6 +1310,7 @@ class _InfomapResultsMixin:
         return self._core.haveMemory()
 
     @property
+    @_legacy_reader("result.index_codelength")
     def index_codelength(self):
         """Get the two-level index codelength.
 
@@ -1387,6 +1330,7 @@ class _InfomapResultsMixin:
         return self._core.getIndexCodelength()
 
     @property
+    @_legacy_reader("result.module_codelength")
     def module_codelength(self):
         """Get the total codelength of the modules.
 
@@ -1412,6 +1356,7 @@ class _InfomapResultsMixin:
         return self._core.getModuleCodelength()
 
     @property
+    @_legacy_reader("result.one_level_codelength")
     def one_level_codelength(self):
         """Get the one-level codelength.
 
@@ -1430,6 +1375,7 @@ class _InfomapResultsMixin:
         return self._core.getOneLevelCodelength()
 
     @property
+    @_legacy_reader("result.relative_codelength_savings")
     def relative_codelength_savings(self):
         """Get the relative codelength savings.
 
@@ -1457,6 +1403,7 @@ class _InfomapResultsMixin:
         return self._core.getRelativeCodelengthSavings()
 
     @property
+    @_legacy_reader("result.entropy_rate")
     def entropy_rate(self):
         """Get the entropy rate of the network.
 
@@ -1488,6 +1435,7 @@ class _InfomapResultsMixin:
         return self._core.getEntropyRate()
 
     @property
+    @_legacy_reader("result.meta_codelength")
     def meta_codelength(self):
         """Get the meta codelength.
 
@@ -1508,6 +1456,7 @@ class _InfomapResultsMixin:
         return self._core.getMetaCodelength()
 
     @property
+    @_legacy_reader("result.meta_entropy")
     def meta_entropy(self):
         """Get the meta entropy (unweighted by metadata rate).
 
@@ -1524,52 +1473,3 @@ class _InfomapResultsMixin:
             Use ``result = im.run(); result.meta_entropy``.
         """
         return self._core.getMetaCodelength(True)
-
-
-# The legacy result-mirror accessors on the stateful Infomap, mapped to the
-# Result member that replaces each. Kept in step with the docstring
-# ``.. deprecated::`` notes above and with result.py's _LEGACY_ACCESSOR_HINTS
-# (which redirects the same names typed on a Result). The non-deprecated
-# network-info properties (num_nodes, num_links, num_physical_nodes) are
-# intentionally absent -- they stay on the surface.
-_LEGACY_RESULT_ACCESSORS = {
-    "get_modules": "result.modules()",
-    "get_multilevel_modules": "result.multilevel_modules()",
-    "modules": "result.modules()",
-    "multilevel_modules": "result.multilevel_modules()",
-    "get_tree": "result.tree()",
-    "get_nodes": "result.nodes()",
-    "tree": "result.tree(states=True)",
-    "physical_tree": "result.tree(states=False)",
-    "leaf_modules": "result.leaf_modules()",
-    "nodes": "result.nodes(states=True)",
-    "physical_nodes": "result.nodes(states=False)",
-    "get_dataframe": "result.to_dataframe()",
-    "to_dataframe": "result.to_dataframe()",
-    "get_name": "result.names[node_id]",
-    "get_names": "result.names",
-    "names": "result.names",
-    "get_state_names": "result.state_names",
-    "state_names": "result.state_names",
-    "get_links": "result.links()",
-    "links": "result.links()",
-    "flow_links": 'result.links(data="flow")',
-    "num_top_modules": "result.num_top_modules",
-    "num_non_trivial_top_modules": "result.num_non_trivial_top_modules",
-    "num_leaf_modules": "result.num_leaf_modules",
-    "get_effective_num_modules": "result.effective_num_modules()",
-    "effective_num_top_modules": "result.effective_num_top_modules",
-    "effective_num_leaf_modules": "result.effective_num_leaf_modules",
-    "max_depth": "result.num_levels",
-    "num_levels": "result.num_levels",
-    "have_memory": "result.have_memory",
-    "index_codelength": "result.index_codelength",
-    "module_codelength": "result.module_codelength",
-    "one_level_codelength": "result.one_level_codelength",
-    "relative_codelength_savings": "result.relative_codelength_savings",
-    "entropy_rate": "result.entropy_rate",
-    "meta_codelength": "result.meta_codelength",
-    "meta_entropy": "result.meta_entropy",
-}
-
-_install_accessor_deprecations(_InfomapResultsMixin, _LEGACY_RESULT_ACCESSORS)
