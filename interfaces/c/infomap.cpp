@@ -1,12 +1,12 @@
 #include "infomap.h"
 
-#include "Infomap.h"
-#include "core/iterators/InfomapIterator.h"
-#include "network/Network.h"
-#include "network/NetworkColumns.h"
-#include "run/ResultTables.h"
-#include "utils/Features.h"
-#include "utils/Log.h"
+#include "src/Infomap.h"
+#include "src/core/iterators/InfomapIterator.h"
+#include "src/network/Network.h"
+#include "src/network/NetworkColumns.h"
+#include "src/run/ResultTables.h"
+#include "src/utils/Features.h"
+#include "src/utils/Log.h"
 
 #include <algorithm>
 #include <atomic>
@@ -24,11 +24,15 @@
 #include <utility>
 #include <vector>
 
+#ifdef INFOMAP_R
+#include "src/config/ProgramInterface.h" // CleanExit
+#else
 // Both are defined in main.cpp
 namespace infomap {
 int run(const std::string& flags);
 extern InterruptCallback g_runInterruptCallback;
 } // namespace infomap
+#endif
 
 using namespace infomap;
 
@@ -408,6 +412,22 @@ void giveNames(const std::map<unsigned int, std::string>& names, const Answer& a
   answer("name", texts);
 }
 
+void giveLinkResults(const std::vector<LinkResult>& links, const Answer& answer)
+{
+  Ids source, target;
+  Numbers weight, flow;
+  for (const auto& link : links) {
+    source.push_back(link.source);
+    target.push_back(link.target);
+    weight.push_back(link.weight);
+    flow.push_back(link.flow);
+  }
+  answer("source", source);
+  answer("target", target);
+  answer("weight", weight);
+  answer("flow", flow);
+}
+
 void giveSummary(Infomap& im, const Answer& answer)
 {
   const auto s = im.getSummary();
@@ -574,6 +594,7 @@ void getFromEngine(Infomap& im, const std::string& table, Table& in, const Answe
   } else if (table == "entropy_rate") {
     in.done();
     answer("entropy_rate", im.getEntropyRate());
+    answer("max_entropy", im.getMaxEntropy());
   } else if (table == "nodes") {
     const auto nodes = im.getNodeData(level(), flag("states"));
     in.done();
@@ -582,6 +603,9 @@ void getFromEngine(Infomap& im, const std::string& table, Table& in, const Answe
     const bool flow = flag("flow");
     in.done();
     forEachColumn(flow ? linkFlowColumns(im.network(), im.flow()) : linkValueColumns(im.network()), answer);
+  } else if (table == "link_results") {
+    in.done();
+    giveLinkResults(im.getLinkResults(), answer);
   } else if (table == "tree") {
     giveTree(im, in, answer);
   } else if (table == "modules") {
@@ -639,6 +663,7 @@ void getFromNetwork(Network& network, const std::string& table, Table& in, const
     answer("num_links", static_cast<unsigned int>(network.numLinks()));
     answer("bipartite_start_id", static_cast<unsigned int>(network.bipartiteStartId()));
     answer("flow_model_is_set", network.config().flowModelIsSet);
+    answer("have_memory_input", network.haveMemoryInput());
   } else if (table == "have_links_left_out") {
     const double threshold = in.number("weight_threshold", 0);
     const bool noSelfLinks = in.number("no_self_links", 0) != 0;
@@ -664,12 +689,14 @@ bool pollInterrupt(void* data)
   return interrupt->ask(interrupt->context) != 0;
 }
 
+#ifndef INFOMAP_R
 const Interrupt* g_mainInterrupt = nullptr;
 
 bool pollMainInterrupt(void*)
 {
   return g_mainInterrupt != nullptr && g_mainInterrupt->ask != nullptr && g_mainInterrupt->ask(g_mainInterrupt->context) != 0;
 }
+#endif
 
 // Hands over the lines on the thread that called, as Python and R can be called from no other. The
 // lines of other threads wait for the next one there, or for the end of the call.
@@ -810,6 +837,25 @@ int infomap_get(infomap_handle* handle, const char* table, const infomap_column*
   });
 }
 
+#ifdef INFOMAP_R
+// The library in an R package may not write to the standard error or end the process, so errors are
+// given as by the other functions, and not as an exit code
+int infomap_main(const char* arguments, infomap_interrupt interrupt, infomap_emit emit, void* context)
+{
+  return guarded(emit, context, [&](const Answer& answer) {
+    Interrupt poll { interrupt, context };
+    try {
+      Infomap im(Config(arguments, true));
+      if (interrupt != nullptr)
+        im.setInterruptHandler(&pollInterrupt, &poll);
+      im.run();
+    } catch (const CleanExit&) {
+      // --help and the like ask for no run
+    }
+    answer("exit_code", 0u);
+  });
+}
+#else
 int infomap_main(const char* arguments, infomap_interrupt interrupt, infomap_emit emit, void* context)
 {
   return guarded(emit, context, [&](const Answer& answer) {
@@ -825,6 +871,7 @@ int infomap_main(const char* arguments, infomap_interrupt interrupt, infomap_emi
     g_mainInterrupt = nullptr;
   });
 }
+#endif
 
 void infomap_set_log(infomap_log log)
 {

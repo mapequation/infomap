@@ -28,7 +28,7 @@ set -e
 PKG_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # ── 1. Stage sources when not already present ─────────────────────────────────
-if [ ! -f "$PKG_DIR/src/infomap_wrap.cpp" ]; then
+if [ ! -d "$PKG_DIR/src/src" ]; then
   REPO_ROOT="$(cd "$PKG_DIR/../../.." && pwd)"
   SCRIPT="$REPO_ROOT/scripts/stage_r_package.py"
   if [ ! -f "$SCRIPT" ]; then
