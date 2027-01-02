@@ -393,4 +393,5 @@ If a release only partially succeeds:
   Resume from the remaining failed job and keep the published version.
 
 Publish from a local shell only to recover from an incident, and say so in the
-release notes or the issue tracker. `make release-python-pypi` does it for PyPI.
+release notes or the issue tracker. For PyPI, upload the release files with
+`python -m twine upload dist/python/*`.
