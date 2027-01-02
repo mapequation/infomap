@@ -114,14 +114,6 @@ def _weighted_edges(g, weight):
             seen.add(source)
 
 
-def _announce_removed_fields(options, infomap_options):
-    from .._options import _warn_removed_overrides
-
-    _warn_removed_overrides(infomap_options, "init")
-    if isinstance(options, Mapping):
-        _warn_removed_overrides(options, "init")
-
-
 def _state_label_name(label, attribute_name):
     # Decided per node, not from the first label of the graph: a string label
     # is the name, any other label type (an int, a tuple, ...) is not and the
@@ -343,11 +335,11 @@ def find_communities(
         default="layer_id",
     )
     if len(g.nodes) == 0:
-        # No engine is built for an empty graph, so the constructor's merge --
-        # which is where a removed field typed here is normally announced --
-        # never runs. Announce it before returning, so the notice does not
-        # depend on the input's size (#915).
-        _announce_removed_fields(options, infomap_options)
+        # No engine is made for an empty graph, but the options are checked and
+        # warned about all the same.
+        from .._options import _merge_options
+
+        _merge_options(options, infomap_options)
         return []
 
     # The options= carrier goes through as the base configuration and the

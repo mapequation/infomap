@@ -4,7 +4,6 @@ import sys
 import warnings
 from collections import namedtuple
 from collections.abc import Mapping
-from functools import partial
 from typing import Any
 
 # Documented tree-walking iterator/node types returned by ``Infomap.tree`` /
@@ -20,12 +19,10 @@ from ._core import (
     InfomapLeafIteratorPhysical,
     InfomapLeafModuleIterator,
     InfoNode,
-    NetworkInput,
     apply_initial_partition,
 )
 from ._core import build_info as _engine_build_info
 from ._core import run as _cli_run
-from ._logging import apply_engine_log_overrides as _apply_engine_log_overrides
 from ._logging import disable_log, enable_log
 from ._logging import engine_log_routing as _engine_log_routing
 from ._logging import is_routed as _is_log_routed
@@ -48,11 +45,10 @@ from ._options import (
     InfomapOptions,
     Options,
     OutputFormat,
-    _construct_args,
-    _explicit_options,
     _external_stacklevel,
     _merge_options,
     _quote_arg,
+    _typed_keywords,
     _warn_advanced_tier_kwargs,
 )
 from ._results import (
@@ -84,23 +80,6 @@ from .io.scipy import add_scipy_sparse_matrix as _add_scipy_sparse_matrix
 from .io.writers import _InfomapWritersMixin
 from .network import Network
 from .result import Result, TreeNode
-
-
-def _engine_args(args, log_options, rendered):
-    """The arguments every engine of an instance is made with."""
-    # In routed log mode (handlers on the "infomap" logger), logging is the
-    # emission control, whatever ``silent`` says.
-    return _construct_args(args, **_apply_engine_log_overrides(log_options)) + rendered
-
-
-def _package_construct_args():
-    if __package__ is None:
-        return _construct_args
-    package_module = sys.modules.get(__package__)
-    if package_module is None:
-        return _construct_args
-    return getattr(package_module, "_construct_args", _construct_args)
-
 
 MultilayerNode = namedtuple("MultilayerNode", "layer_id, node_id")
 
@@ -208,23 +187,12 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
     For more examples, see :doc:`/quickstart` and :doc:`/examples/index`.
     """
 
-    def _init_from_options(self, args, options):
+    def _init_from_options(self, args, options, given):
         _warn_inert_output_options(options, args, engine_emits=options.silent is False)
         # The configuration this instance was built with, kept so a program can
         # log it without a manifest-file round trip (#1026); see `options`.
         self._options = options
-        # Without a reference to self: a cycle would keep the engine until a
-        # full garbage collection.
-        log_options = {
-            "silent": options.silent,
-            "verbosity_level": options.verbosity_level,
-        }
-        # Rendered once, as some options warn when they are
-        rendered = _package_construct_args()(
-            **{**options.to_kwargs(), "silent": False, "verbosity_level": 1}
-        )
-        engine_args = partial(_engine_args, args, log_options, rendered)
-        self._network = Network._with_input(NetworkInput(engine_args()), engine_args)
+        self._network = Network._with_options(args, given)
         self._input = self._network._input
         self._partition = {}
         self.node_id_to_label = {}
@@ -277,7 +245,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         trial_results: str | os.PathLike[str] | None = None,
         no_final_output: bool = False,
         verbosity_level: int = 1,
-        silent: bool = True,
+        silent: bool = _UNSET,
         pretty: bool | None = None,
         two_level: bool = _UNSET,
         flow_model: FlowModel | None = None,
@@ -598,7 +566,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         silent : bool, optional
             Suppress console output. The Python API is already quiet by default; to see
             the engine log, use infomap.enable_log() rather than this flag. The
-            command-line interface is unaffected.
+            command-line interface is unaffected (default True).
 
             .. deprecated:: 2.15
                 This keyword leaves the ``Infomap`` signature in 3.0. The Python API is
@@ -944,9 +912,9 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
                 TYPED_PARAMETER_WARNING,
                 stacklevel=_external_stacklevel(),
             )
-        _warn_advanced_tier_kwargs(locals(), "init")
-        options = _merge_options(options, _explicit_options(locals(), "init"), "init")
-        self._init_from_options(args, options)
+        _warn_advanced_tier_kwargs(locals())
+        merged, given = _merge_options(options, _typed_keywords(locals()))
+        self._init_from_options(args, merged, given)
 
     def run(
         self,
@@ -984,7 +952,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         trial_results: str | os.PathLike[str] | None = None,
         no_final_output: bool = False,
         verbosity_level: int = 1,
-        silent: bool = False,
+        silent: bool = _UNSET,
         pretty: bool | None = None,
         two_level: bool = _UNSET,
         flow_model: FlowModel | None = None,
@@ -1046,8 +1014,8 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         reference. Reuse a saved configuration by passing
         :func:`infomap.run` an ``options=`` carrier.
 
-        Boolean flags default to off here and render only when set; a
-        flag chosen at construction stays in effect for every run.
+        An option given here replaces the one given at construction, for this
+        run only. Other options keep the values from there.
 
         Parameters
         ----------
@@ -1076,9 +1044,9 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
                 TYPED_PARAMETER_WARNING,
                 stacklevel=_external_stacklevel(),
             )
-        _warn_advanced_tier_kwargs(locals(), "run")
-        options = _merge_options(options, _explicit_options(locals(), "run"), "run")
-        return self._run_from_options(args, initial_partition, options)
+        _warn_advanced_tier_kwargs(locals())
+        merged, given = _merge_options(options, _typed_keywords(locals()))
+        return self._run_from_options(args, initial_partition, merged, given)
 
     # === END generated ===
 
@@ -2308,21 +2276,19 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
     @initial_partition.setter
     def initial_partition(self, module_ids):
         # Set on an engine here as well, so that a bad value fails where it is given
-        self._partition = apply_initial_partition(
-            Core(self._network._engine_args(), self._input), module_ids
-        )
+        self._partition = apply_initial_partition(self._network._new_core(), module_ids)
 
-    def _run_from_options(self, args, initial_partition, options):
+    def _run_from_options(self, args, initial_partition, options, given):
         _warn_inert_output_options(
             options,
             args,
-            # An engine that was made --silent is so in its run as well
-            engine_emits=_is_log_routed() or self._options.silent is False,
+            engine_emits=_is_log_routed()
+            or given.get("silent", self._options.silent) is False,
         )
         if initial_partition is None:
             initial_partition = self._partition
         return self._network._run(
-            options, args, initial_partition, self.node_id_to_label
+            args, options, given, initial_partition, self.node_id_to_label
         )
 
     def run_with_options(self, options, *, args=None, initial_partition=None):

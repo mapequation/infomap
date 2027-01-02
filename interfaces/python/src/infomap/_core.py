@@ -63,30 +63,18 @@ class NetworkInput:
         # conflicts) are thrown while the network parses ``args``.
         with _translate_engine_errors():
             self.network = _Network(args)
-        # Flow model an input adapter resolved from the input itself (a
-        # directed graph object, an explicit ``directed=`` on the matrix and
-        # edge-index adapters). Recorded rather than set on the engine: see
-        # note_inferred_flow_model.
-        self.inferred_flow_model: str | None = None
+        # Option values that the input stands for, such as the flow model of a
+        # directed graph. They come first in the arguments of an engine, whose
+        # last value of an option applies, so what the caller sets always wins.
+        self.option_defaults: dict[str, Any] = {}
 
     def note_inferred_flow_model(self, flow_model: str) -> None:
         """Record a flow model that an input adapter resolved from the input.
 
-        Setting it on the engine directly does not survive a run: options reach
-        the engine as a rendered argument string that it re-parses into a fresh
-        config, so anything configured outside that string is dropped as soon as
-        the string changes -- which any per-run keyword does. The recorded value
-        is instead rendered into the arguments of every run
-        (``_args_after_input_defaults``).
-
-        Explicit configuration wins. Nothing is recorded for the network of an
-        engine that was constructed with a flow model, and the first inference
-        wins over a later one so a second adapter call cannot silently change
+        The first one stays, so that a second adapter call cannot silently change
         the model.
         """
-        if self.network.flowModelIsSet() or self.inferred_flow_model is not None:
-            return
-        self.inferred_flow_model = flow_model
+        self.option_defaults.setdefault("flow_model", flow_model)
 
     def __getattr__(self, name: str) -> Any:
         # As in Core
@@ -158,27 +146,6 @@ class Core:
         if name == "_im":
             raise AttributeError(name)
         return getattr(self._im, name)
-
-
-def _args_after_input_defaults(network_input: Any, args: str | None, **defaults):
-    """Put the option values that the input stands for before the run's ``args``.
-
-    Shared by ``Infomap.run`` and ``Network.run``. The values are the flow model
-    that an adapter inferred (``NetworkInput.note_inferred_flow_model``) and
-    ``defaults``. The engine lets the last value of an option apply, and the
-    options of the run are rendered after ``args``, so what the caller sets
-    always wins, in ``args`` as well as in an option.
-    """
-    if network_input.inferred_flow_model is not None:
-        defaults["flow_model"] = network_input.inferred_flow_model
-    if not defaults:
-        return args
-    from ._options import _construct_args
-
-    # silent=False renders no flag: whether the run is silent is not for the
-    # input to say.
-    rendered = _construct_args(silent=False, **defaults).strip()
-    return f"{rendered} {args}" if args else rendered
 
 
 def apply_initial_partition(core: Any, module_ids) -> dict:

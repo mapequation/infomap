@@ -756,52 +756,33 @@ def test_options_carrier_through_the_igraph_finder_is_not_re_announced():
 
 
 @pytest.mark.fast
-def test_run_context_default_decides_what_counts_as_typed():
-    """On an instance, run(silent=True) is a real choice (the run context's no-op
-    default is False) and is announced; run(silent=False) restates that default
-    and is not. Mirrors the signature route this replaces for removed fields."""
-    im = _two_triangles()
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        im.run(silent=True)
-    assert len([m for m in _pending(records) if "'silent'" in m]) == 1
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        im.run(silent=False)
-    assert _pending(records) == []
-
-
-@pytest.mark.fast
-def test_functional_run_on_an_instance_uses_the_run_context():
-    """run(im, silent=True) agrees with im.run(silent=True): on an existing
-    Infomap or Network a bare keyword is a run-context override, where the
-    no-op default of a flag is False, so True is the typed choice and False is
-    not. A mapping carrier stays a full Options, announced against the
-    dataclass defaults, as on im.run(options=mapping)."""
+def test_every_entry_point_announces_a_removed_keyword_alike():
+    """A removed field is announced when it is set to something else than its
+    default, whether on an instance, a network or links, as a keyword or in a
+    mapping."""
     from infomap import Network
 
     im = _two_triangles()
     net = Network().add_links([(0, 1), (1, 2), (2, 0)])
-    for instance in (im, net):
-        with warnings.catch_warnings(record=True) as records:
-            warnings.simplefilter("always")
-            run(instance, silent=True, seed=1)
-        assert len([m for m in _pending(records) if "'silent'" in m]) == 1
-        with warnings.catch_warnings(record=True) as records:
-            warnings.simplefilter("always")
-            run(instance, silent=False, seed=1)
-        assert _pending(records) == []
-        with warnings.catch_warnings(record=True) as records:
-            warnings.simplefilter("always")
-            run(instance, options={"silent": False, "seed": 1})
-        assert len([m for m in _pending(records) if "'silent'" in m]) == 1
-
-    # And the direct route it mirrors, for the record.
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        im.run(silent=False)
-        im.run(options={"seed": 1})
-    assert _pending(records) == []
+    links = [(0, 1), (1, 2), (2, 0)]
+    calls = [im.run, net.run]
+    calls += [
+        lambda instance=instance, **options: run(instance, **options)
+        for instance in (im, net, links)
+    ]
+    for call in calls:
+        for given, times in (
+            ({"silent": False}, 1),
+            ({"options": {"silent": False}}, 1),
+            ({"silent": True}, 0),
+            ({"options": {"seed": 1}}, 0),
+            ({"options": {"silent": False}, "silent": False}, 1),
+        ):
+            with warnings.catch_warnings(record=True) as records:
+                warnings.simplefilter("always")
+                call(**given)
+            announced = [m for m in _pending(records) if "'silent'" in m]
+            assert len(announced) == times, given
 
 
 @pytest.mark.fast

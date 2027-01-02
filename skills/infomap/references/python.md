@@ -32,7 +32,7 @@ result = infomap.run(
 
 Prefer `infomap.run(g, options=Options(regularized=True))` when you reuse the configuration across runs or want it validated up front; a bare `infomap.run(g, regularized=True)` is fine for a one-off.
 
-The stateful `Infomap()` and `Infomap.run()` accept the `options=` carrier as well, not just `infomap.run()` and `Network.run()` — for example `im.run(options=Options(regularized=True))` — so the stateful builder has the same warning-free path (a bare keyword set to a non-default value still overrides the carrier).
+The stateful `Infomap()` and `Infomap.run()` accept the `options=` carrier as well, not just `infomap.run()` and `Network.run()` — for example `im.run(options=Options(regularized=True))` — so the stateful builder has the same warning-free path (a bare keyword set to a non-default value still overrides the carrier). What is given to `run()` replaces what was given to `Infomap()`, for that run only.
 
 `directed` is a direct engine kwarg only for graph, file, and link-iterable inputs. For a SciPy sparse matrix or a `(2, E)` edge index it names the *input adapter's* orientation, so `infomap.run(A, directed=True)` raises `TypeError`. Build the network explicitly with `Network.from_scipy_sparse_matrix(A, directed=True)` / `Network.from_edge_index(ei, directed=True)`, or pass `options=Options(flow_model="directed")`.
 

@@ -1,5 +1,5 @@
 # version line ignored
-# ./Infomap  --silent --flow-model precomputed
+# ./Infomap --silent --flow-model precomputed --seed 123 --num-trials 1
 *Vertices
 #id name flow
 1 "A" 0.1

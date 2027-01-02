@@ -20,6 +20,7 @@ import warnings
 
 import pytest
 from infomap import Infomap, Options, disable_log, enable_log, run
+from infomap._bindings import Network as EngineNetwork
 from infomap._logging import _sync_engine_routing
 
 # These tests drive the engine log -> Python logging routing, deliberately
@@ -367,11 +368,11 @@ class TestRejectedArgumentStaysQuiet:
         # The parser accepts --no-silent and lets the last occurrence win, so the
         # pre-parse read has to do the same or the two disagree.
         with pytest.raises(Exception, match="Unrecognized option"):
-            Infomap(args="--silent --no-silent --bogus-flag", silent=False)
+            EngineNetwork("--silent --no-silent --bogus-flag")
         assert "Infomap version" in _engine_stdout(capfd)
 
         with pytest.raises(Exception, match="Unrecognized option"):
-            Infomap(args="--no-silent --silent --bogus-flag", silent=False)
+            EngineNetwork("--no-silent --silent --bogus-flag")
         assert _engine_stdout(capfd) == ""
 
     def test_a_value_that_looks_like_the_flag_is_a_known_limitation(self, capfd):
@@ -381,7 +382,7 @@ class TestRejectedArgumentStaysQuiet:
         # the documented behaviour rather than left to be discovered -- the whole
         # cost is a missing banner in a run whose out-name is literally "--silent".
         with pytest.raises(Exception, match="Unrecognized option"):
-            Infomap(args="--out-name --silent --bogus-flag", silent=False)
+            EngineNetwork("--out-name --silent --bogus-flag")
         assert _engine_stdout(capfd) == ""
 
     def test_a_previous_silent_run_does_not_mute_a_later_rejection(self, capfd):

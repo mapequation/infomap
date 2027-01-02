@@ -24,10 +24,9 @@ from typing import TYPE_CHECKING, Any
 from ._core import (
     Core,
     NetworkInput,
-    _args_after_input_defaults,
     apply_initial_partition,
 )
-from ._logging import apply_engine_log_overrides as _apply_engine_log_overrides
+from ._logging import engine_log_options as _engine_log_options
 from ._logging import engine_log_routing as _engine_log_routing
 from ._network_input import LINKS as _LINKS
 from ._network_input import MULTILAYER_INTER_LINKS as _MULTILAYER_INTER_LINKS
@@ -39,13 +38,14 @@ from ._network_input import add_nodes as _add_nodes
 from ._network_input import add_state_nodes as _add_state_nodes
 from ._network_input import set_meta_data as _set_meta_data
 from ._network_input import set_names as _set_names
+from ._options import _join_args, _merge_options, _not_replaced, _render_args
 from ._renamed import renamed_keyword as _renamed_keyword
 from ._run import _UNSET
 from .errors import NetworkParseError, _translate_engine_errors
 from .io.writers import _NetworkWritersMixin
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Mapping
 
     import igraph  # pyright: ignore[reportMissingImports]  # optional dep, no stubs
     import networkx
@@ -109,68 +109,86 @@ class Network(_NetworkWritersMixin):
     node_id_to_label: dict[int, Any]
 
     def __init__(self) -> None:
-        args = "--no-file-output"
-        self._set_up(NetworkInput(f"--silent {args}"), lambda: args)
+        self._set_up("--no-file-output", {})
 
     @classmethod
-    def _with_input(
-        cls, network_input: NetworkInput, engine_args: Callable[[], str]
-    ) -> Network:
-        """A network whose engines are made with ``engine_args()``."""
+    def _with_options(cls, args: str | None, given: dict[str, Any]) -> Network:
+        """A network whose engines all have these arguments and options."""
         net = cls.__new__(cls)
-        net._set_up(network_input, engine_args)
+        net._set_up(args, given)
         return net
 
-    def _set_up(
-        self, network_input: NetworkInput, engine_args: Callable[[], str]
-    ) -> None:
-        self._input = network_input
-        # What every engine on this network is made with, before the options of
-        # the run. A call, because logging can be configured between two runs.
-        self._engine_args = engine_args
+    def _set_up(self, args: str | None, given: dict[str, Any]) -> None:
+        self._args = args
+        self._given = {"silent": True, **given}
+        log_options = _engine_log_options(given.get("verbosity_level", 1))
+        self._input = NetworkInput(
+            _join_args(args, _render_args({**self._given, **log_options}))
+        )
         # Always present so attribute access never raises; the graph-library
         # constructors replace it with the id->label mapping they build.
         self.node_id_to_label = {}
-        # Option values that the constructed input stands for, used where a run
-        # leaves the option at the engine's default.
-        self._run_defaults: dict[str, Any] = {}
         # The engine and the Result of the latest run
         self._latest_core: Core | None = None
         self._result: Result | None = None
+
+    def _new_core(
+        self, args: str | None = None, given: Mapping[str, Any] | None = None
+    ) -> Core:
+        """An engine with the options of this network, and after them a run's.
+
+        The one place where options from different sources meet. An option is
+        written where it was given last, and the engine lets the last value apply
+        to what is in ``args``.
+        """
+        given = dict(given or {})
+        verbosity_level = {**self._given, **given}.get("verbosity_level", 1)
+        # A call each time, as logging can be configured between two runs
+        given.update(_engine_log_options(verbosity_level))
+        return Core(
+            _join_args(
+                _render_args(self._input.option_defaults),
+                self._args,
+                _render_args(_not_replaced(self._given, given)),
+                args,
+                _render_args(given),
+            ),
+            self._input,
+        )
 
     @property
     def _core(self) -> Core:
         """The engine of the latest run, or one that has not run."""
         if self._latest_core is None:
-            self._latest_core = Core(self._engine_args(), self._input)
+            self._latest_core = self._new_core()
         return self._latest_core
 
     def _writer_core(self) -> Core:
         return self._core
 
     def _run(
-        self, options: Options, args: str | None, initial_partition, labels
+        self,
+        args: str | None,
+        options: Options,
+        given: Mapping[str, Any],
+        initial_partition,
+        labels,
     ) -> Result:
         """One run, on an engine of its own. For :class:`Infomap` too."""
-        from ._facade import _package_construct_args
         from ._run import _warn_links_not_left_out
         from .result import Result
 
         _warn_links_not_left_out(options, self._input)
-        args = _args_after_input_defaults(self._input, args, **self._run_defaults)
-        args = _package_construct_args()(
-            args, **_apply_engine_log_overrides(options.to_kwargs())
-        )
         # Frees the previous tree first, unless the caller still has its Result
         self._result = self._latest_core = None
-        core = Core(self._engine_args(), self._input)
+        core = self._new_core(args, given)
         if initial_partition:
             apply_initial_partition(core, initial_partition)
         # classify=True: the engine reads auxiliary input (cluster_data,
         # meta_data) at run time, so input failures surfacing here become
         # NetworkParseError; everything else is InfomapError.
         with _engine_log_routing(), _translate_engine_errors(classify=True):
-            core.run(args)
+            core.run("")
         self._result, self._latest_core = Result(core, labels), core
         return self._result
 
@@ -547,7 +565,7 @@ class Network(_NetworkWritersMixin):
         net.node_id_to_label = _add_hyperedges(
             net, hyperedges, weights=weights, lazy=lazy
         )
-        net._run_defaults = {"multilayer_relax_rate": 1.0, "to_nodes": True}
+        net._input.option_defaults.update(multilayer_relax_rate=1.0, to_nodes=True)
         return net
 
     # ----------------------------------------
@@ -599,28 +617,8 @@ class Network(_NetworkWritersMixin):
         Result
             An immutable snapshot of the run.
         """
-        from ._options import (
-            Options,
-            _internal_construction,
-            _warn_removed_overrides,
-        )
         from ._run import _warn_inert_output_options
 
-        if options is None:
-            resolved = Options()
-        elif isinstance(options, Options):
-            resolved = options
-        else:
-            resolved = Options(**dict(options))
-
-        # Advanced engine options passed as bare keywords forward to Options
-        # (the canonical carrier), matching infomap.run(); this convenience
-        # front door does not deprecate them.
-        # The five common-tier keywords mirror infomap.run()/Infomap.run(): a
-        # supplied value overrides the options carrier; an unset one defers to
-        # it. Advanced-tier overrides win over the carrier too. replace()
-        # re-validates through Options.__post_init__ (unknown key -> TypeError
-        # with a suggestion, out-of-range -> ValueError).
         common = {
             name: value
             for name, value in (
@@ -632,19 +630,11 @@ class Network(_NetworkWritersMixin):
             )
             if value is not _UNSET
         }
-        if common or overrides:
-            # The mapping branch above announces a removed field where it is
-            # converted; bare overrides build no Options of their own, so they
-            # are announced here (run context, like Infomap.run()). Merging
-            # them is then plumbing.
-            _warn_removed_overrides(overrides, "run")
-            with _internal_construction():
-                resolved = resolved.replace(**{**common, **overrides})
-
-        _warn_inert_output_options(
-            resolved, args, engine_emits=resolved.silent is False
-        )
-        return self._run(resolved, args, initial_partition, self.node_id_to_label)
+        # Advanced engine options passed as bare keywords are no deprecation here,
+        # as in infomap.run().
+        merged, given = _merge_options(options, {**overrides, **common})
+        _warn_inert_output_options(merged, args, engine_emits=merged.silent is False)
+        return self._run(args, merged, given, initial_partition, self.node_id_to_label)
 
     # ----------------------------------------
     # Input
