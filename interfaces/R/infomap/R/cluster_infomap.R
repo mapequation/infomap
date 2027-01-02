@@ -57,6 +57,8 @@
 #'   summary fields. `modules` has one top module id per node, or per vertex
 #'   for an igraph graph, keyed like `initial_partition`, so it can be passed
 #'   back as one.
+#'   All fields can be saved with `saveRDS()` except `model`, the [Infomap()]
+#'   object, which works only in the R process that created it.
 #'
 #' @examples
 #' edges <- data.frame(
