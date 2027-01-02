@@ -62,8 +62,8 @@ InfomapClass <- R6::R6Class(
     #' @param opts Optional options list from [infomap_options()].
     #' @param ... Named option overrides forwarded to [infomap_options()].
     initialize = function(args = NULL, opts = NULL, ...) {
-      opts <- .resolve_options(opts, list(...))
-      private$.cli <- construct_args(args, opts)
+      private$.given <- .given_options(opts, list(...))
+      private$.cli <- .join_args(args, .render_args(private$.given))
       private$.swig <- InfomapWrapper(private$.cli)
       private$.network <- .network_of(private$.swig)
       invisible(self)
@@ -378,8 +378,11 @@ InfomapClass <- R6::R6Class(
 
     #' @description Run Infomap.
     #' @param args Optional raw CLI argument string for this run only.
-    #' @param opts Optional [infomap_options()] result for this run only.
-    #' @param ... Named option overrides for this run only.
+    #' @param opts Optional [infomap_options()] result for this run only. What is
+    #'   at its default there leaves the option of the instance as it is.
+    #' @param ... Named options for this run only. They replace those the instance
+    #'   was made with, also by a default, as in `num_trials = 1L`. `NULL` leaves
+    #'   the option as it is.
     #' @param initial_partition Optional partition for this run: where the
     #'   optimizer starts, or, with `no_infomap = TRUE`, the partition whose
     #'   codelength is calculated. Give a named integer vector of module ids
@@ -394,8 +397,9 @@ InfomapClass <- R6::R6Class(
     #'   the run starts. [cluster_infomap()] also takes igraph membership
     #'   vectors, keyed by vertex name.
     run = function(args = NULL, opts = NULL, ..., initial_partition = NULL) {
-      opts <- .resolve_options(opts, list(...))
-      cli <- construct_args(args, opts)
+      given <- .given_options(opts, list(...))
+      # The engine puts these after the arguments of the constructor.
+      cli <- .join_args(args, .render_args(given, replaced = private$.given))
       # As in Python: a directed graph from add_igraph() makes the run
       # directed, unless a flow model is set at construction or here.
       if (
@@ -1001,6 +1005,7 @@ InfomapClass <- R6::R6Class(
   private = list(
     .swig = NULL,
     .network = NULL,
+    .given = NULL,
     .cli = NULL,
     .directed_from_igraph = FALSE,
     .igraph_vcount = NULL,

@@ -38,20 +38,6 @@
   .as_level(depth_level, "depth_level")
 }
 
-# The options of one call: `opts`, or the defaults, with the named arguments in
-# `overrides` on top.
-.resolve_options <- function(opts, overrides) {
-  if (is.null(opts)) {
-    return(do.call(infomap_options, overrides))
-  }
-  # Refuses a name that is not an option, as without `opts`.
-  do.call(infomap_options, overrides)
-  for (name in names(overrides)) {
-    opts[[name]] <- overrides[[name]]
-  }
-  opts
-}
-
 # The value `by_id` (a vector named by id) holds for each of `ids`, NA where it
 # holds none. The SWIG getters return such vectors, one per C++ call.
 #' @noRd
