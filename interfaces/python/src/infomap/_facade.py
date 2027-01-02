@@ -4,13 +4,13 @@ import sys
 import warnings
 from collections import namedtuple
 from collections.abc import Mapping
-from typing import Any
 
 # Documented tree-walking iterator/node types returned by ``Infomap.tree`` /
 # ``leaf_modules`` / the physical variants (source/api/iterators.rst). Surfaced
 # at the package top level so ``from infomap import InfoNode`` and
 # ``isinstance(node, infomap.InfomapIterator)`` keep working. Reached through the
 # ``_core`` boundary, never ``_swig``/``_bindings`` directly.
+from ._builder import _NetworkBuilder
 from ._core import (
     Core,
     InfomapIterator,
@@ -24,18 +24,7 @@ from ._core import (
 from ._core import build_info as _engine_build_info
 from ._core import run as _cli_run
 from ._logging import disable_log, enable_log
-from ._logging import engine_log_routing as _engine_log_routing
 from ._logging import is_routed as _is_log_routed
-from ._network_input import LINKS as _LINKS
-from ._network_input import MULTILAYER_INTER_LINKS as _MULTILAYER_INTER_LINKS
-from ._network_input import MULTILAYER_INTRA_LINKS as _MULTILAYER_INTRA_LINKS
-from ._network_input import MULTILAYER_LINKS as _MULTILAYER_LINKS
-from ._network_input import add_link as _add_link
-from ._network_input import add_links as _add_links
-from ._network_input import add_nodes as _add_nodes
-from ._network_input import add_state_nodes as _add_state_nodes
-from ._network_input import set_meta_data as _set_meta_data
-from ._network_input import set_names as _set_names
 from ._options import (
     _UNSET,
     TYPED_PARAMETER_WARNING,
@@ -69,7 +58,6 @@ from ._summary import (
 from ._summary import (
     summary_data as _summary_data,
 )
-from .errors import NetworkParseError, _translate_engine_errors
 from .io.edge_index import add_edge_index as _add_edge_index
 from .io.export import to_igraph, to_networkx
 from .io.igraph import add_igraph_graph as _add_igraph_graph
@@ -113,7 +101,7 @@ __all__ = [
 ]
 
 
-class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
+class Infomap(_NetworkBuilder, _InfomapResultsMixin, _InfomapWritersMixin):
     """The stateful entry point to the algorithm: build a network with the
     ``add_*`` verbs, then call :meth:`run` to get an immutable
     :class:`~infomap.Result`. Internally it composes a :class:`~infomap.Network`
@@ -142,10 +130,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
     :class:`~infomap.Result`:
 
     >>> from infomap import Infomap
-    >>> im = Infomap()
-    >>> im.add_node(1)
-    >>> im.add_node(2)
-    >>> im.add_link(1, 2)
+    >>> im = Infomap().add_node(1).add_node(2).add_link(1, 2)
     >>> result = im.run()
     >>> result.codelength
     1.0
@@ -166,8 +151,10 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
     or :meth:`Result.nodes` (per-node views):
 
     >>> from infomap import Infomap
-    >>> im = Infomap()
-    >>> im.add_links(((1, 2), (1, 3), (2, 3), (4, 5), (4, 6), (5, 6), (3, 4)))
+    >>> im = (
+    ...     Infomap()
+    ...     .add_links(((1, 2), (1, 3), (2, 3), (4, 5), (4, 6), (5, 6), (3, 4)))
+    ... )
     >>> result = im.run()
     >>> for node_id, module_id in sorted(result.modules().items()):
     ...     print(node_id, module_id)
@@ -1119,7 +1106,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             "use Network.from_scipy_sparse_matrix() or infomap.run(matrix) instead.",
         )
         im = cls(args=args, **infomap_options)
-        im._add_scipy_sparse_matrix_impl(
+        im.add_scipy_sparse_matrix(
             A,
             directed=directed,
             weighted=weighted,
@@ -1149,7 +1136,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             "use Network.from_edge_index() or infomap.run(edge_index) instead.",
         )
         im = cls(args=args, **infomap_options)
-        im._add_edge_index_impl(
+        im.add_edge_index(
             edge_index,
             edge_weight=edge_weight,
             num_nodes=num_nodes,
@@ -1161,303 +1148,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
     # ----------------------------------------
     # Input
     # ----------------------------------------
-
-    def read_file(
-        self, filename: str | os.PathLike[str], accumulate: bool = True
-    ) -> None:
-        """Read network data from file.
-
-        Parameters
-        ----------
-        filename : str or os.PathLike
-        accumulate : bool, optional
-            If the network data should be accumulated to already added
-            nodes and links. Default ``True``.
-
-        Raises
-        ------
-        NetworkParseError
-            If the file cannot be opened or its content cannot be parsed.
-        """
-        with _engine_log_routing(), _translate_engine_errors(NetworkParseError):
-            self._input.readInputData(os.fsdecode(filename), accumulate)
-
-    def add_node(
-        self,
-        node_id: int,
-        name: str | None = None,
-        teleportation_weight: float | None = None,
-    ) -> None:
-        """Add a node.
-
-        See Also
-        --------
-        set_name
-        add_nodes
-
-        Parameters
-        ----------
-        node_id : int
-        name : str, optional
-        teleportation_weight : float, optional
-            Node weight, used by ``to_nodes`` teleportation and by
-            ``use_node_weights_as_flow``. A weight read later from a file for
-            the same node replaces it.
-        """
-        _add_nodes(self._input, [(node_id, name, teleportation_weight)])
-
-    def add_nodes(self, nodes: Any) -> None:
-        """Add nodes.
-
-        See Also
-        --------
-        add_node
-
-        Examples
-        --------
-        Add nodes
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> im.add_nodes(range(4))
-
-
-        Add named nodes
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> nodes = (
-        ...     (1, "Node 1"),
-        ...     (2, "Node 2"),
-        ...     (3, "Node 3")
-        ... )
-        >>> im.add_nodes(nodes)
-        >>> im.names
-        {1: 'Node 1', 2: 'Node 2', 3: 'Node 3'}
-
-
-        Add named nodes with teleportation weights
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> nodes = (
-        ...     (1, "Node 1", 0.5),
-        ...     (2, "Node 2", 0.2),
-        ...     (3, "Node 3", 0.8)
-        ... )
-        >>> im.add_nodes(nodes)
-        >>> im.names
-        {1: 'Node 1', 2: 'Node 2', 3: 'Node 3'}
-
-        Add named nodes using dict
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> nodes = {
-        ...     1: "Node 1",
-        ...     2: "Node 2",
-        ...     3: "Node 3"
-        ... }
-        >>> im.add_nodes(nodes)
-        >>> im.names
-        {1: 'Node 1', 2: 'Node 2', 3: 'Node 3'}
-
-
-        Add named nodes with teleportation weights using dict
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> nodes = {
-        ...     1: ("Node 1", 0.5),
-        ...     2: ("Node 2", 0.2),
-        ...     3: ("Node 3", 0.8)
-        ... }
-        >>> im.add_nodes(nodes)
-        >>> im.names
-        {1: 'Node 1', 2: 'Node 2', 3: 'Node 3'}
-
-
-        Parameters
-        ----------
-        nodes : iterable of tuples or iterable of int or dict
-            Iterable of tuples on the form
-            ``(node_id, [name], [teleportation_weight])``.
-        """
-        _add_nodes(self._input, nodes)
-
-    def add_state_node(
-        self,
-        state_id: int,
-        node_id: int,
-        name: str | None = None,
-        teleportation_weight: float | None = None,
-    ) -> None:
-        """Add a state node.
-
-        Notes
-        -----
-        If a physical node with id node_id does not exist, it will be created.
-        If you want to name the physical node, use ``set_name``.
-
-        Parameters
-        ----------
-        state_id : int
-        node_id : int
-            Id of the physical node the state node should be added to.
-        name : str, optional
-            Name of the state node itself, as opposed to the physical node.
-        teleportation_weight : float, optional
-            State node weight, as the third field of a ``*States`` line: used
-            by ``to_nodes`` teleportation and by ``use_node_weights_as_flow``.
-        """
-        _add_state_nodes(self._input, [(state_id, node_id, name, teleportation_weight)])
-
-    def add_state_nodes(self, state_nodes: Any) -> None:
-        """Add state nodes.
-
-        See Also
-        --------
-        add_state_node
-
-        Examples
-        --------
-        With tuples
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> states = (
-        ...     (1, 1),
-        ...     (2, 1),
-        ...     (3, 2)
-        ... )
-        >>> im.add_state_nodes(states)
-
-
-        With dict
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> states = {
-        ...     1: 1,
-        ...     2: 1,
-        ...     3: 2
-        ... }
-        >>> im.add_state_nodes(states)
-
-
-        Parameters
-        ----------
-        state_nodes : iterable of tuples or dict of int: int
-            Iterable of tuples of the form ``(state_id, node_id)``,
-            ``(state_id, node_id, name)`` or
-            ``(state_id, node_id, name, teleportation_weight)``, or dict of
-            the form ``{state_id: node_id}``.
-        """
-        _add_state_nodes(self._input, state_nodes)
-
-    def set_name(self, node_id: int, name: str | None) -> None:
-        """Set the name of a node.
-
-        Parameters
-        ----------
-        node_id : int
-        name : str
-        """
-        _set_names(self._input, [(node_id, name)])
-
-    def set_names(self, names: Any) -> None:
-        """Set names to several nodes at once.
-
-        Examples
-        --------
-        With tuples
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> names = (
-        ...     (1, "Node 1"),
-        ...     (2, "Node 2")
-        ... )
-        >>> im.set_names(names)
-        >>> im.names
-        {1: 'Node 1', 2: 'Node 2'}
-
-
-        With dict
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> names = {
-        ...     1: "Node 1",
-        ...     2: "Node 2"
-        ... }
-        >>> im.set_names(names)
-        >>> im.names
-        {1: 'Node 1', 2: 'Node 2'}
-
-
-        See Also
-        --------
-        set_name, names
-
-        Parameters
-        ----------
-        names : iterable of tuples or dict of int: str
-            Iterable of tuples on the form ``(node_id, name)``
-            or dict of the form ``{node_id: name}``.
-        """
-        _set_names(self._input, names)
-
-    def add_link(self, source_id: int, target_id: int, weight: float = 1.0) -> None:
-        """Add a link.
-
-        Notes
-        -----
-        If the source or target nodes does not exist, they will be created.
-
-        See Also
-        --------
-        remove_link
-
-        Parameters
-        ----------
-        source_id : int
-        target_id : int
-        weight : float, optional
-        """
-        _add_link(self._input, source_id, target_id, weight)
-
-    def add_links(self, links: Any) -> None:
-        """Add several links.
-
-        Examples
-        --------
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> links = (
-        ...     (1, 2),
-        ...     (1, 3)
-        ... )
-        >>> im.add_links(links)
-        >>> import numpy as np
-        >>> im.add_links(np.array([[2, 3, 1.0], [3, 4, 2.0]]))
-
-
-        See Also
-        --------
-        add_link
-        remove_link
-
-        Parameters
-        ----------
-        links : iterable of tuples or numpy.ndarray
-            Iterable of tuples of int of the form
-            ``(source_id, target_id, [weight])``. NumPy arrays must be
-            2-dimensional with 2 or 3 columns, where the first two columns are
-            source and target ids and the optional third column is link weight.
-        """
-        _add_links(self._input, links, _LINKS)
 
     def remove_link(self, source_id: int, target_id: int) -> bool:
         """Remove a link.
@@ -1481,315 +1171,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             ``True`` if the link existed and was removed.
         """
         return self._input.removeLink(source_id, target_id)
-
-    def remove_links(self, links: Any) -> None:
-        """Remove several links.
-
-        Examples
-        --------
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> links = (
-        ...     (1, 2),
-        ...     (1, 3)
-        ... )
-        >>> im.add_links(links)
-        >>> im.remove_links(links)
-        >>> im.num_links
-        0
-
-
-        See Also
-        --------
-        remove_link
-
-        Parameters
-        ----------
-        links : iterable of tuples
-            Iterable of tuples of the form ``(source_id, target_id)``
-        """
-        for link in links:
-            self.remove_link(*link)
-
-    def add_multilayer_link(
-        self,
-        source_multilayer_node: Any,
-        target_multilayer_node: Any,
-        weight: float = 1.0,
-    ) -> None:
-        """Add a multilayer link.
-
-        Adds a link between layers in a multilayer network.
-
-        Examples
-        --------
-        Usage with tuples:
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> source_multilayer_node = (0, 1) # layer_id, node_id
-        >>> target_multilayer_node = (1, 2) # layer_id, node_id
-        >>> im.add_multilayer_link(source_multilayer_node, target_multilayer_node)
-
-
-        Usage with MultilayerNode
-
-        >>> from infomap import Infomap, MultilayerNode
-        >>> im = Infomap()
-        >>> source_multilayer_node = MultilayerNode(layer_id=0, node_id=1)
-        >>> target_multilayer_node = MultilayerNode(layer_id=1, node_id=2)
-        >>> im.add_multilayer_link(source_multilayer_node, target_multilayer_node)
-
-        Notes
-        -----
-        This is the full multilayer format that supports both undirected
-        and directed links. Infomap will not make any changes to the network.
-
-        Parameters
-        ----------
-        source_multilayer_node : tuple of int, or MultilayerNode
-            If passed a tuple, it should be of the format
-            ``(layer_id, node_id)``.
-        target_multilayer_node : tuple of int, or MultilayerNode
-            If passed a tuple, it should be of the format
-            ``(layer_id, node_id)``.
-        weight : float, optional
-
-        """
-        source_layer_id, source_node_id = source_multilayer_node
-        target_layer_id, target_node_id = target_multilayer_node
-        self._input.addMultilayerLink(
-            source_layer_id, source_node_id, target_layer_id, target_node_id, weight
-        )
-
-    def add_multilayer_intra_link(
-        self,
-        layer_id: int,
-        source_node_id: int,
-        target_node_id: int,
-        weight: float = 1.0,
-    ) -> None:
-        """Add an intra-layer link.
-
-        Adds a link within a layer in a multilayer network.
-
-        Examples
-        --------
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> im.add_multilayer_intra_link(1, 1, 2)
-        >>> im.add_multilayer_intra_link(1, 2, 3)
-        >>> im.add_multilayer_intra_link(2, 1, 3)
-        >>> im.add_multilayer_intra_link(2, 3, 4)
-
-        Notes
-        -----
-        This multilayer format requires a directed network, so if
-        the directed flag is not present, it will add all links
-        also in their opposite direction to transform the undirected
-        input to directed. If no inter-layer links are added, Infomap
-        will simulate those by relaxing the random walker's constraint
-        to its current layer. The final state network will be generated
-        on run, which will clear the temporary data structure that holds
-        the provided intra-layer links.
-
-        Parameters
-        ----------
-        layer_id : int
-        source_node_id : int
-        target_node_id : int
-        weight : float, optional
-
-
-        """
-        self._input.addMultilayerIntraLink(
-            layer_id, source_node_id, target_node_id, weight
-        )
-
-    def add_multilayer_intra_links(self, links: Any) -> None:
-        """Add several intra-layer links.
-
-        Examples
-        --------
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> links = (
-        ...     (1, 1, 2),
-        ...     (1, 2, 3, 2.0),
-        ...     (2, 1, 3),
-        ... )
-        >>> im.add_multilayer_intra_links(links)
-
-        See Also
-        --------
-        add_multilayer_intra_link
-
-        Parameters
-        ----------
-        links : iterable of tuples
-            Iterable of tuples of the form
-            ``(layer_id, source_node_id, target_node_id, [weight])``.
-            NumPy arrays must be 2-dimensional with 3 or 4 columns.
-        """
-        _add_links(self._input, links, _MULTILAYER_INTRA_LINKS)
-
-    def add_multilayer_inter_link(
-        self,
-        source_layer_id: int,
-        node_id: int,
-        target_layer_id: int,
-        weight: float = 1.0,
-    ) -> None:
-        """Add an inter-layer link.
-
-        Adds a link between two layers in a multilayer network.
-        The link is specified through a shared physical node, but
-        that jump will not be recorded so Infomap will spread out
-        this link to the next possible steps for the random walker
-        in the target layer.
-
-
-        Notes
-        -----
-        This multilayer format requires a directed network, so if
-        the directed flag is not present, it will add all links
-        also in their opposite direction to transform the undirected
-        input to directed. If no inter-layer links are added, Infomap
-        will simulate these by relaxing the random walker's constraint
-        to its current layer. The final state network will be generated
-        on run, which will clear the temporary data structure that holds
-        the provided inter-layer links.
-
-        Examples
-        --------
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> im.add_multilayer_inter_link(1, 1, 2)
-        >>> im.add_multilayer_inter_link(1, 2, 2)
-        >>> im.add_multilayer_inter_link(2, 1, 1)
-        >>> im.add_multilayer_inter_link(2, 3, 1)
-
-        Parameters
-        ----------
-        source_layer_id : int
-        node_id : int
-        target_layer_id : int
-        weight : float, optional
-
-        """
-        self._input.addMultilayerInterLink(
-            source_layer_id, node_id, target_layer_id, weight
-        )
-
-    def add_multilayer_inter_links(self, links: Any) -> None:
-        """Add several inter-layer links.
-
-        Examples
-        --------
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> links = (
-        ...     (1, 1, 2),
-        ...     (1, 2, 2, 2.0),
-        ...     (2, 3, 1),
-        ... )
-        >>> im.add_multilayer_inter_links(links)
-
-        See Also
-        --------
-        add_multilayer_inter_link
-
-        Parameters
-        ----------
-        links : iterable of tuples
-            Iterable of tuples of the form
-            ``(source_layer_id, node_id, target_layer_id, [weight])``.
-            NumPy arrays must be 2-dimensional with 3 or 4 columns.
-        """
-        _add_links(self._input, links, _MULTILAYER_INTER_LINKS)
-
-    def add_multilayer_links(self, links: Any) -> None:
-        """Add several multilayer links.
-
-        Examples
-        --------
-
-        >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> links = (
-        ...     ((0, 1), (1, 2)),
-        ...     ((0, 3), (1, 2))
-        ... )
-        >>> im.add_multilayer_links(links)
-
-
-        See Also
-        --------
-        add_multilayer_link
-
-        Parameters
-        ----------
-        links : iterable of tuples
-            Iterable of tuples of the form
-            ``(source_node, target_node, [weight])``. NumPy arrays must be
-            2-dimensional with 4 or 5 columns of the form
-            ``(source_layer_id, source_node_id, target_layer_id,
-            target_node_id, [weight])``.
-        """
-        _add_links(self._input, links, _MULTILAYER_LINKS)
-
-    def remove_multilayer_link(self):
-        """Unsupported operation kept for interface parity.
-
-        Raises
-        ------
-        NotImplementedError
-            Always; removing multilayer links is not supported by the
-            Python API. Rebuild the network without the link instead.
-        """
-        return self._network.remove_multilayer_link()
-
-    def set_meta_data(self, node_id, meta_category=None):
-        """Set integer metadata for one node, or for many at once.
-
-        Examples
-        --------
-
-        >>> from infomap import Infomap, Options
-        >>> im = Infomap(num_trials=10)
-        >>> im.add_links((
-        ...     (1, 2), (1, 3), (2, 3),
-        ...     (3, 4),
-        ...     (4, 5), (4, 6), (5, 6)
-        ... ))
-        >>> im.set_meta_data({1: 0, 2: 0, 3: 1})
-        >>> im.set_meta_data(4, 1)
-        >>> im.set_meta_data(5, 0)
-        >>> im.set_meta_data(6, 0)
-        >>> result = im.run(options=Options(meta_data_rate=0))
-        >>> result.num_top_modules
-        2
-        >>> result = im.run(options=Options(meta_data_rate=2))
-        >>> result.num_top_modules
-        3
-
-
-        Parameters
-        ----------
-        node_id : int or mapping
-            A node id, or a ``{node_id: meta_category}`` mapping to assign
-            metadata to several nodes in one call, as in
-            :meth:`Network.set_meta_data`.
-        meta_category : int, optional
-            The meta category, when ``node_id`` is a single node id (ignored
-            when ``node_id`` is a mapping).
-        """
-        _set_meta_data(self._input, node_id, meta_category)
 
     def add_networkx_graph(
         self,
@@ -1928,25 +1309,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         .. deprecated:: 2.15
             Use :meth:`Network.from_networkx` or ``infomap.run(graph)``.
         """
-        return self._add_networkx_graph_impl(
-            g,
-            weight=weight,
-            node_id=node_id,
-            layer_id=layer_id,
-            multilayer_inter_intra_format=multilayer_inter_intra_format,
-            meta_attribute=meta_attribute,
-        )
-
-    def _add_networkx_graph_impl(
-        self,
-        g,
-        weight="weight",
-        node_id="node_id",
-        layer_id="layer_id",
-        multilayer_inter_intra_format=True,
-        meta_attribute=None,
-    ):
-        mapping = _add_networkx_graph(
+        self.node_id_to_label = _add_networkx_graph(
             self,
             g,
             weight=weight,
@@ -1955,8 +1318,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             multilayer_inter_intra_format=multilayer_inter_intra_format,
             meta_attribute=meta_attribute,
         )
-        self.node_id_to_label = mapping
-        return mapping
+        return self.node_id_to_label
 
     def add_scipy_sparse_matrix(self, A, directed=False, weighted=True, node_ids=None):
         """Add links and nodes from a SciPy sparse adjacency matrix.
@@ -1992,29 +1354,21 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Use :meth:`Network.from_scipy_sparse_matrix` or
             ``infomap.run(matrix)``.
         """
-        return self._add_scipy_sparse_matrix_impl(
-            A, directed=directed, weighted=weighted, node_ids=node_ids
-        )
-
-    def _add_scipy_sparse_matrix_impl(
-        self, A, directed=False, weighted=True, node_ids=None
-    ):
-        mapping = _add_scipy_sparse_matrix(
+        self.node_id_to_label = _add_scipy_sparse_matrix(
             self,
             A,
             directed=directed,
             weighted=weighted,
             node_ids=node_ids,
         )
-        self.node_id_to_label = mapping
-        return mapping
+        return self.node_id_to_label
 
     def add_edge_index(
         self,
         edge_index,
         edge_weight=None,
         num_nodes=None,
-        directed=True,
+        directed: bool | None = True,
         node_ids=None,
     ):
         """Add links and nodes from a PyG-style edge index.
@@ -2030,7 +1384,8 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         num_nodes : int, optional
             Total number of nodes. Pass this to preserve isolated nodes.
         directed : bool, optional
-            Interpret edges as directed. Default ``True``.
+            Interpret edges as directed. Default ``True``. ``None`` does so too,
+            and warns that the direction was not given.
         node_ids : sequence, optional
             External node ids in internal node order. If omitted, ``0..n-1`` is
             used.
@@ -2051,23 +1406,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         .. deprecated:: 2.15
             Use :meth:`Network.from_edge_index` or ``infomap.run(edge_index)``.
         """
-        return self._add_edge_index_impl(
-            edge_index,
-            edge_weight=edge_weight,
-            num_nodes=num_nodes,
-            directed=directed,
-            node_ids=node_ids,
-        )
-
-    def _add_edge_index_impl(
-        self,
-        edge_index,
-        edge_weight=None,
-        num_nodes=None,
-        directed: bool | None = True,
-        node_ids=None,
-    ):
-        mapping = _add_edge_index(
+        self.node_id_to_label = _add_edge_index(
             self,
             edge_index,
             edge_weight=edge_weight,
@@ -2075,8 +1414,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             directed=directed,
             node_ids=node_ids,
         )
-        self.node_id_to_label = mapping
-        return mapping
+        return self.node_id_to_label
 
     def add_igraph_graph(
         self,
@@ -2142,27 +1480,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         .. deprecated:: 2.15
             Use :meth:`Network.from_igraph` or ``infomap.run(graph)``.
         """
-        return self._add_igraph_graph_impl(
-            g,
-            edge_weights=edge_weights,
-            vertex_weights=vertex_weights,
-            node_id=node_id,
-            layer_id=layer_id,
-            multilayer_inter_intra_format=multilayer_inter_intra_format,
-            meta_attribute=meta_attribute,
-        )
-
-    def _add_igraph_graph_impl(
-        self,
-        g,
-        edge_weights=None,
-        vertex_weights=None,
-        node_id="node_id",
-        layer_id="layer_id",
-        multilayer_inter_intra_format=True,
-        meta_attribute=None,
-    ):
-        mapping = _add_igraph_graph(
+        self.node_id_to_label = _add_igraph_graph(
             self,
             g,
             edge_weights=edge_weights,
@@ -2172,44 +1490,11 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             multilayer_inter_intra_format=multilayer_inter_intra_format,
             meta_attribute=meta_attribute,
         )
-        self.node_id_to_label = mapping
-        return mapping
+        return self.node_id_to_label
 
     # ----------------------------------------
     # Run
     # ----------------------------------------
-
-    @property
-    def bipartite_start_id(self):
-        """Get or set the bipartite start id.
-
-        Examples
-        --------
-
-        >>> from infomap import Infomap
-        >>> im = Infomap(num_trials=10)
-        >>> im.add_node(1, "Left 1")
-        >>> im.add_node(2, "Left 2")
-        >>> im.bipartite_start_id = 3
-        >>> im.add_node(3, "Right 3")
-        >>> im.add_node(4, "Right 4")
-        >>> im.add_link(1, 3)
-        >>> im.add_link(1, 4)
-        >>> im.add_link(2, 4)
-        >>> result = im.run()
-        >>> result.codelength
-        0.9183
-
-        Returns
-        -------
-        int
-            The node id where the second node type starts.
-        """
-        return self._input.bipartiteStartId()
-
-    @bipartite_start_id.setter
-    def bipartite_start_id(self, start_id):
-        self._input.setBipartiteStartId(start_id)
 
     @property
     def initial_partition(self):
@@ -2222,15 +1507,17 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         --------
 
         >>> from infomap import Infomap, Options
-        >>> im = Infomap()
-        >>> im.add_node(1)
-        >>> im.add_node(2)
-        >>> im.add_node(3)
-        >>> im.add_node(4)
-        >>> im.add_link(1, 2)
-        >>> im.add_link(1, 3)
-        >>> im.add_link(2, 3)
-        >>> im.add_link(2, 4)
+        >>> im = (
+        ...     Infomap()
+        ...     .add_node(1)
+        ...     .add_node(2)
+        ...     .add_node(3)
+        ...     .add_node(4)
+        ...     .add_link(1, 2)
+        ...     .add_link(1, 3)
+        ...     .add_link(2, 3)
+        ...     .add_link(2, 4)
+        ... )
         >>> im.initial_partition = {
         ...     1: 0,
         ...     2: 0,
@@ -2255,9 +1542,11 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         :meth:`run`.
 
         >>> from infomap import Infomap, MultilayerNode
-        >>> im = Infomap()
-        >>> im.add_multilayer_intra_link(1, 1, 2)
-        >>> im.add_multilayer_intra_link(2, 1, 3)
+        >>> im = (
+        ...     Infomap()
+        ...     .add_multilayer_intra_link(1, 1, 2)
+        ...     .add_multilayer_intra_link(2, 1, 3)
+        ... )
         >>> im.initial_partition = {(1, 1): 0, MultilayerNode(2, 1): 1}
 
         Parameters
@@ -2324,16 +1613,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         .. versionadded:: 2.16
         """
         return self._options
-
-    @property
-    def network(self):
-        """Get the internal network.
-
-        An escape hatch, not the supported build surface. Its functions do not
-        explain what is wrong with an id or a weight that they refuse. Build
-        with the ``add_*`` and ``remove_*`` methods instead.
-        """
-        return self._input.network
 
     @property
     def codelength(self):

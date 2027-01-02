@@ -766,7 +766,7 @@ def run(
         _reject_adapter_kwargs("networkx", user_keys)
         _reject_foreign_adapter_kwargs("a networkx graph", leftover)
         im = Infomap(args=args, **settings)
-        im._add_networkx_graph_impl(input)
+        im.add_networkx_graph(input)
         return run_built(im)
 
     # 4. An igraph graph.
@@ -774,7 +774,7 @@ def run(
         _reject_adapter_kwargs("igraph", user_keys)
         _reject_foreign_adapter_kwargs("an igraph graph", leftover)
         im = Infomap(args=args, **settings)
-        im._add_igraph_graph_impl(input)
+        im.add_igraph_graph(input)
         return run_built(im)
 
     # 5. A SciPy sparse adjacency matrix.
@@ -782,7 +782,7 @@ def run(
         _reject_adapter_kwargs("scipy", user_keys)
         _reject_foreign_adapter_kwargs("a scipy sparse matrix", leftover)
         im = Infomap(args=args, **settings)
-        im._add_scipy_sparse_matrix_impl(input)
+        im.add_scipy_sparse_matrix(input)
         return run_built(im)
 
     # 6. A (2, E) edge index (ndarray or tensor).
@@ -792,9 +792,7 @@ def run(
         im = Infomap(args=args, **settings)
         # A flow model from options or raw args states the direction already;
         # without one the adapter warns that it reads the edges as directed.
-        im._add_edge_index_impl(
-            input, directed=True if im._input.flowModelIsSet() else None
-        )
+        im.add_edge_index(input, directed=True if im._input.flowModelIsSet() else None)
         return run_built(im)
 
     # A dict is iterable, but iterating it yields only its keys and silently

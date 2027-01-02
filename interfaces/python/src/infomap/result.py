@@ -325,8 +325,10 @@ class Result(_ResultWritersMixin):
     Run Infomap and read the partition off the ``Result``:
 
     >>> from infomap import Infomap
-    >>> im = Infomap()
-    >>> im.add_links(((1, 2), (1, 3), (2, 3), (4, 5), (4, 6), (5, 6), (3, 4)))
+    >>> im = (
+    ...     Infomap()
+    ...     .add_links(((1, 2), (1, 3), (2, 3), (4, 5), (4, 6), (5, 6), (3, 4)))
+    ... )
     >>> result = im.run()
     >>> result.num_top_modules
     2
@@ -689,8 +691,7 @@ class Result(_ResultWritersMixin):
         Examples
         --------
         >>> from infomap import Infomap, Options
-        >>> im = Infomap(silent=True)
-        >>> im.read_file("ninetriangles.net")
+        >>> im = Infomap(silent=True).read_file("ninetriangles.net")
         >>> result = im.run(options=Options(directed=True, max_flow_iterations=2))
         >>> result.flow_converged
         False

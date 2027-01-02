@@ -1,19 +1,12 @@
 """First-class network input builder.
 
-:class:`Network` unifies the two former internal builders
-(``_NetworkBuilder`` + ``_MultilayerBuilder``) into one public class. It builds
-on the engine's network (:class:`infomap._core.NetworkInput`), without an engine
-around it, and exposes the core building verbs:
-single-layer nodes/links, state nodes, names, the three multilayer link
-families, metadata, the bipartite start id, file reading, and node/link counts.
+:class:`Network` holds the engine's network
+(:class:`infomap._core.NetworkInput`), without an engine around it. The methods
+that add to it are in :mod:`infomap._builder`, which :class:`infomap.Infomap` has
+too. Here are the constructors from graph libraries, and the run.
 
 Every run makes an engine of its own, which the :class:`~infomap.Result` then
 has. :class:`infomap.Infomap` is a :class:`Network` with options, and runs it.
-
-Mutators return ``self`` for fluent chaining. Bulk inputs route straight to the
-C++ bulk constructors (list -> ``addLinks``, numpy ->
-``addLinksFromNumpy2D``, and the multilayer equivalents) -- no per-element Python
-loop is introduced.
 """
 
 from __future__ import annotations
@@ -21,6 +14,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING, Any
 
+from ._builder import _NetworkBuilder
 from ._core import (
     Core,
     NetworkInput,
@@ -28,20 +22,10 @@ from ._core import (
 )
 from ._logging import engine_log_options as _engine_log_options
 from ._logging import engine_log_routing as _engine_log_routing
-from ._network_input import LINKS as _LINKS
-from ._network_input import MULTILAYER_INTER_LINKS as _MULTILAYER_INTER_LINKS
-from ._network_input import MULTILAYER_INTRA_LINKS as _MULTILAYER_INTRA_LINKS
-from ._network_input import MULTILAYER_LINKS as _MULTILAYER_LINKS
-from ._network_input import add_link as _add_link
-from ._network_input import add_links as _add_links
-from ._network_input import add_nodes as _add_nodes
-from ._network_input import add_state_nodes as _add_state_nodes
-from ._network_input import set_meta_data as _set_meta_data
-from ._network_input import set_names as _set_names
 from ._options import _join_args, _merge_options, _not_replaced, _render_args
 from ._renamed import renamed_keyword as _renamed_keyword
 from ._run import _UNSET
-from .errors import NetworkParseError, _translate_engine_errors
+from .errors import _translate_engine_errors
 from .io.writers import _NetworkWritersMixin
 
 if TYPE_CHECKING:
@@ -54,7 +38,7 @@ if TYPE_CHECKING:
     from .result import Result
 
 
-class Network(_NetworkWritersMixin):
+class Network(_NetworkBuilder, _NetworkWritersMixin):
     """A first-class Infomap network input builder.
 
     Build a network with the fluent ``add_*``/``set_*`` verbs (each returns
@@ -636,154 +620,6 @@ class Network(_NetworkWritersMixin):
         _warn_inert_output_options(merged, args, engine_emits=merged.silent is False)
         return self._run(args, merged, given, initial_partition, self.node_id_to_label)
 
-    # ----------------------------------------
-    # Input
-    # ----------------------------------------
-
-    def read_file(
-        self, filename: str | os.PathLike[str], accumulate: bool = True
-    ) -> Network:
-        """Read network data from file.
-
-        Parameters
-        ----------
-        filename : str or os.PathLike
-        accumulate : bool, optional
-            If the network data should be accumulated to already added
-            nodes and links. Default ``True``.
-
-        Raises
-        ------
-        NetworkParseError
-            If the file cannot be opened or its content cannot be parsed.
-        """
-        with _engine_log_routing(), _translate_engine_errors(NetworkParseError):
-            self._input.readInputData(os.fsdecode(filename), accumulate)
-        return self
-
-    # ----------------------------------------
-    # Single-layer nodes
-    # ----------------------------------------
-
-    def add_node(
-        self,
-        node_id: int,
-        name: str | None = None,
-        teleportation_weight: float | None = None,
-    ) -> Network:
-        """Add a node.
-
-        Parameters
-        ----------
-        node_id : int
-        name : str, optional
-        teleportation_weight : float, optional
-            Node weight, used by ``to_nodes`` teleportation and by
-            ``use_node_weights_as_flow``. A weight read later from a file for
-            the same node replaces it.
-        """
-        _add_nodes(self._input, [(node_id, name, teleportation_weight)])
-        return self
-
-    def add_nodes(self, nodes: Any) -> Network:
-        """Add nodes.
-
-        Parameters
-        ----------
-        nodes : iterable of tuples or iterable of int or dict
-            Iterable of tuples on the form
-            ``(node_id, [name], [teleportation_weight])``.
-        """
-        _add_nodes(self._input, nodes)
-        return self
-
-    def add_state_node(
-        self,
-        state_id: int,
-        node_id: int,
-        name: str | None = None,
-        teleportation_weight: float | None = None,
-    ) -> Network:
-        """Add a state node.
-
-        Parameters
-        ----------
-        state_id : int
-        node_id : int
-            Id of the physical node the state node should be added to.
-        name : str, optional
-        teleportation_weight : float, optional
-            State node weight, as the third field of a ``*States`` line.
-        """
-        _add_state_nodes(self._input, [(state_id, node_id, name, teleportation_weight)])
-        return self
-
-    def add_state_nodes(self, state_nodes: Any) -> Network:
-        """Add state nodes.
-
-        Parameters
-        ----------
-        state_nodes : iterable of tuples or dict of int: int
-            Iterable of tuples of the form ``(state_id, node_id)``,
-            ``(state_id, node_id, name)`` or
-            ``(state_id, node_id, name, teleportation_weight)``, or dict of
-            the form ``{state_id: node_id}``.
-        """
-        _add_state_nodes(self._input, state_nodes)
-        return self
-
-    def set_name(self, node_id: int, name: str | None) -> Network:
-        """Set the name of a node.
-
-        Parameters
-        ----------
-        node_id : int
-        name : str
-        """
-        _set_names(self._input, [(node_id, name)])
-        return self
-
-    def set_names(self, names: Any) -> Network:
-        """Set names to several nodes at once.
-
-        Parameters
-        ----------
-        names : iterable of tuples or dict of int: str
-            Iterable of tuples on the form ``(node_id, name)``
-            or dict of the form ``{node_id: name}``.
-        """
-        _set_names(self._input, names)
-        return self
-
-    # ----------------------------------------
-    # Single-layer links
-    # ----------------------------------------
-
-    def add_link(self, source_id: int, target_id: int, weight: float = 1.0) -> Network:
-        """Add a link.
-
-        Parameters
-        ----------
-        source_id : int
-        target_id : int
-        weight : float, optional
-        """
-        _add_link(self._input, source_id, target_id, weight)
-        return self
-
-    def add_links(self, links: Any) -> Network:
-        """Add several links.
-
-        Parameters
-        ----------
-        links : iterable of tuples or numpy.ndarray
-            Iterable of tuples of int of the form
-            ``(source_id, target_id, [weight])``. NumPy arrays must be
-            2-dimensional with 2 or 3 columns.
-        """
-        _add_links(self._input, links, _LINKS)
-        return self
-
     def remove_link(self, source_id: int, target_id: int) -> Network:
         """Remove a link.
 
@@ -794,225 +630,6 @@ class Network(_NetworkWritersMixin):
         """
         self._input.removeLink(source_id, target_id)
         return self
-
-    def remove_links(self, links: Any) -> Network:
-        """Remove several links.
-
-        Parameters
-        ----------
-        links : iterable of tuples
-            Iterable of tuples of the form ``(source_id, target_id)``.
-        """
-        for link in links:
-            self.remove_link(*link)
-        return self
-
-    # ----------------------------------------
-    # Multilayer links
-    # ----------------------------------------
-
-    def add_multilayer_link(
-        self,
-        source_multilayer_node: Any,
-        target_multilayer_node: Any,
-        weight: float = 1.0,
-    ) -> Network:
-        """Add a multilayer link.
-
-        Parameters
-        ----------
-        source_multilayer_node : tuple of int, or MultilayerNode
-            ``(layer_id, node_id)``.
-        target_multilayer_node : tuple of int, or MultilayerNode
-            ``(layer_id, node_id)``.
-        weight : float, optional
-        """
-        source_layer_id, source_node_id = source_multilayer_node
-        target_layer_id, target_node_id = target_multilayer_node
-        self._input.addMultilayerLink(
-            source_layer_id, source_node_id, target_layer_id, target_node_id, weight
-        )
-        return self
-
-    def add_multilayer_links(self, links: Any) -> Network:
-        """Add several multilayer links.
-
-        Parameters
-        ----------
-        links : iterable of tuples
-            Iterable of tuples of the form
-            ``(source_node, target_node, [weight])``. NumPy arrays must be
-            2-dimensional with 4 or 5 columns of the form
-            ``(source_layer_id, source_node_id, target_layer_id,
-            target_node_id, [weight])``.
-        """
-        _add_links(self._input, links, _MULTILAYER_LINKS)
-        return self
-
-    def add_multilayer_intra_link(
-        self,
-        layer_id: int,
-        source_node_id: int,
-        target_node_id: int,
-        weight: float = 1.0,
-    ) -> Network:
-        """Add an intra-layer link.
-
-        Parameters
-        ----------
-        layer_id : int
-        source_node_id : int
-        target_node_id : int
-        weight : float, optional
-        """
-        self._input.addMultilayerIntraLink(
-            layer_id, source_node_id, target_node_id, weight
-        )
-        return self
-
-    def add_multilayer_intra_links(self, links: Any) -> Network:
-        """Add several intra-layer links.
-
-        With intra-layer links only, Infomap couples the layers itself: at each
-        step the random walker relaxes to another layer of its current physical
-        node with probability ``multilayer_relax_rate`` (default ``0.15``).
-        Add explicit couplings with :meth:`add_multilayer_inter_links` instead.
-
-        Parameters
-        ----------
-        links : iterable of tuples
-            Iterable of tuples of the form
-            ``(layer_id, source_node_id, target_node_id, [weight])``.
-            NumPy arrays must be 2-dimensional with 3 or 4 columns.
-
-        Examples
-        --------
-        Two layers that share physical node ``1``. A multilayer result assigns
-        modules to state nodes, one per (layer, node), so read it with
-        ``states=True``:
-
-        >>> import infomap
-        >>> network = infomap.Network()
-        >>> _ = network.add_multilayer_intra_links([
-        ...     (1, 1, 2), (1, 2, 3), (1, 3, 1),  # layer 1: nodes 1, 2, 3
-        ...     (2, 1, 4), (2, 4, 5), (2, 5, 1),  # layer 2: nodes 1, 4, 5
-        ... ])
-        >>> result = infomap.run(network, seed=123)
-        >>> for node in result.nodes(states=True):
-        ...     print(node.layer_id, node.node_id, node.module_id)
-        1 1 1
-        1 2 1
-        1 3 1
-        2 4 2
-        2 5 2
-        2 1 2
-
-        Node ``1`` is in both modules, once per layer.
-        ``result.to_dataframe(states=True)`` gives the same rows as a table,
-        with ``state_id`` and ``layer_id`` columns.
-        """
-        _add_links(self._input, links, _MULTILAYER_INTRA_LINKS)
-        return self
-
-    def add_multilayer_inter_link(
-        self,
-        source_layer_id: int,
-        node_id: int,
-        target_layer_id: int,
-        weight: float = 1.0,
-    ) -> Network:
-        """Add an inter-layer link.
-
-        Parameters
-        ----------
-        source_layer_id : int
-        node_id : int
-        target_layer_id : int
-        weight : float, optional
-        """
-        self._input.addMultilayerInterLink(
-            source_layer_id, node_id, target_layer_id, weight
-        )
-        return self
-
-    def add_multilayer_inter_links(self, links: Any) -> Network:
-        """Add several inter-layer links.
-
-        Parameters
-        ----------
-        links : iterable of tuples
-            Iterable of tuples of the form
-            ``(source_layer_id, node_id, target_layer_id, [weight])``.
-            NumPy arrays must be 2-dimensional with 3 or 4 columns.
-        """
-        _add_links(self._input, links, _MULTILAYER_INTER_LINKS)
-        return self
-
-    def remove_multilayer_link(self):
-        """Unsupported operation kept for interface parity.
-
-        Raises
-        ------
-        NotImplementedError
-            Always; removing multilayer links is not supported by the
-            Python API. Rebuild the network without the link instead.
-        """
-        raise NotImplementedError(
-            "Removing multilayer links is not supported by the Python API."
-        )
-
-    # ----------------------------------------
-    # Metadata
-    # ----------------------------------------
-
-    def set_meta_data(self, node_id: Any, meta_category: int | None = None) -> Network:
-        """Set integer metadata for one node, or for many at once.
-
-        Parameters
-        ----------
-        node_id : int or mapping
-            A node id, or a ``{node_id: meta_category}`` mapping to assign
-            metadata to several nodes in one call.
-        meta_category : int, optional
-            The meta category, when ``node_id`` is a single node id (ignored
-            when ``node_id`` is a mapping).
-        """
-        _set_meta_data(self._input, node_id, meta_category)
-        return self
-
-    # ----------------------------------------
-    # Properties
-    # ----------------------------------------
-
-    @property
-    def network(self) -> Any:
-        """The underlying SWIG state network.
-
-        Exposed so the graph adapters (which reach for
-        ``infomap.network.add_multilayer_node`` / ``add_multilayer_state_link``)
-        work identically when building onto a :class:`Network` or an
-        :class:`Infomap`.
-
-        An escape hatch, not the supported build surface. Its functions do not
-        explain what is wrong with an id or a weight that they refuse. Build
-        with the ``add_*`` and ``remove_*`` methods instead.
-        """
-        return self._input.network
-
-    @property
-    def bipartite_start_id(self) -> int:
-        """Get or set the bipartite start id.
-
-        Returns
-        -------
-        int
-            The node id where the second node type starts.
-        """
-        return self._input.bipartiteStartId()
-
-    @bipartite_start_id.setter
-    def bipartite_start_id(self, start_id: int) -> None:
-        self._input.setBipartiteStartId(start_id)
 
     def set_bipartite_start_id(self, start_id: int) -> Network:
         """Set the bipartite start id, returning ``self`` for fluent chaining.

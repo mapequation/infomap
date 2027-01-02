@@ -53,6 +53,10 @@ print(result.codelength)
 print(result.modules())
 ```
 
+The `add_*` methods return the instance, as they do on
+{class}`~infomap.Network`, so calls can be chained:
+`Infomap().add_link(0, 1).add_link(1, 2)`.
+
 `im.run()` returns the same {class}`~infomap.Result` the functional API returns.
 The on-instance result accessors (`im.get_modules()`, `im.codelength`,
 `im.nodes`) still work and read from that result, but they are **deprecated
