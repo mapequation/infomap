@@ -409,7 +409,7 @@ def resolve_build_config(
         + _split_flags(cppflags)
         + _split_flags(cxxflags)
     )
-    # The flow invariant checks (InfomapBase::checkInvariants) are on in debug builds. CMake
+    # The flow invariant checks (src/search/SearchInvariants.h) are on in debug builds. CMake
     # sets the define itself, PUBLIC on infomap_core, so it is not in cmake_compile_flags.
     debug_compile_flags = (
         [_define_flag(compiler_family, "INFOMAP_CHECK_INVARIANTS")]
