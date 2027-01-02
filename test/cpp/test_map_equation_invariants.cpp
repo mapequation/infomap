@@ -59,6 +59,21 @@ void checkTrackedMatchesRecompute(InfomapWrapper& im)
   checkApproxCodelength(tracked, recomputed);
 }
 
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+// The nine triangles as state nodes, where each group of three triangles has states of the same nine nodes
+void addNinetrianglesWithMemory(InfomapWrapper& im)
+{
+  InfomapWrapper links(defaultFlags());
+  links.readInputData(repoPath("examples/networks/ninetriangles.net"));
+  for (unsigned int node = 1; node <= 27; ++node)
+    im.addStateNode(node, (node - 1) % 9 + 1);
+  links.network().forEachLink([&](unsigned int source, unsigned int target, double weight) {
+    im.addLink(source + 1, target + 1, weight);
+    im.addLink(target + 1, source + 1, weight);
+  });
+}
+#endif
+
 } // namespace
 
 TEST_CASE("MapEquation invariant: BiasedMapEquation (ordinary), tracked == recompute [fast][core][mapeq][biased]")
@@ -328,6 +343,16 @@ TEST_CASE("MapEquation invariant: RegularizedMultilayerMapEquation, tracked == r
   im.run();
   checkTrackedMatchesRecompute(im);
 }
+
+TEST_CASE("MapEquation invariant: RegularizedMemoryMapEquation, tracked == recompute [fast][core][mapeq][mem][regularized]")
+{
+  InfomapWrapper im(defaultFlags("--two-level --directed --regularized --regularization-strength 0.1"));
+  addNinetrianglesWithMemory(im);
+  im.run();
+  REQUIRE(im.flow().memoryTeleportation != nullptr);
+  CHECK(im.numTopModules() > 1);
+  checkTrackedMatchesRecompute(im);
+}
 #endif
 
 // Regression for #830: the tracked codelength used to drift from a fresh
@@ -569,6 +594,12 @@ TEST_CASE("A search for modules of modules prices them as the tree does [fast][c
     addNinetrianglesInTwoLayers(im);
     check(im);
   }
+  SUBCASE("Teleportation by what the states remember")
+  {
+    InfomapWrapper im(defaultFlags("--directed --regularized --no-infomap"));
+    addNinetrianglesWithMemory(im);
+    check(im);
+  }
 #endif
 }
 
@@ -626,6 +657,12 @@ TEST_CASE("A search within a module of modules prices them as the tree does [fas
   {
     InfomapWrapper im(defaultFlags("--directed --regularized --multilayer-skip-absent-nodes --no-infomap"));
     addNinetrianglesInTwoLayers(im);
+    check(im);
+  }
+  SUBCASE("Teleportation by what the states remember")
+  {
+    InfomapWrapper im(defaultFlags("--directed --regularized --no-infomap"));
+    addNinetrianglesWithMemory(im);
     check(im);
   }
 #endif

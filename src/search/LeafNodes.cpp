@@ -109,12 +109,12 @@ namespace {
     return ids;
   }
 
-  // Whether the per-layer teleportation has any flow. Without it the nodes need no data for the
-  // layers, which takes memory for each and a lookup in every move. It is all or nothing: a node
+  // Whether the teleportation that depends on where it starts has any flow. Without it the nodes need
+  // no data for it, which takes memory for each and a lookup in every move. It is all or nothing: a node
   // that does not teleport itself still pays for the flow that its module teleports away.
-  bool haveFlowWithinLayers(const NetworkFlow& flow)
+  bool haveFlowInGroups(const NetworkFlow& flow)
   {
-    return flow.teleportsWithinLayers && std::any_of(flow.nodes.begin(), flow.nodes.end(), [](const auto& node) { return node.teleportFlow > 0; });
+    return flow.teleportsInGroups() && std::any_of(flow.nodes.begin(), flow.nodes.end(), [](const auto& node) { return node.teleportFlow > 0; });
   }
 
   // Whether the leaf nodes can get their edges when asked from the links of the network in
@@ -310,6 +310,8 @@ namespace {
       m_ids.reset(numClones);
       if (haveTeleportFlow)
         m_teleportFlow.reserve(numClones);
+      if (source.leafData().memoryTeleportation() != nullptr)
+        m_states.reserve(numClones);
     }
 
     void addCloneOf(const InfoNode& node)
@@ -318,6 +320,8 @@ namespace {
         m_teleportFlow.push_back(m_source.teleportFlow(node));
       if (m_haveIds)
         m_ids.add(m_source.leafIds().stateId(node.number), m_source.leafIds().physicalId(node.number), m_source.leafIds().layerId(node.number));
+      if (m_source.leafData().memoryTeleportation() != nullptr)
+        m_states.push_back(node.isModule() ? 0 : m_source.leafData().stateOf(node.number)); // A module has its parts instead
     }
 
     void moveTo(LeafData& leafData)
@@ -326,6 +330,8 @@ namespace {
         leafData.setIds(std::move(m_ids));
       if (m_haveTeleportFlow)
         leafData.setTeleportFlow(std::move(m_teleportFlow));
+      leafData.setMemoryTeleportation(m_source.leafData().memoryTeleportation());
+      leafData.setStates(std::move(m_states));
     }
 
   private:
@@ -334,6 +340,7 @@ namespace {
     bool m_haveTeleportFlow;
     LeafIds m_ids;
     std::vector<TeleportFlow> m_teleportFlow;
+    std::vector<unsigned int> m_states;
   };
 
   // Gives the clone of a node, which has its flow, the rest of what the node has but its edges
@@ -434,7 +441,10 @@ void PartitionTree::addTeleportFlow(const NetworkFlow& flow)
 void PartitionTree::addNodes(const Network& network, const NetworkFlow& flow)
 {
   m_tree.reserveLeafNodes(network.numNodes());
-  const bool haveLayerTeleportFlow = m_config.isRegularizedMultilayerFlow() && haveFlowWithinLayers(flow);
+  const bool haveGroups = haveFlowInGroups(flow);
+  const bool haveLayers = haveGroups && flow.teleportsWithinLayers;
+  if (haveGroups)
+    m_tree.leafData().setMemoryTeleportation(flow.memoryTeleportation);
   double sumNodeFlow = 0.0;
   double sumTeleFlow = 0.0;
 
@@ -444,7 +454,7 @@ void PartitionTree::addNodes(const Network& network, const NetworkFlow& flow)
     InfoNode& node = m_tree.addLeafNode(NodeFlow(nodeFlow.flow));
     node.data.exitFlow = nodeFlow.exitFlow;
     node.data.enterFlow = nodeFlow.enterFlow;
-    if (haveLayerTeleportFlow)
+    if (haveLayers)
       m_tree.ensureExtras(node).layerTeleFlowData.emplace_back(networkNode.second.layerId, nodeFlow.teleportFlow, nodeFlow.teleportWeight);
     sumNodeFlow += node.data.flow;
     if (!flow.teleportsInGroups())

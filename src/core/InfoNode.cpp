@@ -17,6 +17,7 @@ namespace infomap {
 ObjectiveExtras::ObjectiveExtras(const ObjectiveExtras& other)
     : metaData(other.metaData),
       layerTeleFlowData(other.layerTeleFlowData),
+      teleportParts(other.teleportParts),
       metaCollection(other.metaCollection ? std::make_unique<MetaCollection>(*other.metaCollection) : nullptr)
 {
 }

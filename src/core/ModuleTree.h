@@ -19,6 +19,7 @@
 #include "LeafLevelEdges.h"
 #include "ObjectPool.h"
 #include "VirtualLeafEdges.h"
+#include "../network/MemoryTeleportation.h"
 
 #include <cstddef>
 #include <memory>
@@ -126,6 +127,9 @@ public:
   // The recorded teleportation, and the flow with it
   TeleportFlow teleportFlow(const InfoNode& node) const noexcept { return node.isModule() ? node.teleport() : m_leafData.teleportFlow(node.number); }
   FlowData flowOf(const InfoNode& node) const noexcept { return FlowData(node.data, teleportFlow(node)); }
+
+  // Add those of a node in the memory teleportation to a list, which then needs sumParts()
+  void addTeleportParts(const InfoNode& node, MemoryTeleportation::Parts& parts) const;
 
   // Number nodes that have edges to each other only, all leaf nodes or all top modules, by their
   // places in the list, and let their edges follow
