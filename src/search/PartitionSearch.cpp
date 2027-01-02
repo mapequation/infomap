@@ -13,8 +13,10 @@
 #include "SearchLog.h"
 #include "TreeFlow.h"
 #include "tree/TwoLevelSearch.h"
+#include "../core/ModuleTree.h"
 #include "../network/Network.h"
-#include "../utils/Console.h"
+#include "../objective/MapEquationBase.h"
+#include "../utils/convert.h"
 
 #include <algorithm>
 #include <memory>

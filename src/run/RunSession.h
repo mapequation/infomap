@@ -13,7 +13,9 @@
 #include "RunResult.h"
 #include "RunThreads.h"
 #include "SearchEngine.h"
+#include "../network/InitialPartition.h"
 #include "../output/OutputArtifacts.h"
+#include "../output/OutputPlan.h"
 #include "../output/OutputPreflight.h"
 #include "../output/PartitionResult.h"
 #include "../network/ClusterMap.h"
@@ -28,6 +30,8 @@
 
 namespace infomap {
 
+class PartitionTree;
+struct RunRecord;
 class BestOfTrials;
 
 // One run: it prepares the network, calculates its flow, runs the trials, leaves the search with the

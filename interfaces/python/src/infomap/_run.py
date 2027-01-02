@@ -1,23 +1,7 @@
-"""Functional entry point: :func:`infomap.run`.
+"""The function :func:`infomap.run`.
 
-``run`` is the one-call front door to community detection. It accepts any
-supported network representation, runs Infomap with the given options, and
-returns an immutable :class:`infomap.result.Result`.
-
-Dispatch by input type:
-
-- :class:`infomap.Network` -> run the already-built network in place (the
-  ``Network`` owns its ``Core``; we render the options, drive the engine, and
-  stamp a ``Result`` bound to the ``Network``).
-- ``networkx.Graph`` / ``igraph.Graph`` / SciPy sparse matrix / a ``(2, E)``
-  edge index (ndarray or tensor) / a ``str``/``os.PathLike`` network file / an
-  iterable of ``(u, v[, w])`` links -> build an :class:`infomap.Infomap`, load
-  via the matching adapter, then ``im.run()``. The endpoints of a link iterable
-  are integer node ids or string names; names are numbered and kept as node
-  names.
-
-The options are passed as the keyword ``options`` (an :class:`Options`
-instance or mapping) and/or as keyword ``**overrides``; overrides win.
+A :class:`infomap.Network` runs as it is. Any other input is loaded into an
+:class:`infomap.Infomap`, with the adapter for its type.
 """
 
 from __future__ import annotations
@@ -41,34 +25,12 @@ from ._network_input import (
 )
 from ._options import (
     _OPTION_FIELD_NAMES,
-    Options,
-    _internal_construction,
-    _warn_removed_overrides,
 )
 from ._options import _UNSET as _OPTIONS_UNSET
 
 if TYPE_CHECKING:
+    from ._options import Options
     from .result import Result
-
-
-def _resolve_options(options: Any, overrides: dict) -> dict:
-    """Merge an ``Options``/mapping with keyword overrides into a kwargs dict."""
-    if options is None:
-        resolved: dict = {}
-    elif isinstance(options, Mapping):
-        resolved = dict(options)
-    else:
-        # Options instance. ``to_kwargs`` is reached via a
-        # duck-typed getattr on an untyped object; ``callable()`` narrows it to a
-        # ``-> object`` callable, so type its kwargs-dict result as Any (it
-        # returns a kwargs dict by contract).
-        to_kwargs = getattr(options, "to_kwargs", None)
-        if not callable(to_kwargs):
-            raise TypeError("options must be an Options instance, a mapping, or None")
-        kwargs: Any = to_kwargs()
-        resolved = kwargs
-    resolved.update(overrides)
-    return resolved
 
 
 def _reject_unknown_options(resolved: dict) -> None:
@@ -146,7 +108,7 @@ def _warn_inert_output_options(
     inert = sorted(
         name
         for name, spec in _ADVANCED_TIER_KWARGS.items()
-        if spec[2] == "args-only"
+        if spec.action == "args-only"
         and name not in _WRITER_EFFECTIVE_ARGS_ONLY
         and getattr(options, name) != getattr(_OPTION_DEFAULTS, name)
     )
@@ -172,7 +134,7 @@ def _warn_inert_output_options(
     # verbosity_level is inert only while the engine stays silent. It becomes
     # effective whenever the engine actually emits: classic silent=False (stdout
     # output, where -v/-vv/-vvv sets the detail level) or a DEBUG-enabled routed
-    # logger (where apply_engine_log_overrides un-silences and keeps a
+    # logger (where engine_log_options un-silences and keeps a
     # user-chosen level). The caller passes engine_emits for the silent=False
     # case; is_routed()+DEBUG is checked here. Warning "no effect" in a mode
     # where it works -- and advising its removal -- would be the same mistake
@@ -186,7 +148,7 @@ def _warn_inert_output_options(
     if engine_emits or (is_routed() and _engine_logger.isEnabledFor(logging.DEBUG)):
         removable.remove("verbosity_level")
     inert_removed = [
-        (name, _ADVANCED_TIER_KWARGS[name][3])
+        (name, _ADVANCED_TIER_KWARGS[name].replacement)
         for name in removable
         if getattr(options, name) != getattr(_OPTION_DEFAULTS, name)
     ]
@@ -206,7 +168,7 @@ def _warn_inert_output_options(
         )
 
 
-def _warn_links_not_left_out(options: Any, core: Any) -> None:
+def _warn_links_not_left_out(options: Any, network: Any) -> None:
     """Warn when the run asks to leave out links that the network already has.
 
     ``weight_threshold`` and ``no_self_links`` act as a link is added. Given to
@@ -217,7 +179,7 @@ def _warn_links_not_left_out(options: Any, core: Any) -> None:
         ("weight_threshold", options.weight_threshold or 0.0, False),
         ("no_self_links", 0.0, bool(options.no_self_links)),
     ):
-        if (threshold or no_self_links) and core.haveLinksThatAreLeftOutBy(
+        if (threshold or no_self_links) and network.haveLinksThatAreLeftOutBy(
             threshold, no_self_links
         ):
             warnings.warn(
@@ -564,20 +526,15 @@ def run(
 ) -> Result:
     """Run Infomap on ``input`` and return a :class:`Result`.
 
-    This is the canonical entry point. It accepts any supported network
-    representation -- including a prebuilt :class:`Network` or
-    :class:`Infomap` instance -- so ``net.run(**kw)`` and ``im.run(**kw)`` are
-    thin conveniences equivalent to ``infomap.run(net, **kw)`` /
-    ``infomap.run(im, **kw)``.
-
     Parameters
     ----------
-    input : Network, Infomap, networkx.Graph, igraph.Graph, scipy sparse matrix, \
-            (2, E) array/tensor, str or os.PathLike, or iterable of links
-        The network to partition. See the module docstring for the dispatch
-        table.
+    input : Network, Infomap, or what one can be built from
+        The network to partition: a :class:`Network` or :class:`Infomap`, a NetworkX or
+        igraph graph, a SciPy sparse matrix, an edge index (an array or a tensor with
+        two rows), the path of a network file, or links. Links are tuples
+        ``(source, target, [weight])``, where a node is an integer id or a name.
     options : Options, mapping, or None, optional
-        Base configuration. Any keyword argument below takes precedence.
+        Options for the run. A keyword argument replaces the same option in it.
     seed : int, optional
         Random-number-generator seed for reproducible results (default 123).
     num_trials : int, optional
@@ -589,73 +546,48 @@ def run(
         ``result.modules()`` gives each node its top module on any result.
         Pass it when the two-level solution itself is what you want.
     directed : bool, optional
-        Treat links as directed (shorthand for ``flow_model="directed"``).
-        For a graph, file, or link-iterable input this is an engine flag; for a
-        SciPy sparse matrix or a ``(2, E)`` edge index it names the input
-        adapter's orientation instead and is rejected here -- build the network
-        with ``Network.from_scipy_sparse_matrix(..., directed=True)`` /
-        ``Network.from_edge_index(..., directed=True)``, or pass
-        ``options=Options(flow_model="directed")``.
+        Treat links as directed (shorthand for ``flow_model="directed"``). Not for a
+        SciPy matrix or an edge index, which have a ``directed`` of their own in
+        :meth:`Network.from_scipy_sparse_matrix` and :meth:`Network.from_edge_index`.
     markov_time : float, optional
         Scale link flow to change the cost of moving between modules; higher
         values yield fewer modules.
     args : str, optional
-        Raw Infomap arguments prepended before the rendered options -- the
-        escape hatch for full CLI parity.
+        Arguments as for the command line, placed before the options.
     initial_partition : mapping, optional
-        Initial module assignment for this run only. With the ``no_infomap``
-        option nothing is optimized, so the result scores the partition as
-        given (see the Notes).
+        The modules to start from, in this run only. With the option ``no_infomap``
+        nothing is optimized, and the result has the codelength of this partition.
     **overrides
-        Any other Infomap engine option, as a keyword argument, forwarded to
-        :class:`Options`. Convenient for a one-off; for a reusable or validated
-        configuration prefer ``options=Options(...)`` (the canonical carrier and
-        the full parameter reference). They configure the *engine*, not how the
-        input is read.
+        Any other option in :class:`Options`, which describes them all.
 
     Returns
     -------
     Result
-        An immutable snapshot of the run.
 
     Notes
     -----
-    The Python API is quiet by default. To see the engine log, attach a handler
-    to the ``infomap`` logger with :func:`infomap.enable_log`
-    (``infomap.enable_log(logging.DEBUG)`` for more detail). The ``infomap``
-    command-line interface keeps its verbose default.
-
-    Keyword arguments go to the engine; the input adapters always build with
-    their defaults (e.g. networkx reads the ``"weight"`` edge attribute, a
-    SciPy matrix is treated as undirected). For non-default input building -- a
-    different weight attribute, explicit directedness, a state/multilayer
-    layout -- build the network first and run it::
+    The arguments are for the run and not for how ``input`` is read. To read a graph
+    with another weight attribute, a matrix as directed, or a state or multilayer
+    network, build the network first::
 
         infomap.run(Network.from_networkx(g, weight="capacity"), num_trials=10)
         infomap.run(Network.from_scipy_sparse_matrix(A, directed=True))
 
-    Passing an adapter argument to ``run()`` directly (``run(g, weight=...)``,
-    ``run(A, directed=True)``) raises with a pointer to the matching
-    ``Network.from_*`` constructor, rather than silently ignoring it or building
-    a different graph.
+    Links, matrices and network files are undirected unless you say something else. An
+    edge index is directed, as in PyTorch Geometric, and a :class:`UserWarning` says so
+    when neither the network nor the run sets the direction. An array of integers with
+    two rows is read as an edge index, so give rows of integer links as a list of
+    tuples.
 
-    The endpoints of a link iterable may be names instead of ids. When any of
-    them is a string, the distinct endpoints are numbered from 0 in first-seen
-    order and kept as node names, so ``result.modules(names=True)``,
-    ``result.names`` and the ``name`` column of ``result.to_dataframe()`` read
-    in the names you passed -- the rows of a CSV file or a DataFrame need no id
-    table of their own::
+    When a node in the links is a string, all nodes are numbered from 0 in the order
+    they come, and the names are kept. The rows can come from a CSV file or a
+    DataFrame::
 
         rows = df[["origin", "destination", "passengers"]].itertuples(index=False)
         result = infomap.run(rows, directed=True)
         result.modules(names=True)  # {"OSL": 1, "ARN": 1, ...}
 
-    The builders (``Network.add_link`` / ``add_links``) take integer ids only.
-
-    To score a partition you already have instead of searching for one, pass
-    it as ``initial_partition`` together with the ``no_infomap`` option. The
-    result's ``codelength`` is then the codelength of that partition, comparable
-    with the one a search returns on the same network and options::
+    To get the codelength of a partition you already have::
 
         mine = {1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2}
         scored = infomap.run(
@@ -663,37 +595,19 @@ def run(
         )
         scored.codelength
 
-    Printing a result shows what the run assumed (``flow_model``,
-    ``num_trials``, ``seed``). A link list or a network file runs undirected
-    with a single trial unless you pass ``directed=True`` and ``num_trials``.
-
-    A 2-row *integer* array/tensor is read as a ``(2, E)`` edge index. A weighted
-    link matrix (rows of ``(source, target, weight)``) has a float column and is
-    read as link rows; to pass integer link rows explicitly, use a list of
-    tuples or ``Network().add_links(...)``. An edge index is read as directed
-    (the PyG convention) and emits a :class:`UserWarning` saying so, unless the
-    flow model is set: pass ``Network.from_edge_index(edge_index,
-    directed=False)`` for an undirected graph, or ``directed=True`` to keep the
-    directed reading.
+    There is no output from the engine unless you ask for it with
+    :func:`infomap.enable_log`.
 
     Examples
     --------
-    One call from an iterable of ``(u, v[, w])`` links to a :class:`Result`:
-
     >>> from infomap import run
     >>> result = run([(1, 2), (1, 3), (2, 3), (4, 5), (4, 6), (5, 6), (3, 4)])
     >>> result.num_top_modules
     2
-    >>> for node_id, module_id in sorted(result.modules().items()):
-    ...     print(node_id, module_id)
-    1 1
-    2 1
-    3 1
-    4 2
-    5 2
-    6 2
+    >>> sorted(result.modules().items())
+    [(1, 1), (2, 1), (3, 1), (4, 2), (5, 2), (6, 2)]
 
-    Links between named nodes, read back by name:
+    Links between named nodes:
 
     >>> result = run([("ann", "bo"), ("bo", "cy"), ("cy", "ann"), ("cy", "di")])
     >>> sorted(result.modules(names=True).items())
@@ -720,86 +634,34 @@ def run(
         if value is not _UNSET
     }
 
-    resolved = _resolve_options(options, {**overrides, **common})
-    _reject_unknown_options(resolved)
-    # One Options for the whole dispatch below, built once at this boundary
-    # (#915). A mapping or bare keywords are the caller's own typing, so a field
-    # the 3.0 policy removes warns here, attributed to their run() line; an
-    # Options instance already announced its fields where it was constructed,
-    # so folding the overrides into it is plumbing. Passing the instance on as
-    # options= keeps every downstream merge internal too, where **resolved used
-    # to re-create it from scratch. Only engine options go on it: ``pretty`` is
-    # a facade-only keyword the constructor announces itself, and the adapter
-    # kwargs (weight, edge_weight, ...) are rejected per input kind below with a
-    # message naming the right constructor, which has to win over Options'
-    # generic unknown-option error.
-    field_overrides = {
-        name: value
-        for name, value in {**overrides, **common}.items()
-        if name in _OPTION_FIELD_NAMES
-    }
-    facade_kwargs = {name: resolved[name] for name in ("pretty",) if name in resolved}
-    # Everything else that is neither an engine field nor ``pretty`` is an
-    # adapter kwarg; each branch below rejects it, its own kind's first with the
-    # targeted message, so nothing the caller typed is dropped on the floor.
-    leftover = sorted(
-        name
-        for name in resolved
-        if name not in _OPTION_FIELD_NAMES and name != "pretty"
-    )
-    # Bare keywords are announced against the context they land in, so this
-    # front door agrees with the method it forwards to: on an existing Infomap
-    # or Network they are Infomap.run()-style overrides, where the no-op default
-    # of a flag is False and run(im, silent=True) is the real choice; on a fresh
-    # instance they are Infomap()-style keywords, measured against the dataclass
-    # defaults.
-    on_instance = isinstance(input, (Network, Infomap))
-    context = "run" if on_instance else "init"
-    if isinstance(options, Options):
-        # The instance announced its own fields where it was constructed; the
-        # bare keywords next to it build no Options of their own and are
-        # announced here.
-        _warn_removed_overrides(field_overrides, context)
-        with _internal_construction():
-            resolved_options = (
-                options.replace(**field_overrides) if field_overrides else options
-            )
-    elif on_instance:
-        # Mirror Infomap.run(options=mapping, **kwargs): the mapping carrier is
-        # converted as a full Options, announcing its removed fields against the
-        # dataclass defaults where it is converted; the bare keywords are
-        # run-context overrides.
-        carrier = {
-            name: value
-            for name, value in (options or {}).items()
-            if name in _OPTION_FIELD_NAMES
-        }
-        base = Options(**carrier)
-        _warn_removed_overrides(field_overrides, "run")
-        with _internal_construction():
-            resolved_options = (
-                base.replace(**field_overrides) if field_overrides else base
-            )
-    else:
-        resolved_options = Options(
-            **{
-                name: value
-                for name, value in resolved.items()
-                if name in _OPTION_FIELD_NAMES
-            }
-        )
-    # Advanced engine options passed as bare keywords forward to Options (the
-    # canonical carrier) without a deprecation on this functional front door;
-    # only the giant explicit Infomap()/Infomap.run() signatures are slimmed in
-    # 3.0. Unknown keys are still rejected above with a suggestion.
-    # Keys the user actually supplied (kwargs + common-tier params + a mapping
-    # `options`), used to reject adapter-only arguments below. An Options
-    # *instance* is excluded on purpose: its to_kwargs() carries every field
-    # (e.g. directed=None) the user never set, which would false-positive the
-    # guard.
-    user_keys = set(overrides) | set(common)
+    # Infomap() and the run() methods merge options= with the keywords, and warn
+    # about what is deprecated. Here only the keys that are no engine options are
+    # picked out of both, each to be rejected with a message that fits its input.
     if isinstance(options, Mapping):
-        user_keys |= set(options)
+        mapping, options = (
+            options,
+            {
+                name: value
+                for name, value in options.items()
+                if name in _OPTION_FIELD_NAMES
+            },
+        )
+    else:
+        mapping = {}
+    keywords = {**overrides, **common}
+    given = {**mapping, **keywords}
+    _reject_unknown_options(given)
+    settings = {
+        name: value for name, value in keywords.items() if name in _OPTION_FIELD_NAMES
+    }
+    settings["options"] = options
+    if "pretty" in given:
+        # Infomap() and its run() say that it is deprecated
+        settings["pretty"] = given["pretty"]
+    leftover = sorted(
+        name for name in given if name not in _OPTION_FIELD_NAMES and name != "pretty"
+    )
+    user_keys = set(given)
 
     def run_built(im: Infomap) -> Result:
         """Run an engine filled from ``input``, whose labels key the partition."""
@@ -815,25 +677,23 @@ def run(
     if isinstance(input, Network):
         _reject_foreign_adapter_kwargs("an already built Network", leftover)
         return input.run(
-            options=resolved_options,
             args=args,
             initial_partition=initial_partition,
-            **facade_kwargs,
+            **settings,
         )
     if isinstance(input, Infomap):
         _reject_foreign_adapter_kwargs("an already built Infomap", leftover)
         return input.run(
-            options=resolved_options,
             args=args,
             initial_partition=initial_partition,
-            **facade_kwargs,
+            **settings,
         )
 
     # 2. A network file path.
     if isinstance(input, (str, os.PathLike)):
         _reject_adapter_kwargs("file", user_keys)
         _reject_foreign_adapter_kwargs("a network file", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
+        im = Infomap(args=args, **settings)
         im.read_file(input)
         return im.run(initial_partition=initial_partition)
 
@@ -841,36 +701,34 @@ def run(
     if _is_networkx_graph(input):
         _reject_adapter_kwargs("networkx", user_keys)
         _reject_foreign_adapter_kwargs("a networkx graph", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
-        im._add_networkx_graph_impl(input)
+        im = Infomap(args=args, **settings)
+        im.add_networkx_graph(input)
         return run_built(im)
 
     # 4. An igraph graph.
     if _is_igraph_graph(input):
         _reject_adapter_kwargs("igraph", user_keys)
         _reject_foreign_adapter_kwargs("an igraph graph", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
-        im._add_igraph_graph_impl(input)
+        im = Infomap(args=args, **settings)
+        im.add_igraph_graph(input)
         return run_built(im)
 
     # 5. A SciPy sparse adjacency matrix.
     if _is_scipy_sparse(input):
         _reject_adapter_kwargs("scipy", user_keys)
         _reject_foreign_adapter_kwargs("a scipy sparse matrix", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
-        im._add_scipy_sparse_matrix_impl(input)
+        im = Infomap(args=args, **settings)
+        im.add_scipy_sparse_matrix(input)
         return run_built(im)
 
     # 6. A (2, E) edge index (ndarray or tensor).
     if _is_edge_index(input):
         _reject_adapter_kwargs("edge_index", user_keys)
         _reject_foreign_adapter_kwargs("an edge index", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
+        im = Infomap(args=args, **settings)
         # A flow model from options or raw args states the direction already;
         # without one the adapter warns that it reads the edges as directed.
-        im._add_edge_index_impl(
-            input, directed=True if im._core.flowModelIsSet() else None
-        )
+        im.add_edge_index(input, directed=True if im._input.flowModelIsSet() else None)
         return run_built(im)
 
     # A dict is iterable, but iterating it yields only its keys and silently
@@ -918,7 +776,7 @@ def run(
     if isinstance(input, Iterable):
         _reject_iterable_adapter_kwargs(user_keys)
         _reject_foreign_adapter_kwargs("a link iterable", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
+        im = Infomap(args=args, **settings)
         im.node_id_to_label = _add_link_iterable(im, input)
         return run_built(im)
 

@@ -10,8 +10,16 @@
 #ifndef OPTIMIZER_SWEEP_H_
 #define OPTIMIZER_SWEEP_H_
 
+#include "ActiveNodes.h"
+#include "BestMove.h"
+#include "Optimizer.h"
 #include "OptimizerFor.h"
+#include "../../core/FlowData.h"
+#include "../../core/InfoNode.h"
+#include "../../objective/MapEquation.h"
 #include "../../utils/Log.h"
+#include "../../utils/Range.h"
+#include "../../utils/VectorMap.h"
 #include "../../utils/infomath.h"
 #if INFOMAP_CHECK_INVARIANTS
 #include "../SearchObserver.h"
@@ -21,6 +29,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <numeric>
 #include <stdexcept>

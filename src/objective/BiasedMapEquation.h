@@ -11,12 +11,14 @@
 #define BIASED_MAPEQUATION_H_
 
 #include "MapEquation.h"
+#include "MapEquationBase.h"
 #include "../core/FlowData.h"
 #include <ostream>
 #include <vector>
 
 namespace infomap {
 
+struct Config;
 class InfoNode;
 class StateNetwork;
 

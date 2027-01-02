@@ -15,7 +15,9 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdlib>
 #include <functional>
+#include <limits>
 
 namespace infomap {
 namespace flow {

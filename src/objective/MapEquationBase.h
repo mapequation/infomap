@@ -11,19 +11,18 @@
 #define MAPEQUATION_BASE_H_
 
 #include "../utils/infomath.h"
-#include "../utils/convert.h"
-#include "../config/Config.h"
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
 #include "../core/ModuleTree.h"
 #include <algorithm>
-#include <ostream>
+#include <iosfwd>
 #include <vector>
 
 namespace infomap {
 
 class StateNetwork;
 struct NetworkFlow;
+struct Config;
 
 // The terms of the map equation that belong to one module: plogp of its enter flow, of its
 // exit flow, and of its exit flow plus flow. Without a direction the enter and exit flow are
@@ -107,10 +106,7 @@ public:
   // IO
   // ===================================================
 
-  virtual void print(std::ostream& out) const
-  {
-    out << getIndexCodelength() << " + " << getModuleCodelength() << " = " << text::toPrecision(getCodelength());
-  }
+  virtual void print(std::ostream& out) const;
 
   // ===================================================
   // Parameters
@@ -152,7 +148,7 @@ public:
   // Refuse the settings and the input that the objective cannot price
   virtual void checkSupported(const Config& /*config*/) const {}
 
-  virtual void init(const Config& config) { recordedTeleportation = m_usesTeleportFlow = config.recordedTeleportation; }
+  virtual void init(const Config& config);
 
   // Whether the objective reads the links of the leaf nodes, which they then have to store
   virtual bool readsLeafEdges() const { return false; }

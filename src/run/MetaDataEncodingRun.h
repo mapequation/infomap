@@ -13,8 +13,8 @@
 #if INFOMAP_FEATURE_METADATA_ENCODING
 
 #include "SearchEngine.h"
-#include "../core/ColumnarBoundaryFlow.h"
-#include "../core/ColumnarLevel.h"
+#include "../core/columnar/ColumnarBoundaryFlow.h"
+#include "../core/columnar/ColumnarLevel.h"
 #include "../core/IdVector.h"
 
 #include <memory>

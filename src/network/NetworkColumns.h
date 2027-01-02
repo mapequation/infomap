@@ -57,6 +57,9 @@ void addNames(Network& network, const std::vector<unsigned int>& ids, const std:
 
 void addLinks(Network& network, const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights);
 
+// With the state id that each node gets, as Network::addMultilayerNode takes it
+void addMultilayerNodes(Network& network, const std::vector<unsigned int>& stateIds, const std::vector<unsigned int>& layerIds, const std::vector<unsigned int>& nodeIds, const std::vector<double>& weights);
+
 void addMultilayerLinks(Network& network, const std::vector<unsigned int>& sourceLayerIds, const std::vector<unsigned int>& sourceNodeIds, const std::vector<unsigned int>& targetLayerIds, const std::vector<unsigned int>& targetNodeIds, const std::vector<double>& weights);
 
 void addMultilayerIntraLinks(Network& network, const std::vector<unsigned int>& layerIds, const std::vector<unsigned int>& sourceNodeIds, const std::vector<unsigned int>& targetNodeIds, const std::vector<double>& weights);

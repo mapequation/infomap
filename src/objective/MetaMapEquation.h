@@ -11,13 +11,16 @@
 #define META_MAPEQUATION_H_
 
 #include "MapEquation.h"
+#include "MapEquationBase.h"
 #include "../core/FlowData.h"
 #include "../core/MetaCollection.h"
+#include <ostream>
 #include <vector>
-#include <utility>
 
 namespace infomap {
 
+class StateNetwork;
+struct Config;
 class InfoNode;
 
 // The map equation with a codebook of metadata for each module

@@ -12,14 +12,13 @@
 #include "ColumnarPostProcessing.h"
 #include "RunResult.h"
 #include "../config/Config.h"
-#include "../core/ColumnarLeafLevel.h"
+#include "../core/columnar/ColumnarLeafLevel.h"
 #include "../network/Network.h"
 #include "../objective/OptionalTerms.h"
 #include "../search/PartitionSearch.h"
 #include "../utils/Console.h"
 
 #include <algorithm>
-#include <utility>
 
 namespace infomap {
 

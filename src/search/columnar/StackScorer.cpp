@@ -9,7 +9,7 @@
 
 #include "StackScorer.h"
 #include "ColumnarProblem.h"
-#include "../../objective/ColumnarCorrection.h"
+#include "../../objective/columnar/ColumnarCorrection.h"
 
 #include <algorithm>
 #include <functional>

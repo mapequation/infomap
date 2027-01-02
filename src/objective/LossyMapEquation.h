@@ -13,14 +13,17 @@
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
 
 #include "MapEquation.h"
+#include "MapEquationBase.h"
 #include "OptionalTerms.h"
 #include "../core/FlowData.h"
+#include "../utils/infomath.h"
 #include <algorithm>
 #include <limits>
 #include <vector>
 
 namespace infomap {
 
+struct Config;
 class InfoNode;
 
 // Lossy map equation (rate-distortion): each module is standard or noise; a noise

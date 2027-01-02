@@ -60,25 +60,23 @@ class NotRunError(InfomapError, ValueError):
 
 
 class StaleResultError(InfomapError):
-    """A :class:`~infomap.Result` was asked to walk an engine it no longer has.
+    """A :class:`~infomap.Result` was asked for something it no longer has.
 
-    The C++ result tree is rebuilt on every ``run()``. A ``Result`` created by
-    an earlier run keeps its partition -- the scalars, ``modules()``,
+    That is the links, once the network of the run has changed: ``links()``,
+    the file writers and the graph exports raise. Links that were added later
+    are not those of the run, and a multilayer network that runs with other
+    settings gets other links.
+
+    A ``Result`` that was pickled or copied carries the partition without the
+    engine of the run. The same methods raise on it, and so do ``tree()`` and
+    ``leaf_modules()``.
+
+    The partition is readable in both cases: the scalars, ``modules()``,
     ``multilevel_modules()``, ``nodes()``, ``to_dataframe()`` and
-    ``effective_num_modules()`` stay readable -- but ``tree()``,
-    ``leaf_modules()``, ``links()``, the file writers and the graph exports
-    walk the live engine, and raise instead of reading the rebuilt tree. The
-    same holds for a ``Result`` that was pickled or copied, which carries the
-    partition without an engine.
-
-    Only a re-run of the engine the ``Result`` came from -- an
-    :class:`~infomap.Infomap` or a :class:`~infomap.Network` -- makes it stale.
-    Running a different engine leaves this ``Result`` alone. A re-run that
-    fails or is interrupted counts, because the engine may have reset its tree
-    before it stopped.
+    ``effective_num_modules()``.
 
     .. versionchanged:: 2.17
-       Reading the partition of a stale ``Result`` no longer raises.
+       Running the network again no longer makes a ``Result`` stale.
     """
 
 

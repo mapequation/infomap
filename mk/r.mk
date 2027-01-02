@@ -1,17 +1,12 @@
 ##@ R
 
 R_SKELETON_DIR := interfaces/R/infomap
-R_GENERATED_DIR := interfaces/R/generated
-R_GENERATED_R := $(R_GENERATED_DIR)/infomap.R
-R_GENERATED_CPP := $(R_GENERATED_DIR)/infomap_wrap.cpp
 R_BUILD_DIR := build/R
 R_STAGED_DIR := $(R_BUILD_DIR)/infomap
 R_DIST_DIR := dist/R
 R_VERSION := $(shell awk '/^Version:/ {print $$2}' $(R_SKELETON_DIR)/DESCRIPTION 2>/dev/null)
 R_TARBALL := $(R_DIST_DIR)/infomap_$(R_VERSION).tar.gz
 
-R_STAGE_SCRIPT := scripts/stage_r_package.py
-R_SWIG_SCRIPT := scripts/generate_r_swig.py
 R_SOURCE_FILES := $(filter-out $(R_SKELETON_DIR)/R/options.R,$(wildcard $(R_SKELETON_DIR)/R/*.R))
 R_TEST_FILES := $(wildcard $(R_SKELETON_DIR)/tests/*.R) $(wildcard $(R_SKELETON_DIR)/tests/testthat/*.R)
 R_EXAMPLE_FILES := $(wildcard examples/R/*.R)
@@ -96,14 +91,13 @@ endif
 	dev-r-install \
 	format-r \
 	format-r-check \
-	clean-r \
-	release-r-dist
+	clean-r
 
 build-r-swig: ## Regenerate the tracked SWIG wrapper outputs for R maintainers.
-	@SWIG="$(SWIG)" $(PYTHON) $(R_SWIG_SCRIPT) --r-out $(R_GENERATED_R) --cpp-out $(R_GENERATED_CPP)
+	@SWIG="$(SWIG)" $(PYTHON) scripts/generate_r_swig.py
 
 test-r-swig-freshness: ## Verify tracked R SWIG outputs are up to date.
-	@SWIG="$(SWIG)" $(PYTHON) $(R_SWIG_SCRIPT) --check --r-out $(R_GENERATED_R) --cpp-out $(R_GENERATED_CPP)
+	@SWIG="$(SWIG)" $(PYTHON) scripts/generate_r_swig.py --check
 
 # The man pages are roxygen output, like the SWIG files above, but nothing checked
 # them: 18 options were missing from infomap_options.Rd and add_state_node()'s name
@@ -122,23 +116,23 @@ test-r-swig-freshness: ## Verify tracked R SWIG outputs are up to date.
 # .github/workflows/_r-package.yml, and the note in AGENTS.md in step.
 R_ROXYGEN_VERSION := 7.3.3
 
-define require_roxygen_version
+# Write the man pages of the staged package.
+define roxygenise
 	@$(RSCRIPT) -e "v <- as.character(packageVersion('roxygen2')); \
 	if (v != '$(R_ROXYGEN_VERSION)') stop(sprintf( \
 	  'roxygen2 %s is installed, but the tracked man pages are generated with %s. Its output is version-dependent; install the pinned version or bump R_ROXYGEN_VERSION, the CI pin and the AGENTS.md note together.', \
 	  v, '$(R_ROXYGEN_VERSION)'), call. = FALSE)"
+	@$(RSCRIPT) -e "roxygen2::roxygenise('$(R_STAGED_DIR)', roclets = 'rd')" >/dev/null
 endef
 
 build-r-man: build-r-stage ## Regenerate the R man pages from the roxygen comments.
-	$(require_roxygen_version)
-	@$(RSCRIPT) -e "roxygen2::roxygenise('$(R_STAGED_DIR)', roclets = 'rd')" >/dev/null
+	$(roxygenise)
 	@rm -f $(R_SKELETON_DIR)/man/*.Rd
 	@cp $(R_STAGED_DIR)/man/*.Rd $(R_SKELETON_DIR)/man/
 	@echo "Regenerated $(R_SKELETON_DIR)/man from the roxygen comments."
 
 test-r-man-freshness: build-r-stage ## Verify tracked R man pages are up to date.
-	$(require_roxygen_version)
-	@$(RSCRIPT) -e "roxygen2::roxygenise('$(R_STAGED_DIR)', roclets = 'rd')" >/dev/null
+	$(roxygenise)
 	@status=0; \
 	diff -ru $(R_SKELETON_DIR)/man $(R_STAGED_DIR)/man || status=$$?; \
 	if [ $$status -eq 0 ]; then \
@@ -151,7 +145,7 @@ test-r-man-freshness: build-r-stage ## Verify tracked R man pages are up to date
 	exit $$status
 
 build-r-stage: ## Stage the R package with the C++ sources into build/R/infomap.
-	@$(PYTHON) $(R_STAGE_SCRIPT) --out-dir $(R_STAGED_DIR)
+	@$(PYTHON) scripts/stage_r_package.py --out-dir $(R_STAGED_DIR)
 
 build-r: build-r-stage ## Build the infomap R source tarball into dist/R/.
 	@mkdir -p $(R_DIST_DIR)
@@ -195,6 +189,3 @@ format-r-check: ## Verify R sources are Air-format clean.
 
 clean-r: ## Remove R build outputs.
 	$(RM) -r $(R_BUILD_DIR) $(R_DIST_DIR)
-
-release-r-dist: clean-r build-r build-r-binary ## Build the R source tarball and platform binary into dist/R/.
-	@true

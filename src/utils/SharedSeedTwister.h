@@ -16,7 +16,6 @@
 #include <functional>
 #include <memory>
 #include <random>
-#include <utility>
 
 namespace infomap {
 

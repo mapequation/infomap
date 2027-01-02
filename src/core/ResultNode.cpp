@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "ResultNode.h"
+#include "LeafIds.h"
 #include "ModuleTree.h"
 
 namespace infomap {

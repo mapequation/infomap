@@ -12,6 +12,7 @@
 #include "NetworkOutput.h"
 #include "Output.h"
 #include "PartitionResult.h"
+#include "../config/OutputFormats.h"
 #include "../network/Network.h"
 #include "../utils/Console.h"
 #include "../utils/convert.h"

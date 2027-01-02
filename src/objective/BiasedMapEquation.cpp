@@ -9,9 +9,12 @@
 
 #include "BiasedMapEquation.h"
 #include "OptionalTerms.h"
+#include "../config/Config.h"
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
 #include "../network/StateNetwork.h"
+#include "../utils/convert.h"
+#include "../utils/infomath.h"
 
 #include <vector>
 #include <algorithm>
