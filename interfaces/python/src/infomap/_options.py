@@ -548,7 +548,8 @@ class Options(metaclass=_OptionsMeta):
     the raw ``args`` escape hatch; on the normal library surface it writes
     nothing. Write results from the ``Result`` (``result.write_tree`` /
     ``write_clu`` / ...) or the ``Network`` (``write_pajek`` /
-    ``write_state_network``) instead.
+    ``write_state_network``) instead. In 3.0 these fields leave
+    ``Options`` and are reachable only through ``args``.
 
     Parameters
     ----------
@@ -589,56 +590,42 @@ class Options(metaclass=_OptionsMeta):
         Base name for output files, for example [out_directory]/[out-name].tree.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     no_file_output : bool, optional
         Do not write output files.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     tree : bool, optional
         Write the modular hierarchy to a tree file. Enabled by default when no other
         output format is selected.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     ftree : bool, optional
         Write the modular hierarchy and aggregated links between nested modules to an
         ftree file. Used by Network Navigator.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     clu : bool, optional
         Write top-level module ids for each node to a clu file.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     clu_level : int, optional
         With --clu or --output clu, write module ids at this depth from the root. Use -1
         for bottom-level modules. Valid range: >= -1. Engine default: 1.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     output : sequence of str, optional
         Write selected output formats as a comma-separated list without spaces, e.g. -o
         clu,tree,ftree. Options: clu, tree, ftree, newick, json, csv, network, states,
         flow.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     hide_bipartite_nodes : bool, optional
         Hide bipartite nodes in output by projecting the solution to primary nodes.
 
@@ -654,17 +641,13 @@ class Options(metaclass=_OptionsMeta):
         greater than 1.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     no_overwrite : bool, optional
         Fail with an output error if any target output file already exists. By default
         existing files are replaced.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     print_config_fingerprint : bool, optional
         Print the canonical configuration fingerprint and exit.
 
@@ -837,6 +820,8 @@ class Options(metaclass=_OptionsMeta):
         which codebook a step is coded in. Cannot be combined with the lossy
         (rate-distortion) objective, whose noise credit is derived against the standard
         map equation.
+
+        .. versionadded:: 2.17
     seed : int, optional
         Set the random number generator seed for reproducible results. Valid range: >=
         0. Default: 123.
@@ -870,6 +855,8 @@ class Options(metaclass=_OptionsMeta):
         network recursively. Works with every objective except --bipartite-map-equation,
         and with --two-level, and writes the same kinds of output files. The number of
         tuning sweeps follows --tune-iteration-limit (0 = until convergence).
+
+        .. versionadded:: 2.17
     inner_parallelization : bool, optional
         Experimental: use several threads for the node moves inside a trial. May produce
         a different partition than serial optimization. With --columnar it applies to
