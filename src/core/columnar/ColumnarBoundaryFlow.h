@@ -18,7 +18,8 @@
 namespace infomap {
 
 // Which teleportation the boundary rates have: none; that of a walker who can land on any node; or
-// that of a walker who lands within the layer it is in, as with regularized multilayer flow.
+// that of a walker who lands within the layer it is in, as with regularized multilayer flow, or
+// within the groups of its node, as with that of a memory network.
 enum class TeleportKind : std::uint8_t { none,
                                          global,
                                          layered };

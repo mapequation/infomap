@@ -2,15 +2,19 @@
 
 #include "Infomap.h"
 #include "core/columnar/ColumnarLeafLevel.h"
+#include "network/MemoryTeleportation.h"
+#include "search/PartitionTree.h"
 
 #include "TestUtils.h"
 
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <map>
 #include <random>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -263,6 +267,59 @@ TEST_CASE("Columnar leaf: total enter and exit flow is the leaf's own link plus 
   }
 #endif
 }
+
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+// The layers that stand for the teleportation of a memory network add up to what it is between each two
+// states: to those that remember where it starts, or to any state of a node where none does
+TEST_CASE("Columnar: the layers of a memory network give the teleportation between its states [fast][core][flow][mem]")
+{
+  // Few links, where each physical node is remembered by few, and many, where most are
+  for (const unsigned int numLinks : { 40u, 400u }) {
+    CAPTURE(numLinks);
+    const unsigned int numPhysicalNodes = 8;
+    std::mt19937 random(3);
+    InfomapWrapper im(infomap::test::defaultFlags("--directed --regularized --no-infomap"));
+    // Few states of some physical nodes and many of others
+    for (unsigned int state = 0; state < 40; ++state)
+      im.addStateNode(state, state < numPhysicalNodes ? state : random() % (1 + random() % numPhysicalNodes));
+    for (unsigned int link = 0; link < numLinks; ++link)
+      im.addLink(random() % 40, random() % 40, 1.0 + random() % 3);
+    im.run();
+
+    REQUIRE(im.flow().memoryTeleportation != nullptr);
+    const auto& teleportation = *im.flow().memoryTeleportation;
+    const auto& states = teleportation.states();
+    const auto numStates = static_cast<unsigned int>(states.size());
+    std::set<std::array<unsigned int, 2>> isRemembered; // The first node by a state of the second
+    for (unsigned int state = 0; state < numStates; ++state) {
+      for (const auto& memory : teleportation.memoriesOf(state))
+        isRemembered.insert({ memory.physicalNode, states[state].physicalNode });
+    }
+
+    const auto ofNetwork = infomap::makeColumnarLeafLevel(im.network(), im.flow(), im.getConfig());
+    const auto ofTree = infomap::makeColumnarLeafLevel(im.search().tree().moduleTree());
+    for (const auto* units : { &ofNetwork, &ofTree }) {
+      REQUIRE(units->layerStart.size() == numStates + 1);
+      for (unsigned int from = 0; from < numStates; ++from) {
+        for (unsigned int to = 0; to < numStates; ++to) {
+          const unsigned int source = states[from].physicalNode;
+          double share = isRemembered.count({ source, states[to].physicalNode }) == 0 ? states[to].weight : 0.0;
+          for (const auto& memory : teleportation.memoriesOf(to))
+            share += memory.physicalNode == source ? memory.weight : 0.0;
+          double inLayers = 0.0;
+          for (int i = units->layerStart[from]; i < units->layerStart[from + 1]; ++i) {
+            for (int k = units->layerStart[to]; k < units->layerStart[to + 1]; ++k)
+              inLayers += units->layerId[i] == units->layerId[k] ? units->layerTeleFlow[i] * units->layerTeleWeight[k] : 0.0;
+          }
+          CAPTURE(from);
+          CAPTURE(to);
+          CHECK(std::abs(inLayers - states[from].flow * share) < 1e-15);
+        }
+      }
+    }
+  }
+}
+#endif
 
 // Markov time scales the link flow the map equation codes, not the flow of the network: the
 // reported link flow is that of Markov time 1 (test/python/reference_flow.py). The branch
