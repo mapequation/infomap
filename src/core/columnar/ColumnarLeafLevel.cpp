@@ -35,8 +35,8 @@ namespace {
       leaves.flow.push_back(node.flow);
       leaves.enter.push_back(node.enterFlow); // With the recorded teleportation
       leaves.exit.push_back(node.exitFlow);
-      leaves.teleFlow.push_back(flow.teleportsWithinLayers ? 0.0 : node.teleportFlow);
-      leaves.teleWeight.push_back(flow.teleportsWithinLayers ? 0.0 : node.teleportWeight);
+      leaves.teleFlow.push_back(flow.teleportsInGroups() ? 0.0 : node.teleportFlow);
+      leaves.teleWeight.push_back(flow.teleportsInGroups() ? 0.0 : node.teleportWeight);
     }
   }
 

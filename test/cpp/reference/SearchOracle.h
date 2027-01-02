@@ -235,7 +235,7 @@ namespace reference {
       if (haveParameters)
         coding.preferredNumModules = config.preferredNumberOfModules;
 
-      coding.teleportsWithinLayers = flow.teleportsWithinLayers;
+      coding.teleportsWithinLayers = flow.teleportsInGroups();
 
       std::vector<Leaf> leaves;
       for (const auto& entry : network.nodes()) {

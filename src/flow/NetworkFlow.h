@@ -11,6 +11,7 @@
 #define NETWORK_FLOW_H_
 
 #include "../network/ImplicitLinks.h"
+#include "../network/MemoryTeleportation.h"
 #include "../network/Network.h"
 
 #include <algorithm>
@@ -64,6 +65,10 @@ struct NetworkFlow {
   double sumLinkFlow = 0.0;
   // Whether the teleportation out of each node stays in its layer (regularized multilayer flow)
   bool teleportsWithinLayers = false;
+  // If it lands by what the nodes remember, as in the regularized flow of a memory network
+  std::shared_ptr<const MemoryTeleportation> memoryTeleportation;
+  // Whether where the teleportation out of a node lands depends on the node
+  bool teleportsInGroups() const { return teleportsWithinLayers || memoryTeleportation != nullptr; }
 
   // The Markov time of each node, by index, or none when it is 1 for all. A link has that of its
   // source. Under undirected flow it has the smaller one of its two ends, so that it does not

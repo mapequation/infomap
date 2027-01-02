@@ -50,6 +50,7 @@ namespace flow {
     void addNodeFlow(NetworkFlow& flow, const FlowWorkspace& data, const Config& config)
     {
       flow.teleportsWithinLayers = config.isRegularizedMultilayerFlow();
+      flow.memoryTeleportation = data.memoryTeleportation;
       flow.nodes.reserve(data.numNodes);
       for (const auto nodeIndex : data.nodeIndices) {
         NetworkFlow::Node node;
@@ -63,7 +64,7 @@ namespace flow {
     // What the teleportation between nodes adds to what enters and exits each node
     void addTeleportationAcrossNodes(NetworkFlow& flow, const FlowWorkspace& data, const Config& config)
     {
-      // The regularized multilayer flow has worked it out already, as it stays within each layer
+      // If where the teleportation lands depends on where it starts, it is worked out already
       if (!data.enterFlow.empty()) {
         for (std::size_t i = 0; i < flow.nodes.size(); ++i) {
           flow.nodes[i].enterFlow = data.enterFlow[data.nodeIndices[i]];
@@ -73,8 +74,8 @@ namespace flow {
       }
       if (!config.usesRegularizedFlow() && !config.recordsTeleportation())
         return;
-      // Between any nodes, and not only within a layer
-      const double sumTeleportFlow = flow.teleportsWithinLayers ? 0.0 : std::accumulate(flow.nodes.cbegin(), flow.nodes.cend(), 0.0, [](double sum, const NetworkFlow::Node& node) { return sum + node.teleportFlow; });
+      // Between any nodes, and not by where it starts
+      const double sumTeleportFlow = flow.teleportsInGroups() ? 0.0 : std::accumulate(flow.nodes.cbegin(), flow.nodes.cend(), 0.0, [](double sum, const NetworkFlow::Node& node) { return sum + node.teleportFlow; });
       for (auto& node : flow.nodes) {
         node.exitFlow = node.teleportFlow * (1.0 - node.teleportWeight);
         node.enterFlow = (sumTeleportFlow - node.teleportFlow) * node.teleportWeight;

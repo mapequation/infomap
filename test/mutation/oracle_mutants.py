@@ -80,6 +80,7 @@ FLOW_DIRECTED = "src/flow/DirectedFlow.cpp"
 FLOW_WORKSPACE = "src/flow/FlowWorkspace.cpp"
 FLOW_OUTPUT = "src/flow/FlowOutput.cpp"
 FLOW_REGULARIZED = "src/flow/RegularizedFlow.cpp"
+FLOW_REGULARIZED_MEMORY = "src/flow/RegularizedMemoryFlow.cpp"
 FLOW_REGULARIZED_MULTILAYER = "src/flow/RegularizedMultilayerFlow.cpp"
 NETWORK_FLOW = "src/flow/NetworkFlow.h"
 LAYERS = "src/network/MultilayerExpansion.cpp"
@@ -298,6 +299,27 @@ MUTANTS = [
         "return flow * (linksTakeSmallerMarkovTime ? std::min(markovTime, markovTimes[target]) : markovTime);",
         "return flow * markovTime;",
         "variable Markov time: scale a link without direction by one of its ends",
+    ),
+    Mutant(
+        "F17",
+        FLOW_REGULARIZED_MEMORY,
+        "std::log(N) / (N * N);",
+        "std::log(N) / (N * N * N);",
+        "regularized memory network: the prior of too sparse a network",
+    ),
+    Mutant(
+        "F18",
+        FLOW_REGULARIZED_MEMORY,
+        "m_memories[i].weight *= m_landing[pair.target] / sumWeight;",
+        "m_memories[i].weight = m_landing[pair.target] / m_numStates[pair.target];",
+        "regularized memory network: a prior that does not follow the weight from the remembered node",
+    ),
+    Mutant(
+        "F19",
+        FLOW_REGULARIZED_MEMORY,
+        "m_weightFromItself[s] = weightWithoutMemory(s);",
+        "m_weightFromItself[s] = 0.0;",
+        "regularized memory network: a prior self-link where no state remembers its own node",
     ),
     # What the searches within modules and for modules of modules minimize. S1 to S3 have been in
     # Infomap (#1789, #1790 and #1791), and so have faults like S4, S5 and S9, which the search

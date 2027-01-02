@@ -33,6 +33,7 @@ namespace flow {
 
   void calcDirectedRegularizedFlow(FlowWorkspace&, const Network&, const Config&);
   void calcUndirectedRegularizedFlow(FlowWorkspace&, const Network&, const Config&);
+  void calcDirectedRegularizedMemoryFlow(FlowWorkspace&, const Network&, const Config&);
   // Throws if this build is without the feature
   void calcDirectedRegularizedMultilayerFlow(FlowWorkspace&, const Network&, const Config&);
 

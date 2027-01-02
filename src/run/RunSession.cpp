@@ -260,6 +260,14 @@ void RunSession::classifyNetwork()
   if (m_network.haveDirectedInput() && m_config.isUndirectedFlow())
     useDirectedFlow();
 
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+  // With as many states as physical nodes there is no memory, and the prior is that of an ordinary
+  // network. Undirected flow also walks the links backwards, against what the states remember. A search
+  // does not know where this teleportation lands, and keeps the prior of an ordinary network.
+  m_config.regularizesMemory = m_config.noInfomap && m_config.regularized && m_config.flowModel == FlowModel::directed && m_config.haveMemory()
+      && !m_config.isMultilayerNetwork() && !m_network.isBipartite() && m_network.numPhysicalNodes() < m_network.numNodes();
+#endif
+
   // Undirected flow walks every state link in both directions. That fits states that say only
   // where the walker is, as in a multilayer network, but not a memory network, where a state also
   // says where the walker came from: walked backwards, the link for the path 0 -> 2 -> 3 leaves

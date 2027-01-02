@@ -93,7 +93,7 @@ namespace {
     for (unsigned int i = 0; i < numNodes; ++i) {
       const auto node = flow.node(i);
       TeleportFlow teleport;
-      teleport.teleportFlow = flow.teleportsWithinLayers ? 0.0 : node.teleportFlow;
+      teleport.teleportFlow = flow.teleportsInGroups() ? 0.0 : node.teleportFlow;
       teleport.teleportWeight = node.teleportWeight;
       teleportFlow.push_back(teleport);
     }
@@ -447,7 +447,7 @@ void PartitionTree::addNodes(const Network& network, const NetworkFlow& flow)
     if (haveLayerTeleportFlow)
       m_tree.ensureExtras(node).layerTeleFlowData.emplace_back(networkNode.second.layerId, nodeFlow.teleportFlow, nodeFlow.teleportWeight);
     sumNodeFlow += node.data.flow;
-    if (!flow.teleportsWithinLayers)
+    if (!flow.teleportsInGroups())
       sumTeleFlow += nodeFlow.teleportFlow;
   }
   root().data.flow = sumNodeFlow;

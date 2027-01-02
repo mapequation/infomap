@@ -92,6 +92,8 @@ namespace flow {
     std::vector<FlowLink> flowLinks;
     //! Instead of them, for links in factored form
     std::shared_ptr<ImplicitLinks::FlowScales> factoredLinkFlow;
+    //! If the teleportation lands by what the nodes remember, with the nodes by their index in the network
+    std::shared_ptr<const MemoryTeleportation> memoryTeleportation;
 
     // For the summary
     std::string method;

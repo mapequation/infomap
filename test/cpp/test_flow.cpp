@@ -1147,7 +1147,7 @@ TEST_CASE("A directed run after an undirected one gets uneven opposite weights b
   CHECK(im.getModules() == fresh.getModules());
 }
 
-TEST_CASE("The prior of a state network follows ln(N) / N^3 for any number of physical nodes [fast][core][flow]")
+TEST_CASE("The prior of a state network has its strength for any number of physical nodes [fast][core][flow]")
 {
   // The cube was taken in 32 bits, which wrap at 1626 physical nodes. It came out as 0 at
   // 2048, so the flow was NaN and the run stopped.
@@ -1166,9 +1166,14 @@ TEST_CASE("The prior of a state network follows ln(N) / N^3 for any number of ph
       }
       im.run();
 
-      // Every link has weight 1, so a state spreads the prior times the number of states
+      // Every link has weight 1, so a state spreads the prior times the number of states. If the prior
+      // follows the memory, that is to one state of each node, and the strength is ln(N) / N^2.
       const double n = numPhysNodes;
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+      const double priorWeight = directed ? std::log(n) / n : std::log(n) / (n * n * n) * numStates;
+#else
       const double priorWeight = std::log(n) / (n * n * n) * numStates;
+#endif
       const double linkWeight = directed ? 1 : 2;
       REQUIRE(im.flow().nodes.size() == numStates);
       for (const auto& node : im.flow().nodes) {
@@ -1415,6 +1420,80 @@ TEST_CASE("A multilayer network runs again with and without the regularized flow
       for (const auto& it : expected.flow)
         CHECK(again.flow.at(it.first) == doctest::Approx(it.second).epsilon(1e-10));
     }
+  }
+}
+
+TEST_CASE("The prior of a memory network leads to the states that remember the source, or to any if none does [fast][core][flow][mem]")
+{
+  // Physical node 1 has states 1 and 2, node 2 has states 3 to 6 and node 3 has state 7. States 3 and
+  // 4 have links from node 1, with weight 3 and 1. Nothing leads to state 5, and state 6 has no links.
+  const std::array<unsigned int, 7> nodeOf { 0, 0, 1, 1, 1, 1, 2 };
+  const std::vector<std::array<double, 3>> links { { 1, 3, 1.0 }, { 2, 3, 2.0 }, { 2, 4, 1.0 }, { 3, 1, 2.0 }, { 4, 1, 2.0 }, { 4, 2, 1.0 }, { 5, 7, 5.0 }, { 7, 2, 2.0 } };
+  // From node 1 to its own states: none remembers it. To node 2: states 3 and 4 do. To node 3: none does.
+  // From node 2: states 1 and 2 have the weights 4 and 1 from there, and state 7 is the only one of node 3.
+  // From node 3: only state 2 remembers it.
+  const std::array<std::array<double, 7>, 3> share { { { 0.5, 0.5, 0.75, 0.25, 0, 0, 1 }, { 0.8, 0.2, 0.25, 0.25, 0.25, 0.25, 1 }, { 0, 1, 0.25, 0.25, 0.25, 0.25, 1 } } };
+  const double meanWeight = 16.0 / 8;
+  const std::array<double, 3> meanOut { 4.0 / 3, 10.0 / 4, 2.0 };
+  const std::array<double, 3> meanIn { 7.0 / 4, 4.0 / 3, 5.0 };
+  for (const bool noSelfLinks : { false, true }) {
+    CAPTURE(noSelfLinks);
+    InfomapWrapper im(infomap::test::defaultFlags(std::string("--directed --regularized --no-infomap") + (noSelfLinks ? " --no-self-links" : "")));
+    for (unsigned int s = 0; s < 7; ++s)
+      im.addStateNode(s + 1, nodeOf[s] + 1);
+    Matrix transition(7, std::vector<double>(7, 0.0));
+    for (const auto& link : links) {
+      const auto source = static_cast<unsigned int>(link[0]);
+      const auto target = static_cast<unsigned int>(link[1]);
+      im.addLink(source, target, link[2]);
+      transition[source - 1][target - 1] = link[2];
+    }
+    im.run();
+    REQUIRE(im.network().numNodes() == 7);
+
+    for (unsigned int s = 0; s < 7; ++s) {
+      for (unsigned int t = 0; t < 7; ++t) {
+        if (!noSelfLinks || s != t)
+          transition[s][t] += std::log(3) / 9 / meanWeight * meanOut[nodeOf[s]] * meanIn[nodeOf[t]] * share[nodeOf[s]][t];
+      }
+    }
+    double sumFlow = 0.0;
+    for (unsigned int t = 0; t < 7; ++t) {
+      double landing = 0.0;
+      for (unsigned int s = 0; s < 7; ++s)
+        landing += im.flow().node(s).flow * transition[s][t] / std::accumulate(transition[s].begin(), transition[s].end(), 0.0);
+      const double flow = im.flow().node(t).flow;
+      CAPTURE(t);
+      CHECK(flow == doctest::Approx(landing).epsilon(1e-9));
+      sumFlow += flow;
+    }
+    CHECK(sumFlow == doctest::Approx(1.0));
+  }
+}
+
+TEST_CASE("A memory network runs again with and without the regularized flow [fast][core][flow][mem][lifecycle]")
+{
+  const auto run = [](InfomapWrapper& im, const std::string& flags) {
+    im.run("--two-level --no-infomap --directed " + flags);
+    std::map<unsigned int, double> flow;
+    for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
+      flow[(*it).stateId] = (*it).data.flow;
+    }
+    return std::make_pair(im.codelength(), flow);
+  };
+  const auto path = infomap::test::repoPath("examples/networks/states.net");
+  InfomapWrapper im(infomap::test::defaultFlags());
+  im.readInputData(path);
+  for (const std::string flags : { "--regularized", "", "--to-nodes --recorded-teleportation", "--regularized", "--regularized --regularization-strength 3" }) {
+    CAPTURE(flags);
+    InfomapWrapper fresh(infomap::test::defaultFlags());
+    fresh.readInputData(path);
+    const auto expected = run(fresh, flags);
+    const auto again = run(im, flags);
+    CHECK(again.first == doctest::Approx(expected.first).epsilon(1e-10));
+    REQUIRE(again.second.size() == expected.second.size());
+    for (const auto& state : expected.second)
+      CHECK(again.second.at(state.first) == doctest::Approx(state.second).epsilon(1e-10));
   }
 }
 
@@ -3638,9 +3717,8 @@ TEST_CASE("Variable Markov time is long for nodes with few ways to go [fast][cor
   }
 }
 
-// A directed cycle of 20 states over 10 physical nodes, link i -> i+1 of weight i. Under
-// --regularized, the prior on a state network teleports with probability ~0.044 here, so
-// the power iteration shrinks its error by only ~0.95 per step.
+// A directed cycle of 20 states over 10 physical nodes, link i -> i+1 of weight i. With a weak
+// prior the walk seldom leaves the cycle, so the power iteration shrinks its error slowly.
 void addSlowCycle(InfomapWrapper& im)
 {
   for (unsigned int s = 1; s <= 20; ++s) {
@@ -3656,7 +3734,7 @@ TEST_CASE("Regularized flow iterates to convergence with no default iteration ca
   // The old default cap of 400 iterations stopped this flow at error 2.6e-9 and scored
   // partitions on a flow that was not stationary. On wikispeedia's state network the
   // same cap left an error of 1e-3, and a partition scored 4.408 bits instead of 3.207.
-  InfomapWrapper im(infomap::test::defaultFlags("-N 1 --seed 7 --directed --regularized"));
+  InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --directed --regularized --regularization-strength 0.1"));
   addSlowCycle(im);
 
   im.run();
