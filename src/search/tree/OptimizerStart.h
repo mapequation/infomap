@@ -16,7 +16,6 @@
 #include "../../objective/MapEquation.h"
 #include "../../objective/MapEquationBase.h"
 #include "../../utils/HugePages.h"
-#include "../../utils/Log.h"
 #if INFOMAP_CHECK_INVARIANTS
 #include "../../utils/InfomapError.h"
 #include "../../utils/format.h"
@@ -34,7 +33,6 @@ template <typename Objective>
 void OptimizerFor<Objective>::initPartition()
 {
   const auto& network = m_search.activeNetwork();
-  Log::print(4, "Optimizer::initPartition() with {} nodes...\n", network.size());
 
   const auto numNodes = static_cast<unsigned int>(network.size());
   reserveModuleFlow();

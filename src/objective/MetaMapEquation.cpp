@@ -13,7 +13,6 @@
 #include "../core/InfoNode.h"
 #include "../network/StateNetwork.h"
 #include "../utils/InfomapError.h"
-#include "../utils/Log.h"
 #include "../utils/convert.h"
 #include "../utils/infomath.h"
 
@@ -123,7 +122,6 @@ void MetaMapEquation::initMetaNodes(InfoNode& root)
   const MetaCollection* ofFirstChild = metaCollectionOf(*root.firstChild());
   if (ofFirstChild != nullptr && !ofFirstChild->empty())
     return;
-  Log::write(3, "MetaMapEquation::initMetaNodes()...\n");
   // The children come before their parent
   for (InfoNode& node : root.postOrder()) {
     if (!node.isRoot() && (node.isLeaf() || metaCollectionOf(node) != nullptr))
@@ -133,7 +131,6 @@ void MetaMapEquation::initMetaNodes(InfoNode& root)
 
 void MetaMapEquation::initPartitionOfMetaNodes(const std::vector<InfoNode*>& nodes)
 {
-  Log::write(4, "MetaMapEquation::initPartitionOfMetaNodes()...\n");
   m_moduleMeta.assign(nodes.size(), ModuleMeta());
 
   for (InfoNode* node : nodes) {

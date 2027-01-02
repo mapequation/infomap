@@ -17,7 +17,6 @@
 #include "../../core/FlowData.h"
 #include "../../core/InfoNode.h"
 #include "../../objective/MapEquation.h"
-#include "../../utils/Log.h"
 #include "../../utils/Range.h"
 #include "../../utils/VectorMap.h"
 #include "../../utils/infomath.h"
@@ -513,10 +512,7 @@ bool OptimizerFor<Objective>::startNoiseModule()
   // Never the whole network
   ranked.resize(std::min(ranked.size(), network.size() - 1));
 
-  const double startCodelength = m_objective.getCodelength();
-  const std::size_t numMoved = moveBestPrefix(ranked, m_emptyModules.back());
-  Log::print(4, "Noise seed: kept {} of {} ranked nodes, codelength {} -> {}\n", numMoved, ranked.size(), startCodelength, m_objective.getCodelength());
-  if (numMoved == 0)
+  if (moveBestPrefix(ranked, m_emptyModules.back()) == 0)
     return false;
 
   setNodesToVisit(std::vector<bool>(network.size(), true));
