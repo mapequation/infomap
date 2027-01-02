@@ -1378,15 +1378,7 @@ def generate_ts(catalog: ParameterCatalog) -> str:
         "// Edit src/config/ParameterCatalog.cpp or interfaces/parameters/overrides.json, then run",
         "// make build-binding-options.",
         "",
-        "import {",
-        "  flagValue,",
-        "  integerText,",
-        "  listArgument,",
-        "  numberText,",
-        "  refuseUnknownOptions,",
-        "  repeatedFlag,",
-        "  textArgument,",
-        '} from "./input-values";',
+        'import { argumentText, type OptionKind } from "./argument-text";',
         "",
         "type OutputFormats =",
     ]
@@ -1410,122 +1402,39 @@ def generate_ts(catalog: ParameterCatalog) -> str:
         [
             "}>;",
             "",
-            "const optionNames: readonly string[] = [",
+            "// Each option and how its value is written, in the order they are written.",
+            "const options = {",
             *(
-                f'  "{param.name("ts")}",'
+                f'  {param.name("ts")}: "{_ts_kind(param)}",'
                 for group in GROUPS
                 for param in grouped[group]
             ),
-            *(f'  "{entry.name}",' for entry in about_options),
-            "] satisfies (keyof Arguments)[];",
-            "",
-            "// The types above are checked at compile time only. Each value is checked again",
-            "// here, so that one of another type is refused and not read as something else,",
-            '// such as "false" as true, or an outName of "net --directed" as options.',
+            *(
+                f'  {entry.name}: "{"flag" if entry.type == "boolean" else entry.name}",'
+                for entry in about_options
+            ),
+            "} satisfies Record<keyof Arguments, OptionKind>;",
             "",
             "export default function argumentsToString(args: Arguments) {",
-            "  if (Array.isArray(args)) {",
-            '    throw new TypeError("args must be a string or an object, got an array");',
-            "  }",
-            "  refuseUnknownOptions(args, optionNames);",
-            '  let result = "";',
+            "  return argumentText(args, options);",
+            "}",
             "",
         ]
     )
-
-    def append_result(condition: str, expression: str) -> None:
-        one_line = f"  if ({condition}) result += {expression};"
-        if len(one_line) <= 80:
-            lines.append(one_line)
-            return
-
-        lines.append(f"  if ({condition})")
-        assignment = f"    result += {expression};"
-        if len(assignment) <= 80:
-            lines.append(assignment)
-            return
-
-        lines.append("    result +=")
-        if len(f"      {expression};") <= 80:
-            lines.append(f"      {expression};")
-            return
-        if " + " in expression:
-            left, right = expression.rsplit(" + ", 1)
-            if len(f"      {left} +") <= 80 and len(f"      {right};") <= 80:
-                lines.append(f"      {left} +")
-                lines.append(f"      {right};")
-                return
-        lines.append(f"      {expression};")
-
-    def append_value(name: str, flag: str, writer: str) -> None:
-        condition = f"args.{name} != null"
-        call = f'{writer}(args.{name}, "{name}")'
-        if len(f"      {call};") <= 80:
-            append_result(condition, f'" {flag} " + {call}')
-            return
-        lines.extend(
-            [
-                f"  if ({condition})",
-                "    result +=",
-                f'      " {flag} " +',
-                f"      {writer}(",
-                f"        args.{name},",
-                f'        "{name}",',
-                "      );",
-            ]
-        )
-
-    def append_count(name: str, letter: str) -> None:
-        condition = f"args.{name} != null"
-        call = f'repeatedFlag("{letter}", args.{name}, "{name}")'
-        if len(f"    result += {call};") <= 80:
-            append_result(condition, call)
-            return
-        lines.extend(
-            [
-                f"  if ({condition})",
-                "    result += repeatedFlag(",
-                f'      "{letter}",',
-                f"      args.{name},",
-                f'      "{name}",',
-                "    );",
-            ]
-        )
-
-    for group in GROUPS:
-        for param in grouped[group]:
-            flag = param.flag
-            name = param.name("ts")
-            if param.render_policy == "repeated_short" and flag == "--verbose":
-                append_count(name, "v")
-            elif param.render_policy == "repeated_short":
-                append_count(name, "F")
-            elif param.render_policy == "comma_list":
-                append_value(name, flag, "listArgument")
-            elif not param.required:
-                append_result(f'flagValue(args.{name}, "{name}")', f'" {flag}"')
-            elif param.long_type in {"path", "string"} or param.choices:
-                append_value(name, flag, "textArgument")
-            elif param.long_type == "integer":
-                append_value(name, flag, "integerText")
-            else:
-                append_value(name, flag, "numberText")
-            lines.append("")
-    for entry in about_options:
-        if entry.name == "help":
-            lines.append('  if (args.help === "advanced") result += " -hh";')
-            lines.append('  else if (flagValue(args.help, "help")) result += " -h";')
-        elif entry.name == "version":
-            lines.append(
-                '  if (flagValue(args.version, "version")) result += " --version";'
-            )
-        else:
-            raise RuntimeError(
-                f"Unsupported TypeScript binding-only option: {entry.name}"
-            )
-        lines.append("")
-    lines.extend(["  return result;", "}", ""])
     return "\n".join(lines)
+
+
+def _ts_kind(param) -> str:
+    """How argument-text.ts writes the value of an option."""
+    if param.render_policy == "repeated_short":
+        return param.raw["short"]
+    if param.render_policy == "comma_list":
+        return "list"
+    if not param.required:
+        return "flag"
+    if param.long_type in {"path", "string"} or param.choices:
+        return "text"
+    return "integer" if param.long_type == "integer" else "number"
 
 
 def _render_facade_signature(names, index, indent="        "):
