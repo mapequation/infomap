@@ -98,14 +98,6 @@ public:
       vDetail(level, format.get(), fmt::make_format_args(args...));
   }
 
-  // For a detail that a higher verbosity than `maxLevel` tells in another way
-  template <typename... Args>
-  static void detail(unsigned int level, unsigned int maxLevel, fmt::format_string<Args...> format, Args&&... args)
-  {
-    if (Log::isVisible(level, maxLevel))
-      vDetail(level, format.get(), fmt::make_format_args(args...));
-  }
-
   class Progress;
 
 private:
