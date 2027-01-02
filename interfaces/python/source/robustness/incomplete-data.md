@@ -221,15 +221,8 @@ close to the planted five.
 
 ## API pointers
 
-- {func}`infomap.run` with `options=Options(regularized=True)` activates the
-  Bayesian regularized map equation; `regularization_strength` (the constant $C$
-  above, default `1.0`) tunes the prior. It applies to undirected, weighted, and
-  directed networks ({cite:p}`smiljanic2020missing`;
-  {cite:p}`smiljanic2021incomplete`).
-- {doc}`/working-with-infomap/results-and-iteration` covers the run metrics:
-  {attr}`~infomap.Result.codelength` (Bayesian-corrected under
-  regularization), {attr}`~infomap.Result.num_top_modules`, and
-  {meth}`~infomap.Result.modules`.
+{func}`infomap.run` with {class}`infomap.Options` (`regularized`,
+`regularization_strength`), and {attr}`infomap.Result.codelength`.
 
 ## Going deeper
 
