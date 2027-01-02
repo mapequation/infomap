@@ -1,8 +1,16 @@
 #include "vendor/doctest.h"
 
+#include "core/EdgeScratch.h"
+#include "core/FlowData.h"
+#include "core/InfoEdge.h"
+#include "core/InfoNode.h"
+#include "core/LeafData.h"
+#include "core/LeafIds.h"
 #include "core/ModuleTree.h"
 
+#include <cstddef>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace {

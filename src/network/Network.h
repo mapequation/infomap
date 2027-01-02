@@ -17,12 +17,9 @@
 #include "MultilayerExpansion.h"
 #include "StateNetwork.h"
 
-#include <limits>
 #include <map>
 #include <unordered_set>
-#include <memory>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace infomap {

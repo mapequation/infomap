@@ -9,6 +9,7 @@
 
 #include "MapEquationBase.h"
 
+#include <cstddef>
 #include <numeric>
 #include <vector>
 

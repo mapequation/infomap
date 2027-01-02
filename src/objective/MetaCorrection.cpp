@@ -15,6 +15,7 @@
 #include "../utils/infomath.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 
 namespace infomap {

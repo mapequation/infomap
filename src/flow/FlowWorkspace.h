@@ -13,6 +13,7 @@
 #include "FlowIteration.h"
 #include "FlowLinks.h"
 #include "NetworkFlow.h"
+#include "../network/ImplicitLinks.h"
 #include "../network/StateNetwork.h"
 #include <limits>
 #include <memory>

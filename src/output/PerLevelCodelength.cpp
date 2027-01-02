@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <iomanip>
 #include <ostream>
 #include <string>

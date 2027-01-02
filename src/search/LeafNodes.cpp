@@ -8,22 +8,27 @@
  ******************************************************************************/
 
 #include "PartitionTree.h"
-#include "SearchLog.h"
 #include "TreeFlow.h"
+#include "../config/Config.h"
+#include "../core/EdgeScratch.h"
 #include "../core/FlowData.h"
+#include "../core/InfoEdge.h"
+#include "../core/InfoNode.h"
+#include "../core/LeafData.h"
+#include "../core/LeafIds.h"
+#include "../core/ModuleTree.h"
 #include "../flow/NetworkFlow.h"
 #include "../network/LinkStatistics.h"
 #include "../network/Network.h"
 #include "../utils/Console.h"
-#include "../utils/infomath.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
-#include <numeric>
-#include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace infomap {

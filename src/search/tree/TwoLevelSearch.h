@@ -14,6 +14,7 @@
 #include "Optimizer.h"
 #include "SubModuleSearch.h"
 #include "SuperModules.h"
+#include "../../core/FlowData.h"
 #include "../PartitionSearch.h"
 
 #include <limits>

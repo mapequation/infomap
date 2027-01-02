@@ -12,6 +12,8 @@
 
 #include "../utils/infomath.h"
 
+#include <cmath>
+
 namespace infomap {
 
 /**

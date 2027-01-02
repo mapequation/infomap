@@ -8,6 +8,11 @@
  ******************************************************************************/
 
 #include "TwoLevelSearch.h"
+#include "../../core/EdgeScratch.h"
+#include "../../core/InfoEdge.h"
+#include "../../core/ModuleTree.h"
+#include "../../objective/MapEquationBase.h"
+#include "../../utils/convert.h"
 #include "../SearchInvariants.h"
 #include "../SearchLog.h"
 #include "../SubModules.h"
@@ -17,6 +22,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <ostream>
 #include <stdexcept>
 #include <string>
 #include <utility>

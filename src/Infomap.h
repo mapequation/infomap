@@ -20,7 +20,7 @@
 #include "output/PartitionResult.h"
 #include "output/RunRecord.h"
 #include "flow/NetworkFlow.h"
-#include "network/ClusterMap.h"
+#include "network/InitialPartition.h"
 #include "network/Network.h"
 #include "search/PartitionSearch.h"
 #include "search/RunControl.h"
@@ -28,6 +28,7 @@
 #include "utils/Log.h"
 #include "utils/Stopwatch.h"
 
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <ostream>
