@@ -10,10 +10,9 @@
 #ifndef COLUMNAR_SEARCH_H_
 #define COLUMNAR_SEARCH_H_
 
-#include "../../network/ClusterMap.h"
+#include "../../network/InitialPartition.h"
 
 #include <memory>
-#include <vector>
 
 namespace infomap {
 

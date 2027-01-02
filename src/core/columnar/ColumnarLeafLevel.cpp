@@ -8,6 +8,8 @@
  ******************************************************************************/
 
 #include "ColumnarLeafLevel.h"
+#include "../IdVector.h"
+#include "../InfoEdge.h"
 #include "../InfoNode.h"
 #include "../ModuleTree.h"
 #include "../../config/Config.h"
@@ -19,6 +21,7 @@
 #include <map>
 #include <numeric>
 #include <unordered_map>
+#include <vector>
 
 namespace infomap {
 

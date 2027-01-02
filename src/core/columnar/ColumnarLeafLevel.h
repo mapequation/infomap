@@ -12,8 +12,6 @@
 
 #include "ColumnarLevel.h"
 
-#include <vector>
-
 namespace infomap {
 
 struct Config;

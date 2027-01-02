@@ -11,6 +11,7 @@
 #include "HierarchyGrowth.h"
 #include "HierarchyRepair.h"
 #include "LayerRefinement.h"
+#include "../../core/IdVector.h"
 
 #include <algorithm>
 #include <numeric>

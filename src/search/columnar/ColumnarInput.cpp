@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "ColumnarInput.h"
+#include "../../core/columnar/ColumnarBoundaryFlow.h"
 #include "../PartitionSearch.h"
 #include "../../config/Config.h"
 #include "../../core/columnar/ColumnarLeafLevel.h"
@@ -17,6 +18,7 @@
 #include "../../objective/columnar/MemCorrection.h"
 #include "../../objective/columnar/MetaCorrection.h"
 #include "../../objective/columnar/PreferredModulesCorrection.h"
+#include "../PartitionTree.h"
 
 #include <algorithm>
 #include <memory>

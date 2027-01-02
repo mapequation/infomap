@@ -1,6 +1,9 @@
 #include "TestUtils.h"
+#include "core/columnar/ColumnarBoundaryFlow.h"
 #include "core/columnar/ColumnarIds.h"
+#include "core/columnar/ColumnarLevel.h"
 #include "core/columnar/ColumnarStack.h"
+#include "core/IdVector.h"
 
 #include <cstdint>
 #include <map>

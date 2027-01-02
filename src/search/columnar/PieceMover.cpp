@@ -12,7 +12,10 @@
 #include "ModulePieces.h"
 #include "StackScorer.h"
 #include "UnitMover.h"
+#include "../../core/columnar/ColumnarBoundaryFlow.h"
 #include "../../core/columnar/ColumnarIds.h"
+#include "../../core/columnar/ColumnarLevel.h"
+#include "../../core/IdVector.h"
 
 #include <unordered_map>
 #include <utility>

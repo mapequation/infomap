@@ -11,8 +11,11 @@
 #include "ColumnarProblem.h"
 #include "LeafPartition.h"
 #include "../../core/columnar/ColumnarIds.h"
+#include "../../core/columnar/ColumnarLevel.h"
 #include "../../core/columnar/ColumnarStack.h"
 #include "../../core/columnar/ColumnarTeleportSums.h"
+#include "../../core/IdVector.h"
+#include "../../objective/columnar/ColumnarCorrection.h"
 #include "../../utils/infomath.h"
 
 #include <numeric>

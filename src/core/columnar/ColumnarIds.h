@@ -11,6 +11,7 @@
 #define COLUMNARIDS_H_
 
 #include "../IdVector.h"
+#include "../../utils/Range.h"
 
 #include <algorithm>
 #include <cstddef>
