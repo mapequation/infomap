@@ -426,6 +426,17 @@ def test_recorded_link_flow_follows_node_flow(network, min_flow_iterations):
         assert value == pytest.approx(0.85 * leaves[node_id].flow, rel=1e-13), node_id
 
 
+@pytest.mark.parametrize("network", NETWORK_FILES, ids=_id)
+def test_more_iterations_keep_the_stationary_flow(network):
+    # The iteration has converged after 200 steps, and further steps keep solving the
+    # same equation: the teleportation probability must not drift while the error is flat.
+    few = _run(network, flow_model="directed", min_flow_iterations=200)
+    many = _run(network, flow_model="directed", min_flow_iterations=2000)
+    leaves = _leaves(many)
+    for node_id, node in _leaves(few).items():
+        assert leaves[node_id].flow == pytest.approx(node.flow, rel=1e-13, abs=0)
+
+
 @pytest.mark.parametrize("min_flow_iterations", [50, 400])
 def test_recorded_link_flow_sums_to_one_minus_alpha(min_flow_iterations):
     # No node is dangling, so the walker takes a link step at rate 1 - alpha.

@@ -14,9 +14,10 @@
 
 namespace infomap {
 
-double entropyBiasSampleSize(const StateNetwork& network)
+double entropyBiasSampleSize(const StateNetwork& network, bool undirectedLinks)
 {
-  return std::max<double>(network.sumWeightedDegree(), network.sumDegree());
+  return undirectedLinks ? std::max<double>(network.sumWeightedDegree(), network.sumDegree())
+                         : std::max<double>(network.sumLinkWeight(), network.numLinks());
 }
 
 } // namespace infomap

@@ -29,9 +29,9 @@ inline double preferredModulesCost(int numTopModules, int preferredNumModules)
   return std::abs(numTopModules - preferredNumModules);
 }
 
-// --entropy-corrected: the sample size of the network. It is the weighted total degree, but at least
-// the unweighted one, as the correction is derived from discrete counts.
-double entropyBiasSampleSize(const StateNetwork& network);
+// --entropy-corrected: the sample size of the network, in walk steps. With an average weight below 1
+// each link counts as one of weight 1, as the correction is derived from discrete counts.
+double entropyBiasSampleSize(const StateNetwork& network, bool undirectedLinks);
 
 /**
  * --entropy-corrected: the cost of a free parameter, of which a codebook has one less than it has
@@ -39,8 +39,10 @@ double entropyBiasSampleSize(const StateNetwork& network);
  * estimated from n observations.
  *
  * The network is the sample: an undirected link of weight w is w walk steps in
- * each direction, so the sample size is the total degree D, and every codebook is
- * a multinomial count vector over those steps. Codebook c is used u_c * D times
+ * each direction, and a directed link or a self-link is w steps in one. So the
+ * sample size D is the total degree of an undirected network and the total link
+ * weight of a directed one, and every codebook is a multinomial count vector over
+ * those steps. Codebook c is used u_c * D times
  * and the map equation weights it by that same u_c, so the usage cancels and each
  * codebook costs the same per free parameter:
  *

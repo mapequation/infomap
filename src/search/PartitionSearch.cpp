@@ -114,7 +114,7 @@ void PartitionSearch::scoreNetwork(const Network& network, const NetworkFlow& fl
 
   // Before scoreLeafNodes() prices the network with it
   if (m_config.entropyBiasCorrection)
-    m_tree.objective().setNetworkProperties(network);
+    m_tree.objective().setNetworkProperties(network, m_config.isUndirectedClustering());
 
   m_tree.scoreLeafNodes();
   observeStart(m_tree);

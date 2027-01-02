@@ -632,6 +632,36 @@ TEST_CASE("A search within a module of modules prices them as the tree does [fas
 #endif
 }
 
+// An undirected link is walked both ways and an arc one way, so a network has the same
+// sample size, and the same correction, listed as links or as arcs in both directions.
+TEST_CASE("Entropy correction counts an arc as one walk step [fast][core][mapeq][entropy-corrected]")
+{
+  const auto correction = [](const std::string& flags, bool bothDirections, double weight) {
+    const auto codelengthOf = [&](const std::string& extra) {
+      InfomapWrapper im(defaultFlags("--two-level --no-infomap --cluster-data " + clusterFixturePath("twotriangles_two_modules.clu") + " " + flags + extra));
+      const std::vector<std::pair<unsigned int, unsigned int>> links { { 1, 2 }, { 1, 3 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 4, 6 }, { 5, 6 }, { 5, 5 } };
+      for (const auto& link : links) {
+        im.addLink(link.first, link.second, weight);
+        if (bothDirections && link.first != link.second)
+          im.addLink(link.second, link.first, weight);
+      }
+      im.run();
+      return im.codelength();
+    };
+    return codelengthOf(" --entropy-corrected") - codelengthOf("");
+  };
+  const auto expected = [](double steps) { return (2 - 1 + 6) / (2 * steps * std::log(2.0)); };
+
+  // Seven links and a self-link, at weight 3 and at a weight below 1, where the links are counted instead.
+  for (const double weight : { 3.0, 0.25 }) {
+    const double w = std::max(weight, 1.0);
+    INFO("weight " << weight);
+    checkApproxCodelength(correction("", false, weight), expected(15 * w));
+    checkApproxCodelength(correction("--directed", true, weight), expected(15 * w));
+    checkApproxCodelength(correction("--directed", false, weight), expected(8 * w));
+  }
+}
+
 // The size of the correction, on a partition pinned from a file so no search
 // enters the comparison. twotriangles has N = 6 nodes and total degree D = 14,
 // and the codebooks of an m-module partition hold m - 1 + N free parameters:

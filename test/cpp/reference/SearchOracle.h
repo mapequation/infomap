@@ -213,6 +213,20 @@ namespace reference {
 #endif
     }
 
+    // The walk takes a link without direction both ways, and an arc or a self-link one way. Weights
+    // that average below 1 are no counts of steps, and then each link is one.
+    static double numObservedSteps(const Network& network, bool isUndirected)
+    {
+      double sumWeight = 0.0;
+      double numSteps = 0.0;
+      network.forEachLink([&](unsigned int source, unsigned int target, double weight) {
+        const double ways = isUndirected && source != target ? 2.0 : 1.0;
+        sumWeight += ways * weight;
+        numSteps += ways;
+      });
+      return std::max(sumWeight, numSteps);
+    }
+
     void readNetwork(const Network& network, const NetworkFlow& flow, const Config& config)
     {
       Coding coding;
@@ -231,7 +245,7 @@ namespace reference {
       // Only the objective for plain networks has these, and a run with another one warns of it
       const bool haveParameters = !config.haveMemory() && !config.haveMetaData() && !coding.isLossy && !coding.remembersSides;
       if (config.entropyBiasCorrection && haveParameters)
-        coding.bitsPerParameter = config.entropyBiasCorrectionMultiplier / (2 * std::log(2.0) * std::max<double>(network.sumWeightedDegree(), network.sumDegree()));
+        coding.bitsPerParameter = config.entropyBiasCorrectionMultiplier / (2 * std::log(2.0) * numObservedSteps(network, config.isUndirectedClustering()));
       if (haveParameters)
         coding.preferredNumModules = config.preferredNumberOfModules;
 

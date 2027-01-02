@@ -123,7 +123,7 @@ public:
   virtual void setParameters(const ObjectiveParameters& /*parameters*/) {}
 
   // What some objectives need to know of the whole network also in the search of a part of it: the
-  // total degree for the entropy bias correction, the number of nodes for unweighted meta data
+  // number of walk steps for the entropy bias correction, the number of nodes for unweighted meta data
   virtual double sampleSize() const { return 1.0; }
 
   virtual void setSampleSize(double /*size*/) {}
@@ -132,7 +132,7 @@ public:
   virtual void setNumNodes(unsigned int /*numNodes*/) {}
 
   // Take both from the whole network
-  virtual void setNetworkProperties(const StateNetwork& /*network*/) {}
+  virtual void setNetworkProperties(const StateNetwork& /*network*/, bool /*undirectedLinks*/) {}
 
   // Whether nodes can be moved while other threads price theirs, which takes that the objective
   // keeps nothing per module but its flow

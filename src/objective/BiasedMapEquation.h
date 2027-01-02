@@ -93,11 +93,11 @@ public:
 
   void setParameters(const ObjectiveParameters& parameters) override { m_parameters = parameters; }
 
-  double sampleSize() const override { return m_totalDegree; }
+  double sampleSize() const override { return m_sampleSize; }
 
-  void setSampleSize(double size) override { m_totalDegree = size; }
+  void setSampleSize(double size) override { m_sampleSize = size; }
 
-  void setNetworkProperties(const StateNetwork& network) override;
+  void setNetworkProperties(const StateNetwork& network, bool undirectedLinks) override;
 
   // A module codebook has a free parameter per node it holds, so the modules of a sub- or
   // super-network hold only its own nodes. With the count of the whole network, such a search
@@ -137,7 +137,7 @@ private:
   // For entropy bias correction
   double indexEntropyBiasCorrection = 0;
   double moduleEntropyBiasCorrection = 0;
-  double m_totalDegree = 1;
+  double m_sampleSize = 1;
   unsigned int m_numNodes = 0;
   bool m_networkCanBeLeft = false; // Only a sub-network can
 };

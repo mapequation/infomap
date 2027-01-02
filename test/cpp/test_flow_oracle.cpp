@@ -353,6 +353,13 @@ namespace test {
     }
   }
 
+  // The flow stays the solution for the rate that was asked for, however long the run iterates
+  TEST_CASE("Flow oracle: many iterations [fast][core][flow][oracle]")
+  {
+    for (const MakeInput makeInput : { firstOrderNetwork, stateNetwork })
+      compare(makeInput, "--directed --min-flow-iterations 4000 --max-flow-iterations 4000", [](const Input& input) { return directedFlow(walked(input, false).weight, { 0.15, false, false }); });
+  }
+
   TEST_CASE("Flow oracle: regularized [fast][core][flow][oracle]")
   {
     for (const MakeInput makeInput : { firstOrderNetwork, stateNetwork }) {

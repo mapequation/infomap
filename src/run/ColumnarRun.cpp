@@ -38,7 +38,7 @@ ColumnarRun::ColumnarRun(PartitionSearch& search, const Network& network, const 
     : m_search(search),
       m_config(search.getConfig()),
       m_timing(timing),
-      m_input { std::make_shared<const ColumnarLevel>(makeColumnarLeafLevel(network, flow, m_config)), entropyBiasSampleSize(network) },
+      m_input { std::make_shared<const ColumnarLevel>(makeColumnarLeafLevel(network, flow, m_config)), entropyBiasSampleSize(network, m_config.isUndirectedClustering()) },
       m_mainSearch(*this, search),
       // The run scores the given partition, or searches with its modules as they are. The stack of the
       // latter has other leaf nodes than the tree of the run.

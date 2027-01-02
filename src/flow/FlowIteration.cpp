@@ -420,22 +420,8 @@ namespace flow {
 
   FlowConvergence iterateTeleportingFlow(const Config& config, std::vector<double>& flow, double teleportationProbability, const TeleportingFlowStep& step)
   {
-    double alpha = teleportationProbability;
-    double beta = 1.0 - alpha;
-    double err = 0.0;
-
-    // The perturbation only steers the iteration. The recorded link flow is scaled by the
-    // configured rate.
     return iterateToStationaryFlow(config, flow, [&](unsigned int iteration) {
-      const double oldErr = err;
-      err = step(iteration, alpha, beta);
-
-      // Perturb the system if equilibrium, but keep alpha a probability
-      if (std::abs(err - oldErr) < 1e-17) {
-        alpha = std::min(alpha + 1.0e-12, 1.0);
-        beta = 1.0 - alpha;
-      }
-      return err;
+      return step(iteration, teleportationProbability, 1.0 - teleportationProbability);
     });
   }
 

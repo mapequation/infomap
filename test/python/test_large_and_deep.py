@@ -135,7 +135,7 @@ def check_invariants(data: dict, nodes: set[int], *, undirected: bool) -> Partit
         },
         links=data["flow_links"],
         undirected_links=undirected,
-        total_degree=total_degree(data["weight_links"]),
+        total_degree=total_degree(data["weight_links"], arcs=not undirected),
     )
     assert data["num_levels"] == tree_depth(partition)
     reference = codelength(partition)

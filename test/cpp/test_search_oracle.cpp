@@ -392,7 +392,7 @@ namespace test {
   TEST_CASE("Search oracle: the entropy correction [fast][core][mapeq][oracle]")
   {
     Runs runs(addFirstOrder);
-    for (const char* flags : { "--entropy-corrected", "--entropy-corrected --entropy-correction-strength 3", "--two-level --entropy-corrected" })
+    for (const char* flags : { "--entropy-corrected", "--entropy-corrected --entropy-correction-strength 3", "--two-level --entropy-corrected", "--directed --entropy-corrected", "--flow-model rawdir --entropy-corrected --entropy-correction-strength 3" })
       runs.run(flags);
     checkHaveSearchesOnAllLevels(runs);
   }

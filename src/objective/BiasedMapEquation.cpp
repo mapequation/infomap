@@ -45,9 +45,9 @@ double BiasedMapEquation::calcCodebookFreeParameters(const InfoNode& parent) con
   return std::max(numCodewords - 1, 0.0);
 }
 
-void BiasedMapEquation::setNetworkProperties(const StateNetwork& network)
+void BiasedMapEquation::setNetworkProperties(const StateNetwork& network, bool undirectedLinks)
 {
-  m_totalDegree = entropyBiasSampleSize(network);
+  m_sampleSize = entropyBiasSampleSize(network, undirectedLinks);
   m_numNodes = network.numNodes();
 }
 
@@ -138,7 +138,7 @@ double BiasedMapEquation::calcNumModuleCost(unsigned int numModules) const
 // The derivation is in OptionalTerms.h
 double BiasedMapEquation::bitsPerFreeParameter() const
 {
-  return entropyBiasPerParameter(m_parameters.entropyBiasCorrectionMultiplier, m_totalDegree);
+  return entropyBiasPerParameter(m_parameters.entropyBiasCorrectionMultiplier, m_sampleSize);
 }
 
 double BiasedMapEquation::calcIndexEntropyBiasCorrection(unsigned int numModules) const
