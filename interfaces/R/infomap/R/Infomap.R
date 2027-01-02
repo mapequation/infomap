@@ -242,20 +242,16 @@ InfomapClass <- R6::R6Class(
             call. = FALSE
           )
         }
-        id_columns <- .network_input_columns(links, c(1L, 2L))
-        .network_input_require_numeric(
-          id_columns,
-          "`links` source/target columns must be numeric/integer."
-        )
-        sources <- .as_ids(id_columns[[1L]], "node id")
-        targets <- .as_ids(id_columns[[2L]], "node id")
-        for (i in seq_along(sources)) {
-          self$remove_link(sources[[i]], targets[[i]])
-        }
-        return(invisible(self))
+        ids <- .network_input_columns(links, 1:2)
+        .require_numeric_ids(ids, c("source", "target"))
+        sources <- .as_ids(ids[[1L]], "node id")
+        targets <- .as_ids(ids[[2L]], "node id")
+      } else {
+        sources <- lapply(links, `[[`, 1L)
+        targets <- lapply(links, `[[`, 2L)
       }
-      for (entry in links) {
-        self$remove_link(entry[[1L]], entry[[2L]])
+      for (i in seq_along(sources)) {
+        self$remove_link(sources[[i]], targets[[i]])
       }
       invisible(self)
     },
@@ -465,7 +461,8 @@ InfomapClass <- R6::R6Class(
     #' @param g An igraph graph.
     #' @param weight Edge attribute to use as link weight. Use `NULL` (the
     #'   default) to use `"weight"` when present, or `FALSE` to ignore edge
-    #'   weights. A named attribute that the graph lacks is an error.
+    #'   weights. A named attribute that the graph lacks is an error. A numeric
+    #'   vector gives the weight of each edge.
     #' @param phys_id Vertex attribute holding physical node ids
     #'   (state-node case).
     #' @param layer_id Vertex attribute holding layer ids
@@ -1079,20 +1076,26 @@ InfomapClass <- R6::R6Class(
 }
 
 .igraph_edge_weights <- function(g, weight, num_edges) {
-  if (identical(weight, FALSE)) {
+  if (is.null(weight) && "weight" %in% igraph::edge_attr_names(g)) {
+    weight <- "weight"
+  }
+  if (is.null(weight) || identical(weight, FALSE)) {
     return(rep(1.0, num_edges))
   }
 
-  if (is.null(weight)) {
-    # The default: use a "weight" attribute when the graph has one.
-    if (!("weight" %in% igraph::edge_attr_names(g))) {
-      return(rep(1.0, num_edges))
+  if (is.numeric(weight)) {
+    if (length(weight) != num_edges) {
+      stop(
+        "A vector of edge weights must have one value per edge.",
+        call. = FALSE
+      )
     }
-    attr_name <- "weight"
+    weights <- weight
   } else {
     if (!is.character(weight) || length(weight) != 1L || is.na(weight)) {
       stop(
-        "`weight` must be NULL, FALSE, or a single igraph edge attribute name.",
+        "`weight` must be NULL, FALSE, a single igraph edge attribute name, ",
+        "or a numeric vector with one value per edge.",
         call. = FALSE
       )
     }
@@ -1107,18 +1110,13 @@ InfomapClass <- R6::R6Class(
         call. = FALSE
       )
     }
-    attr_name <- weight
-  }
-
-  weights <- igraph::edge_attr(g, attr_name)
-  if (!is.numeric(weights)) {
-    stop("`weight` edge attribute must be numeric.", call. = FALSE)
+    weights <- igraph::edge_attr(g, weight)
+    if (!is.numeric(weights)) {
+      stop("`weight` edge attribute must be numeric.", call. = FALSE)
+    }
   }
   if (anyNA(weights)) {
-    stop(
-      "`weight` edge attribute cannot contain missing values.",
-      call. = FALSE
-    )
+    stop("Edge weights cannot contain missing values.", call. = FALSE)
   }
   as.numeric(weights)
 }
