@@ -48,6 +48,8 @@ On macOS, OpenMP comes from Homebrew (`brew install libomp`). The build asks
 `make build-lib` builds the static library `lib/libInfomap.a` and copies the
 public headers to `include/`. `make test-cpp-examples` compiles the programs in
 `examples/cpp/minimal/` against these and runs them.
+[examples/cpp/README.md](examples/cpp/README.md) describes them, and how to use the
+library in a program of your own.
 
 ## C++ development
 
