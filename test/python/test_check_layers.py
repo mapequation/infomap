@@ -41,7 +41,8 @@ def test_the_source_tree_follows_the_layers():
         ("objective/MapEquation.h", "objective"),
         ("version.h", "utils"),
         ("search/PartitionSearch.cpp", "search"),
-        ("run/InfomapBase.cpp", "run"),
+        ("run/RunSession.cpp", "run"),
+        ("Infomap.cpp", "run"),
         ("elsewhere/New.h", None),
     ],
 )

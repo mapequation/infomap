@@ -25,6 +25,8 @@
 #include "Date.h"
 #include "Stopwatch.h"
 
+#include <string>
+
 namespace infomap {
 
 template <typename T>

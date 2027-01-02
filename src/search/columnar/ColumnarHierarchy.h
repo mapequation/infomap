@@ -14,7 +14,9 @@
 #include "ColumnarTwoLevel.h"
 #include "HierarchyPartition.h"
 #include "HierarchyTuner.h"
+#include "LeafPartition.h"
 #include "StackScorer.h"
+#include "../../core/columnar/ColumnarStack.h"
 
 #include <cstdint>
 #include <initializer_list>

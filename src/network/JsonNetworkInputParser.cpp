@@ -12,6 +12,7 @@
 #include "JsonFields.h"
 #include "JsonNetworkHeader.h"
 #include "NetworkSink.h"
+#include "StateNetwork.h"
 #include "../utils/Console.h"
 #include "../utils/format.h"
 

@@ -237,9 +237,6 @@ topological part is `result.codelength - meta_data_rate * result.meta_entropy`.
 partition move from purely topological toward attribute-homogeneous:
 
 ```{code-cell} python
-# A fresh network for the sweep, so `result_meta` above keeps its engine. After a
-# re-run a Result still has its partition, but it no longer writes files or
-# exports graphs.
 net_sweep = Network()
 for u, v in G.edges():
     net_sweep.add_link(u, v)
@@ -281,12 +278,7 @@ The bridge pair {3, 4} forms its own cluster in the centre.
 
 ## API pointers
 
-Declare a node's attribute with {meth}`~infomap.Network.set_meta_data`
-(`set_meta_data(node_id, meta_category)` — one integer category per node, before
-the run). Set the metadata engine options (`meta_data_rate`, `meta_data`,
-`meta_data_unweighted`) via {class}`~infomap.Options`; the Options table below
-lists them. The result's metadata term is
-{attr}`~infomap.Result.meta_entropy`.
+{meth}`infomap.Network.set_meta_data` and {attr}`infomap.Result.meta_entropy`.
 
 ## Options
 

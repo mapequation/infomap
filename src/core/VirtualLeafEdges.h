@@ -12,7 +12,7 @@
 
 #include "EdgeScratch.h"
 #include "InfoEdge.h"
-#include "../network/StateNetwork.h"
+#include "../network/ImplicitLinks.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -24,7 +24,7 @@ namespace infomap {
 
 /**
  * The edges between the leaf nodes of a network whose links are in factored form
- * (StateNetwork::ImplicitLinks), made when asked for instead of stored.
+ * (ImplicitLinks), made when asked for instead of stored.
  *
  * A multilayer network with relaxation has the number of intra-layer links times the
  * number of layers as links between its state nodes. Stored as edges they take most of
@@ -38,7 +38,7 @@ namespace infomap {
  */
 class VirtualLeafEdges {
 public:
-  using ImplicitLinks = StateNetwork::ImplicitLinks;
+  using ImplicitLinks = infomap::ImplicitLinks;
 
   // The leaf nodes have the numbers of the network's nodes. flowScale multiplies the flow
   // of every link.

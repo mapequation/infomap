@@ -25,19 +25,22 @@ Record:
 
 ## Runtime planning
 
-Use these local benchmark results only as order-of-magnitude guidance. We measured them on macOS arm64 with Infomap 2.10.1, `seed=123`, no file output, and wall-clock time around `read_file + run`. The 2.11–2.13 releases added several performance improvements, so treat these numbers as upper bounds and prefer the regenerated figures in `examples/notebooks/benchmark-performance.ipynb`. Python used the package API from a virtual environment; R includes one-shot `Rscript` startup overhead.
+Use these numbers as orders of magnitude. They are for one trial on an Apple M1 Max with 8 threads, about 10 links per node, and the version that becomes 2.17. Infomap 2.16 takes 4 to 6 times as long and 2 to 3 times the memory. The Python and R packages run the same engine, but adding links one by one in a loop costs extra.
 
-| Network | Size | States | Links | Trials | CLI | Python | R |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| state ring | 0.47 MB | 10k | 20k | 1 | 0.25s | 1.06s | 0.60s |
-| state ring | 0.47 MB | 10k | 20k | 20 | 2.07s | 2.32s | 5.87s |
-| sparse network | 0.61 MB | 0 | 50k | 1 | 0.24s | 0.60s | 0.44s |
-| sparse network | 0.61 MB | 0 | 50k | 20 | 3.17s | 3.64s | 4.15s |
-| first-order link list | 16.9 MB | 0 | 1M | 1 | 3.80s | 4.11s | 8.22s |
-| first-order link list | 16.9 MB | 0 | 1M | 5 | 16.68s | 17.55s | 41.40s |
-| state network | 19.2 MB | 400k | 800k | 1 | 10.62s | 11.51s | 26.49s |
+| Links | Ordinary network | State network | Multilayer network |
+| ---: | ---: | ---: | ---: |
+| 1M | 0.4 s, 0.1 GB | 1 s, 0.2 GB | 2 s, 0.3 GB |
+| 5M | 2.5 s, 0.4 GB | 6 s, 0.9 GB | 16 s, 1.2 GB |
+| 10M | 6 s, 0.9 GB | 14 s, 1.8 GB | 35 s, 2.4 GB |
 
-For large or repeated runs, prefer convergence-aware and parallel options over a fixed high trial count. `--converge` stops trials on a codelength plateau, `--parallel-trials` runs independent trials concurrently, and `--num-threads` auto-detects cpuset/SLURM/OpenMP limits. On HPC, shard trials across jobs with `--trial-offset`/`--trial-results` and merge the shards with `merge_trial_results` from `infomap.merge` (`from infomap.merge import merge_trial_results`) or the CLI `python -m infomap.merge`. The package deliberately does not import `merge` into the top-level namespace (see `run-infomap-on-hpc.ipynb`). In the Python API these HPC scaling options (`converge`, `parallel_trials`, `num_threads`, `trial_offset`, `trial_results`) are advanced-tier: carry them via `options=infomap.Options(...)`, not as bare `run()` keywords. `converge` and `parallel_trials` are **mutually exclusive**: auto-convergence needs each trial's result before it decides whether to continue, so it runs serially. The engine rejects the combination (confirm the exact exception against your installed version). Pick one: `options=Options(parallel_trials=True, num_threads="auto")` to run trials concurrently, or `options=Options(converge=True)` to stop on a codelength plateau. `converge` also cannot combine with the sharding options `trial_offset`/`trial_results`.
+Ten trials take 6 to 8 times as long as one. The notebook *Performance and run planning* (`examples/notebooks/benchmark-performance.ipynb`, also in the published Python docs) has the rest: threads, depth, and how to estimate a run.
+
+For large or repeated runs, prefer these options over a fixed high trial count. In Python, pass them through `Options` or as keywords to `infomap.run()`.
+
+- `--converge` stops when more trials no longer shorten the codelength. The trials run one after another.
+- `--parallel-trials` runs the trials at the same time, and needs 3 to 5 times the memory. The engine refuses it together with `--converge`.
+- `--num-threads` is found from the cpuset, SLURM, or OpenMP limits by default.
+- On a cluster, `--trial-offset` and `--trial-results` split the trials over jobs. Merge them with `python -m infomap.merge` or `merge_trial_results` from `infomap.merge`; see `run-infomap-on-hpc.ipynb`. The engine refuses them together with `--converge`.
 
 Practical gating:
 
@@ -85,11 +88,11 @@ Infomap can collapse to one module when candidate modular partitions do not impr
 
 If the user expected multiple modules, check:
 
-- **Input semantics**: weights must mean stronger flow or interaction, not distances or dissimilarities unless you transform them.
+- **Input semantics**: weights must mean stronger flow or interaction, not distances or dissimilarities unless you transform them. Check that the weights were read at all: the Python graph adapters read only the edge attribute named `weight` (see *Before you trust a run* in `python.md`).
 - **Direction and flow model**: verify directedness, observed-flow assumptions, and the installed flow-model or directedness options.
-- **Network construction**: check that ids, delimiters, isolated nodes, duplicate links, self-links, and component structure match the intended graph.
+- **Network construction**: check that ids, delimiters, isolated nodes, duplicate links, self-links, and component structure match the intended graph. For dense or aggregated networks, test whether filtering weak links changes the signal.
 - **Search stability**: rerun with a fixed `seed`, then increase `num_trials` or compare several seeds to rule out a poor local optimum.
-- **Supplied partition diagnostic**: if the installed interface supports cluster-data input and no-optimization codelength calculation, use it to test whether an expected partition compresses flow better than the one-level baseline.
+- **Supplied partition diagnostic**: if the installed interface supports cluster-data input and no-optimization codelength calculation, use it to test whether an expected partition compresses flow better than the one-level baseline. For Python, see *Scoring a partition you already have* in `python.md`.
 - **Resolution scale**: for exploratory sensitivity analysis, try lower Markov-time settings to look for smaller-scale modules. This is a modeling choice and needs extra thought before you use it in a reported result.
 - **Preferred module count**: if the installed interface supports a preferred module count, it can explore what partitions near a target count look like; this is also a modeling choice, not neutral evidence that the data contain that many modules.
 - **Representation**: if the data have layers, sequence memory, metadata, or bipartite structure, model those explicitly; do not flatten away the signal.

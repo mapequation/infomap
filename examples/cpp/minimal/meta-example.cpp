@@ -27,36 +27,29 @@
 #include <iostream>
 #include <Infomap.h>
 
-void printClusters(infomap::InfomapWrapper& infomap)
+void printModules(infomap::Infomap& infomap)
 {
-  std::cout << "\nClusters:\n#originalIndex clusterIndex:\n";
+  std::cout << "\nModules:\n#nodeId moduleId\n";
 
-  for (auto it = infomap.iterTree(); !it.isEnd(); ++it) {
-    if (it->isLeaf())
-      std::cout << it->physicalId << " " << it.moduleIndex() << '\n';
-  }
+  for (auto it = infomap.iterLeafNodes(); !it.isEnd(); ++it)
+    std::cout << it->physicalId << " " << it.moduleId() << '\n';
 }
 
-int main(int argc, char** argv)
+int main()
 {
-  infomap::InfomapWrapper infomapWrapper("--two-level --meta-data-rate 0.3");
+  infomap::Infomap im("--two-level --meta-data-rate 0.3");
 
-  auto& network = infomapWrapper.network();
+  // Two triangles, joined by the link between 0 and 3
+  auto& network = im.network();
   network.addLink(0, 1);
   network.addLink(0, 2);
-  network.addLink(0, 3);
-  network.addLink(1, 0);
   network.addLink(1, 2);
-  network.addLink(2, 1);
-  network.addLink(2, 0);
-  network.addLink(3, 0);
   network.addLink(3, 4);
   network.addLink(3, 5);
-  network.addLink(4, 3);
   network.addLink(4, 5);
-  network.addLink(5, 4);
-  network.addLink(5, 3);
+  network.addLink(0, 3);
 
+  // node id, category
   network.addMetaData(0, 1);
   network.addMetaData(1, 1);
   network.addMetaData(2, 2);
@@ -64,8 +57,8 @@ int main(int argc, char** argv)
   network.addMetaData(4, 3);
   network.addMetaData(5, 3);
 
-  infomapWrapper.run();
+  im.run();
 
-  std::cout << "Done. Codelength: " << infomapWrapper.codelength() << "\n";
-  printClusters(infomapWrapper);
+  std::cout << "Done. Codelength: " << im.codelength() << "\n";
+  printModules(im);
 }

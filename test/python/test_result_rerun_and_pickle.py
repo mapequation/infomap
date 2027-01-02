@@ -1,10 +1,10 @@
 """A ``Result`` outlives the run that produced it.
 
-The C++ result tree is rebuilt on every run, so a ``Result`` copies the
-engine's node tables right before its engine runs again, and when it is
-pickled. From then on it answers from the copy. These tests hold the copy to
-the live engine's own answers, at every level and for both kinds of node, and
-pin down what does not survive: the walks over the live engine.
+Every run has an engine of its own, which the ``Result`` keeps, and a pickled
+``Result`` takes the node tables with it. These tests hold both to the answers
+of a run that stands alone, at every level and for both kinds of node, and pin
+down what goes: the links of a network that has changed, and the engine of a
+pickled ``Result``.
 """
 
 from __future__ import annotations
@@ -156,6 +156,17 @@ def _answers(result):
     return answers
 
 
+def _walks(result):
+    """Everything a Result reads from its engine and its network."""
+    return {
+        "tree": [(node.path, node.flow) for node in result.tree()],
+        "state tree": [(node.path, node.state_id) for node in result.tree(states=True)],
+        "leaf modules": [node.path for node in result.leaf_modules()],
+        "links": list(result.links()),
+        "flow links": list(result.links("flow")),
+    }
+
+
 def _run_again(engine):
     """Re-run ``engine`` into another partition: every node on its own."""
     rerun = engine.run(seed=2, no_infomap=True)
@@ -203,11 +214,11 @@ def test_result_answers_the_same_after_its_engine_ran_again(case, tmp_path):
 
     engine = case.engine()
     result = case.run(engine, tmp_path)
+    walks = _walks(result)
     _run_again(engine)
 
-    with pytest.raises(StaleResultError, match="stale Result"):
-        list(result.tree())
     assert _answers(result) == expected
+    assert _walks(result) == walks
 
 
 @_cases
@@ -297,147 +308,74 @@ def test_nodes_acquired_before_a_rerun_are_those_of_their_own_run():
     assert modules != rerun.modules()
 
 
-class _CountedTables:
-    """Count the node tables an engine hands out."""
+def test_links_of_a_multilayer_network_go_with_its_settings():
+    net = datasets.multilayer_intra()
+    result = net.run(seed=1, multilayer_relax_rate=0.1)
+    links = list(result.links())
+    net.run(seed=1, multilayer_relax_rate=0.1)
+    assert list(result.links()) == links
 
-    def __init__(self, engine):
-        self._core_type = type(engine._core)
-        self._original = self._core_type.get_node_data
-        self.count = 0
+    # Another rate gives the network other links between its layers.
+    net.run(seed=1, multilayer_relax_rate=0.9)
 
-    def __enter__(self):
-        original = self._original
-
-        def counting(core, level=1, states=False):
-            self.count += 1
-            return original(core, level, states)
-
-        self._core_type.get_node_data = counting
-        return self
-
-    def __exit__(self, *exc_info):
-        self._core_type.get_node_data = self._original
+    with pytest.raises(StaleResultError, match="its network has changed"):
+        result.links()
+    assert len(list(result.tree(states=True))) > result.num_nodes
 
 
-def test_rerun_copies_nothing_for_a_result_nobody_holds():
-    engine = _chain()
-    engine.run(seed=1)  # dropped at once
-
-    with _CountedTables(engine) as tables:
-        held = engine.run(seed=2)
-    assert tables.count == 0
-
-    with _CountedTables(engine) as tables:
-        engine.run(seed=3)
-    # One table: a two-level tree has a single level, and one kind of node.
-    assert held.num_levels == 2
-    assert tables.count == 1
-    # Kept as the engine returned it; nothing is decoded until it is read.
-    assert held._snapshots == {}
-    with _CountedTables(engine) as tables:
-        assert len(held.modules()) == 9
-    assert tables.count == 0
-
-
-def _fail_after_the_tree_is_reset(engine):
-    # The cluster file is read late, once the engine has reset its tree.
+def _fail_late(engine):
+    # The cluster file is read once the engine has reset its tree.
     with pytest.raises(NetworkParseError):
         engine.run(seed=2, cluster_data="no-such-file.clu")
 
 
-def _fail_before_the_tree_is_touched(engine):
+def _fail_early(engine):
     with pytest.raises(infomap.InfomapError, match="Unrecognized option"):
         engine.run(seed=2, args="--no-such-flag")
 
 
-_failures = pytest.mark.parametrize(
-    "fail", [_fail_after_the_tree_is_reset, _fail_before_the_tree_is_touched]
-)
+_failures = pytest.mark.parametrize("fail", [_fail_late, _fail_early])
 _engines = pytest.mark.parametrize(
     "make_engine", [datasets.nine_triangles, _stateful_engine]
 )
 
 
-def test_a_failed_run_can_leave_the_engine_with_another_tree():
-    # What the guard below is for: the engine's tree after this failure is not
-    # the one the first run built.
-    engine = datasets.nine_triangles()
-    first = engine.run(seed=1)
-    assert first.num_levels == 3
-
-    _fail_after_the_tree_is_reset(engine)
-
-    assert engine._core.maxTreeDepth() == 1
-
-
 @_failures
 @_engines
-def test_failed_rerun_takes_the_previous_result_off_the_engine(make_engine, fail):
-    expected = _answers(make_engine().run(seed=1))
+def test_failed_rerun_leaves_the_previous_result_alone(make_engine, fail, tmp_path):
     engine = make_engine()
     result = engine.run(seed=1)
+    expected = _answers(result), _walks(result)
 
     fail(engine)
 
-    # Python cannot tell whether the failed run got as far as resetting the
-    # tree, so the Result stops walking the engine either way ...
-    walks = [
-        lambda: list(result.tree()),
-        lambda: list(result.leaf_modules()),
-        lambda: list(result.links()),
-        lambda: result.write_tree("unwritten.tree"),
-    ]
-    for walk in walks:
-        with pytest.raises(StaleResultError, match="A re-run that failed counts"):
-            walk()
-    assert result._repr_html_() is None
-    # ... and answers from the node tables it kept before the run started.
-    assert _answers(result) == expected
+    assert (_answers(result), _walks(result)) == expected
+    result.write_tree(tmp_path / "written.tree")
+    assert "Top-module flow" in result._repr_html_()
 
 
 @_engines
-def test_run_refused_before_it_starts_leaves_the_previous_result_live(make_engine):
-    engine = make_engine()
-    result = engine.run(seed=1)
-    tree_size = len(list(result.tree()))
-
-    # Refused by the option check, before the engine is asked to run.
-    with pytest.raises(ValueError, match="markov_time"):
-        engine.run(seed=2, markov_time=-1.0)
-
-    assert len(list(result.tree())) == tree_size
-
-
-@_engines
-def test_a_run_after_a_failed_one_gets_a_live_result(make_engine):
+def test_a_run_after_a_failed_one_is_as_any_other(make_engine):
     engine = make_engine()
     first = engine.run(seed=1)
-    _fail_after_the_tree_is_reset(engine)
+    _fail_late(engine)
 
     second = engine.run(seed=1)
 
-    assert len(list(second.tree())) > 0
-    assert second.modules() == first.modules()
-    with pytest.raises(StaleResultError):
-        list(first.tree())
+    assert _answers(second) == _answers(first)
+    assert _walks(second) == _walks(first)
 
 
 @_failures
-def test_infomap_card_survives_a_failed_run(fail):
+def test_infomap_has_no_result_after_a_failed_run(fail):
     im = _stateful_engine()
-    result = im.run(seed=1)
+    im.run(seed=1)
     assert "Top-module flow" in im._repr_html_()
 
     fail(im)
 
-    # Still the instance's latest Result, which its summary describes. The flow
-    # strip walks the live tree, so the card goes without it.
-    assert im._result is result
-    assert im.summary()["codelength"] == result.codelength
-    assert f"codelength={result.codelength!r}" in repr(im)
-    html = im._repr_html_()
-    assert "Codelength" in html
-    assert "Top-module flow" not in html
+    assert im.summary()["status"] == "not run"
+    assert "Top-module flow" not in im._repr_html_()
 
     im.run(seed=1)
     assert "Top-module flow" in im._repr_html_()

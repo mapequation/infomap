@@ -104,7 +104,7 @@ from flattening import flattenings
 from infomap import Infomap, Options, build_info
 from infomap._logging import engine_log_routing
 from infomap.errors import InfomapError, _translate_engine_errors
-from infomap.result import build_result
+from infomap.result import Result
 from reference_codelength import Leaf, Partition, codelength, total_degree
 from reference_flow import MODELS, bipartite_projection, flow
 
@@ -607,10 +607,11 @@ def _run(net: Net, opts: Mapping[str, object], *, hard: bool = False):
             # engine. The engine re-parses its options whenever a run passes any,
             # and Infomap.run() always passes some (-vv while the log is captured
             # at DEBUG), which would reset it. So the engine runs with none.
-            im._core._setClusterDataIsHard(True)
+            core = im._core
+            core._setClusterDataIsHard(True)
             with engine_log_routing(), _translate_engine_errors(classify=True):
-                im._core.run("")
-            result = build_result(im)
+                core.run("")
+            im._network._result = result = Result(core, {})
             config = result.provenance()["config"]
             assert config["cluster_data_is_hard"], "the run reset it"
     finally:

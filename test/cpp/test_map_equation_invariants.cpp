@@ -1,11 +1,17 @@
+#include "Infomap.h"
 #include "TestUtils.h"
+#include "core/FlowData.h"
+#include "core/InfoNode.h"
+#include "network/InitialPartition.h"
 #include "objective/BiasedMapEquation.h"
 #include "objective/MapEquation.h"
+#include "objective/MapEquationBase.h"
 #include "objective/MemMapEquation.h"
 #include "objective/MetaMapEquation.h"
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 #include "objective/RegularizedMultilayerMapEquation.h"
 #endif
+#include "search/PartitionSearch.h"
 #include "search/tree/OptimizerFor.h"
 #include "search/SearchInvariants.h"
 #include "utils/InfomapError.h"

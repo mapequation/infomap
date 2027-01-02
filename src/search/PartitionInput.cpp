@@ -9,14 +9,19 @@
 
 #include "PartitionInput.h"
 #include "PartitionSearch.h"
+#include "tree/Optimizer.h"
+#include "../config/Config.h"
 #include "../core/InfoNode.h"
+#include "../core/LeafIds.h"
+#include "../network/ClusterMap.h"
+#include "../network/LayerNodes.h"
 #include "../utils/Console.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <limits>
-#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>

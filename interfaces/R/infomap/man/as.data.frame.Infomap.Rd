@@ -47,8 +47,7 @@ physical node name; \code{state_name} carries the per-state-node name,
 falling back to the physical name when a state node is unnamed.
 }
 \description{
-Returns one row per leaf node in the partitioned tree. Mirrors
-Python's \code{Infomap.get_dataframe()}.
+Returns one row per leaf node of the tree.
 }
 \examples{
 im <- Infomap(silent = TRUE)

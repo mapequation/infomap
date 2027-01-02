@@ -8,15 +8,18 @@
  ******************************************************************************/
 
 #include "ResultTables.h"
+#include "../core/ResultNode.h"
 #include "../core/iterators/InfomapIterator.h"
 #include "../core/iterators/leafModules.h"
 #include "../output/PartitionResult.h"
 #include "../flow/NetworkFlow.h"
 #include "../network/StateNetwork.h"
+#include "../search/PartitionTree.h"
 #include "../utils/infomath.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <stdexcept>
 #include <tuple>
 

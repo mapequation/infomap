@@ -44,21 +44,20 @@ def _rendered(options: Options) -> str:
     return options.to_args()
 
 
-@pytest.mark.parametrize("context", ["init", "run"])
 @pytest.mark.parametrize(("field", "carrier_value"), _COMMON_TIER_CASES)
-def test_explicit_override_equal_to_the_default_wins(context, field, carrier_value):
+def test_explicit_override_equal_to_the_default_wins(field, carrier_value):
     default = getattr(_DEFAULTS, field)
     assert carrier_value != default, "the carrier value must differ from the default"
 
-    merged = _merge_options(
-        Options(**{field: carrier_value}), {field: default}, context
-    )
+    merged, given = _merge_options(Options(**{field: carrier_value}), {field: default})
 
     assert getattr(merged, field) == default
+    # Given, so that it also replaces what the instance was made with
+    assert given == ({} if default is None else {field: default})
 
 
 def test_the_carrier_value_does_not_reach_the_engine():
-    merged = _merge_options(Options(seed=7), {"seed": _DEFAULTS.seed}, "init")
+    merged, _ = _merge_options(Options(seed=7), {"seed": _DEFAULTS.seed})
 
     # The default-valued seed itself renders no flag, which is
     # behaviour-preserving: the spec defaults are generated from the engine's own
@@ -67,19 +66,17 @@ def test_the_carrier_value_does_not_reach_the_engine():
     assert "--seed 7" not in _rendered(merged)
 
 
-@pytest.mark.parametrize("context", ["init", "run"])
-def test_explicit_false_flag_overrides_a_true_carrier(context):
-    merged = _merge_options(Options(two_level=True), {"two_level": False}, context)
+def test_explicit_false_flag_overrides_a_true_carrier():
+    merged, _ = _merge_options(Options(two_level=True), {"two_level": False})
 
     assert merged.two_level is False
     assert "--two-level" not in _rendered(merged)
 
 
-@pytest.mark.parametrize("context", ["init", "run"])
-def test_an_unpassed_keyword_still_defers_to_the_carrier(context):
+def test_an_unpassed_keyword_still_defers_to_the_carrier():
     # The other half of the rule, and the one that must not regress: silence
     # means "use the carrier", so an empty override mapping changes nothing.
-    merged = _merge_options(Options(seed=7, two_level=True), {}, context)
+    merged, _ = _merge_options(Options(seed=7, two_level=True), {})
 
     assert merged.seed == 7
     assert merged.two_level is True
@@ -135,3 +132,98 @@ def test_the_common_tier_signature_marks_unset_parameters():
             assert parameters[name].default is _UNSET, (
                 f"{surface.__qualname__}({name}=...) lost its unset sentinel"
             )
+
+
+_LINKS = [(1, 2), (2, 3), (3, 1), (3, 4), (4, 5), (5, 6), (6, 4)]
+
+
+def _config(given_first, given_to_run):
+    im = infomap.Infomap(**given_first)
+    im.add_links(_LINKS)
+    result = im.run(**given_to_run)
+    return {**result.provenance()["config"], "num_trials": result.num_trials}
+
+
+@pytest.mark.parametrize(
+    ("given_first", "given_to_run", "expected"),
+    [
+        ({"num_trials": 3}, {"num_trials": 1}, {"num_trials": 1}),
+        ({"seed": 5}, {"seed": 123}, {"seed": 123}),
+        ({"seed": 5}, {"options": {"seed": 123}}, {"seed": 123}),
+        ({"seed": 5}, {"options": Options(num_trials=2)}, {"seed": 5}),
+        ({"two_level": True}, {"two_level": False}, {"two_level": False}),
+        ({"directed": True}, {"directed": False}, {"flow_model": "undirected"}),
+        (
+            {"directed": True},
+            {"options": Options(flow_model="undirdir")},
+            {"flow_model": "undirdir"},
+        ),
+        (
+            {"options": Options(flow_model="undirdir")},
+            {"directed": True},
+            {"flow_model": "directed"},
+        ),
+        (
+            {"options": Options(fast_hierarchical_solution=1)},
+            {"options": Options(fast_hierarchical_solution=1)},
+            {"fast_hierarchical_solution": 1},
+        ),
+        ({"args": "--num-trials 3"}, {"num_trials": 1}, {"num_trials": 1}),
+        ({"args": "--directed"}, {"directed": False}, {"flow_model": "undirected"}),
+        ({"directed": True}, {"directed": None}, {"flow_model": "directed"}),
+        (
+            {"options": {"regularized": True}},
+            {"options": {"regularized": False}},
+            {"regularized": False},
+        ),
+        (
+            {"seed": 5, "directed": True},
+            {"options": Options(num_trials=2).to_kwargs()},
+            {"seed": 5, "flow_model": "directed", "num_trials": 2},
+        ),
+        ({"args": "--two-level"}, {"two_level": False}, {"two_level": False}),
+        ({"num_trials": 3}, {"args": "--num-trials 2"}, {"num_trials": 2}),
+        ({}, {"args": "--num-trials 2", "num_trials": 1}, {"num_trials": 1}),
+    ],
+)
+def test_what_is_given_to_run_replaces_what_the_instance_was_made_with(
+    given_first, given_to_run, expected
+):
+    config = _config(given_first, given_to_run)
+
+    assert {name: config[name] for name in expected} == expected
+
+
+def test_an_option_of_one_run_is_not_kept_for_the_next():
+    im = infomap.Infomap(num_trials=3)
+    im.add_links(_LINKS)
+
+    assert im.run(num_trials=1).num_trials == 1
+    assert im.run().num_trials == 3
+
+
+def test_an_option_wins_over_args_in_the_functional_run():
+    result = infomap.run(_LINKS, args="--num-trials 3", num_trials=1)
+
+    assert result.num_trials == 1
+
+
+@pytest.mark.parametrize("name", Options().to_kwargs())
+def test_an_option_given_at_its_default_changes_nothing(name):
+    default = getattr(Options(), name)
+    expected = infomap.run(_LINKS)
+
+    result = infomap.run(_LINKS, options={name: default})
+
+    assert result.codelength == expected.codelength
+    assert result.provenance()["config"] == expected.provenance()["config"]
+
+
+def test_all_options_of_to_kwargs_say_what_the_options_say():
+    options = Options(num_trials=2, markov_time=2.0)
+    network = infomap.Network.from_hyperedges([[1, 2, 3], [3, 4, 5]])
+
+    for given in (options.to_kwargs(), {"options": options.to_kwargs()}):
+        result = network.run(**given)
+        expected = network.run(options=options)
+        assert result.provenance()["args"] == expected.provenance()["args"]

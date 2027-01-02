@@ -319,7 +319,7 @@ def _output_paths(output):
 
 
 def _nodes_table(im, graph: GraphRAGGraph):
-    result = im._result
+    result = im
     multilevel_modules = result.multilevel_modules()
     # Only node_id/module_id/flow are read below; module_path is derived from
     # multilevel_modules, not the dataframe "path"/"name" columns.
@@ -602,8 +602,7 @@ def _links_array(graph: GraphRAGGraph):
 
 def _build_tables(im, graph: GraphRAGGraph):
     # Accept a run Infomap instance or the Result it produced (the modern
-    # to_networkx/to_igraph input contract): _resolve_run_source unwraps a
-    # Result to its engine, generation-checked, and passes an Infomap through.
+    # to_networkx/to_igraph input contract).
     from ..io.export import _resolve_run_source
 
     im = _resolve_run_source(im)

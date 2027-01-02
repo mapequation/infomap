@@ -8,16 +8,18 @@
  ******************************************************************************/
 
 #include "MemMapEquation.h"
+#include "../config/Config.h"
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
+#include "../core/LeafIds.h"
 #include "../utils/Log.h"
 #include "../utils/format.h"
 
+#include <stdexcept>
 #include <vector>
 #include <map>
 #include <utility>
 #include <algorithm>
-#include <numeric>
 #include <unordered_map>
 
 namespace infomap {

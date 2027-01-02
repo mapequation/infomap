@@ -85,6 +85,12 @@ class Network(object):
     def __init__(self, flags):
         _infomap.Network_swiginit(self, _infomap.new_Network(flags))
 
+    def haveLinksThatAreLeftOutBy(self, weightThreshold, noSelfLinks):
+        return _infomap.Network_haveLinksThatAreLeftOutBy(self, weightThreshold, noSelfLinks)
+
+    def flowModelIsSet(self):
+        return _infomap.Network_flowModelIsSet(self)
+
     def readInputData(self, filename, accumulate):
         return _infomap.Network_readInputData(self, filename, accumulate)
 
@@ -129,6 +135,9 @@ class Network(object):
 
     def addMultilayerInterLinks(self, sourceLayerIds, nodeIds, targetLayerIds, weights):
         return _infomap.Network_addMultilayerInterLinks(self, sourceLayerIds, nodeIds, targetLayerIds, weights)
+
+    def addMultilayerNodes(self, stateIds, layerIds, nodeIds, weights):
+        return _infomap.Network_addMultilayerNodes(self, stateIds, layerIds, nodeIds, weights)
 
     def addLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize):
         return _infomap.Network_addLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize)
@@ -438,17 +447,8 @@ class InfomapWrapper(object):
     def writePajekNetwork(self, filename, printFlow):
         return _infomap.InfomapWrapper_writePajekNetwork(self, filename, printFlow)
 
-    def __init__(self, *args):
-        _infomap.InfomapWrapper_swiginit(self, _infomap.new_InfomapWrapper(*args))
-
-    def getInitialPartitionLayerIds(self):
-        return _infomap.InfomapWrapper_getInitialPartitionLayerIds(self)
-
-    def getInitialPartitionNodeIds(self):
-        return _infomap.InfomapWrapper_getInitialPartitionNodeIds(self)
-
-    def getInitialPartitionModuleIds(self):
-        return _infomap.InfomapWrapper_getInitialPartitionModuleIds(self)
+    def __init__(self, flags, network):
+        _infomap.InfomapWrapper_swiginit(self, _infomap.new_InfomapWrapper(flags, network))
 
     def haveModules(self):
         return _infomap.InfomapWrapper_haveModules(self)
@@ -495,11 +495,8 @@ class InfomapWrapper(object):
     def isMultilayerNetwork(self):
         return _infomap.InfomapWrapper_isMultilayerNetwork(self)
 
-    def flowModelIsSet(self):
-        return _infomap.InfomapWrapper_flowModelIsSet(self)
-
-    def haveLinksThatAreLeftOutBy(self, weightThreshold, noSelfLinks):
-        return _infomap.InfomapWrapper_haveLinksThatAreLeftOutBy(self, weightThreshold, noSelfLinks)
+    def haveNetworkOfRun(self):
+        return _infomap.InfomapWrapper_haveNetworkOfRun(self)
 
     def _setClusterDataIsHard(self, value):
         return _infomap.InfomapWrapper__setClusterDataIsHard(self, value)

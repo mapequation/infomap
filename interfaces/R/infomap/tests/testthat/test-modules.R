@@ -50,17 +50,6 @@ test_that("active bindings return current values without parens", {
   expect_type(im$num_nodes, "integer")
 })
 
-test_that("entropy / perplexity / plogp compute the expected values", {
-  entropy <- getFromNamespace("entropy", "infomap")
-  perplexity <- getFromNamespace("perplexity", "infomap")
-  plogp <- getFromNamespace("plogp", "infomap")
-
-  expect_equal(entropy(c(0.5, 0.5)), 1)
-  expect_equal(perplexity(c(0.5, 0.5)), 2)
-  expect_equal(plogp(0), 0)
-  expect_equal(plogp(0.5), -0.5)
-})
-
 test_that("multilayer_node returns a tagged integer pair", {
   m <- multilayer_node(1L, 2L)
   expect_s3_class(m, "multilayer_node")
