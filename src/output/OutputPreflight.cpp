@@ -9,6 +9,7 @@
 
 #include "OutputPreflight.h"
 #include "../config/Config.h"
+#include "../config/OutputFormats.h"
 #include "../utils/FileSystem.h"
 #include "../utils/InfomapError.h"
 #include "OutputPlan.h"

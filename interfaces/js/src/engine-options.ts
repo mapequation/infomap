@@ -58,8 +58,3 @@ export function optionValue(
   }
   return value;
 }
-
-/** Whether argv turns off file output. */
-export function disablesFileOutput(argv: readonly string[]): boolean {
-  return hasOption(argv, "--no-file-output");
-}

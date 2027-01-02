@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "FlowCalculator.h"
+#include "FlowIteration.h"
 #include "FlowWorkspace.h"
 #include "FlowModels.h"
 #include "FlowOutput.h"

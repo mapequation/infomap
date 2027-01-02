@@ -9,7 +9,9 @@
 
 #include "OutputModuleLinks.h"
 #include "PartitionResult.h"
+#include "../core/EdgeScratch.h"
 #include "../core/InfoNode.h"
+#include "../core/LeafIds.h"
 #include "../core/iterators/InfomapIterator.h"
 #include "../utils/convert.h"
 

@@ -11,11 +11,14 @@
 #define BIPARTITE_MAPEQUATION_H_
 
 #include "MapEquation.h"
+#include "MapEquationBase.h"
 #include "../core/FlowData.h"
 #include <vector>
 
 namespace infomap {
 
+class StateNetwork;
+struct Config;
 class InfoNode;
 
 /**

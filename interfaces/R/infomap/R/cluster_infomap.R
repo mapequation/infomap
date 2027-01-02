@@ -318,14 +318,25 @@ as_communities.infomap_result <- function(x, graph, ...) {
   x$model$as_communities(graph)
 }
 
+# Adds the links in `edges`, and returns the vertex names of an igraph graph.
 .add_cluster_input <- function(im, edges, weight) {
   if (inherits(edges, "igraph")) {
-    imported <- .import_igraph_input(im, edges, weight)
-    return(imported)
+    return(im$add_igraph(edges, weight = weight))
   }
-
-  normalized <- .normalize_edge_list(edges, weight)
-  im$add_links(normalized)
+  if (!is.data.frame(edges) && !is.matrix(edges)) {
+    stop(
+      "`edges` must be a data.frame, matrix, or igraph graph.",
+      call. = FALSE
+    )
+  }
+  if (ncol(edges) < 2L) {
+    stop(
+      "`edges` must have at least two columns (source, target).",
+      call. = FALSE
+    )
+  }
+  default_weight <- if (ncol(edges) >= 3L) 3L
+  im$add_links(.link_table(edges, 1:2, weight, default_weight))
   NULL
 }
 
@@ -384,107 +395,34 @@ as_communities.infomap_result <- function(x, graph, ...) {
   data.frame(state_id = state_id, module_id = as.vector(partition))
 }
 
-.import_igraph_input <- function(im, graph, weight) {
-  igraph_weight <- weight
-  if (is.numeric(igraph_weight)) {
-    if (!requireNamespace("igraph", quietly = TRUE)) {
-      stop(
-        "The 'igraph' package is required for igraph input. ",
-        "Install it with install.packages(\"igraph\").",
-        call. = FALSE
-      )
-    }
-    if (length(igraph_weight) != igraph::ecount(graph)) {
-      stop("`e.weights` must have one value per edge.", call. = FALSE)
-    }
-    if (anyNA(igraph_weight)) {
-      stop("`e.weights` cannot contain missing values.", call. = FALSE)
-    }
-    edge_weight_attr <- ".infomap_e_weights"
-    while (edge_weight_attr %in% igraph::edge_attr_names(graph)) {
-      edge_weight_attr <- paste0(".", edge_weight_attr)
-    }
-    graph <- igraph::set_edge_attr(
-      graph,
-      edge_weight_attr,
-      value = igraph_weight
-    )
-    igraph_weight <- edge_weight_attr
-  }
-  im$add_igraph(graph, weight = igraph_weight)
+# The columns of `edges` that the add_*_links() methods take, which check their
+# values: the id columns at `ids`, and the weight column if there is one.
+.link_table <- function(edges, ids, weight, default_weight) {
+  columns <- c(ids, .weight_column(edges, weight, default_weight))
+  if (is.matrix(edges)) edges[, columns, drop = FALSE] else edges[columns]
 }
 
-.normalize_edge_list <- function(edges, weight) {
-  if (!is.data.frame(edges) && !is.matrix(edges)) {
-    stop(
-      "`edges` must be a data.frame, matrix, or igraph graph.",
-      call. = FALSE
-    )
-  }
-  if (ncol(edges) < 2L) {
-    stop(
-      "`edges` must have at least two columns (source, target).",
-      call. = FALSE
-    )
-  }
-
-  source <- if (is.matrix(edges)) edges[, 1L] else edges[[1L]]
-  target <- if (is.matrix(edges)) edges[, 2L] else edges[[2L]]
-  if (!is.numeric(source) || !is.numeric(target)) {
-    stop(
-      "`edges` source/target columns must be numeric/integer.",
-      call. = FALSE
-    )
-  }
-  if (anyNA(source) || anyNA(target)) {
-    stop(
-      "`edges` source/target columns cannot contain missing values.",
-      call. = FALSE
-    )
-  }
-
-  weight_values <- .edge_weights(edges, weight)
-  if (!is.numeric(weight_values)) {
-    stop("`weight` column must be numeric.", call. = FALSE)
-  }
-  if (anyNA(weight_values)) {
-    stop("`weight` column cannot contain missing values.", call. = FALSE)
-  }
-
-  data.frame(
-    source = source,
-    target = target,
-    weight = as.numeric(weight_values),
-    stringsAsFactors = FALSE
-  )
-}
-
-.edge_weights <- function(edges, weight) {
+# Where the weights are in `edges`, NULL for links without weights.
+.weight_column <- function(edges, weight, default) {
   if (identical(weight, FALSE)) {
-    return(rep(1.0, nrow(edges)))
+    return(NULL)
   }
   if (is.null(weight)) {
-    if (ncol(edges) >= 3L) {
-      return(if (is.matrix(edges)) edges[, 3L] else edges[[3L]])
-    }
-    return(rep(1.0, nrow(edges)))
+    return(default)
   }
-
   if (is.character(weight) && length(weight) == 1L && is.data.frame(edges)) {
     if (!weight %in% names(edges)) {
-      stop("`weight` column not found in `edges`.", call. = FALSE)
+      stop("`weight` column not found in the links.", call. = FALSE)
     }
-    return(edges[[weight]])
+    return(match(weight, names(edges)))
   }
-
   if (is.numeric(weight) && length(weight) == 1L) {
     index <- as.integer(weight)
     if (is.na(index) || index < 1L || index > ncol(edges)) {
       stop("`weight` column index is out of bounds.", call. = FALSE)
     }
-    return(if (is.matrix(edges)) edges[, index] else edges[[index]])
+    return(index)
   }
-
   stop(
     "`weight` must be NULL, FALSE, a column name, or a column index.",
     call. = FALSE
@@ -506,12 +444,28 @@ as_communities.infomap_result <- function(x, graph, ...) {
   }
 
   format <- .detect_multilayer_format(edges)
-  if (format == "full") {
-    normalized <- .normalize_multilayer_full(edges, weight)
-    im$add_multilayer_links(normalized)
+  id_names <- if (format == "full") {
+    .MULTILAYER_FULL_COLS
   } else {
-    normalized <- .normalize_multilayer_intra(edges, weight)
-    im$add_multilayer_intra_links(normalized)
+    .MULTILAYER_INTRA_COLS
+  }
+  if (is.matrix(edges)) {
+    ids <- seq_along(id_names)
+    default_weight <- if (ncol(edges) > length(ids)) length(ids) + 1L
+  } else {
+    ids <- match(id_names, names(edges))
+    others <- which(!names(edges) %in% id_names)
+    default_weight <- if ("weight" %in% names(edges)) {
+      match("weight", names(edges))
+    } else if (length(others) == 1L) {
+      others
+    }
+  }
+  links <- .link_table(edges, ids, weight, default_weight)
+  if (format == "full") {
+    im$add_multilayer_links(links)
+  } else {
+    im$add_multilayer_intra_links(links)
   }
   invisible(NULL)
 }
@@ -554,146 +508,4 @@ as_communities.infomap_result <- function(x, graph, ...) {
     "edge list. An optional `weight` column is supported in both cases.",
     call. = FALSE
   )
-}
-
-.normalize_multilayer_full <- function(edges, weight) {
-  if (is.matrix(edges)) {
-    layer_from <- edges[, 1L]
-    node_from <- edges[, 2L]
-    layer_to <- edges[, 3L]
-    node_to <- edges[, 4L]
-    weights <- .multilayer_weights(edges, weight, default_index = 5L)
-  } else {
-    layer_from <- edges[["layer_from"]]
-    node_from <- edges[["node_from"]]
-    layer_to <- edges[["layer_to"]]
-    node_to <- edges[["node_to"]]
-    weights <- .multilayer_weights(
-      edges,
-      weight,
-      reserved = .MULTILAYER_FULL_COLS
-    )
-  }
-
-  .check_multilayer_ids(
-    list(
-      layer_from = layer_from,
-      node_from = node_from,
-      layer_to = layer_to,
-      node_to = node_to
-    )
-  )
-
-  data.frame(
-    layer_from = layer_from,
-    node_from = node_from,
-    layer_to = layer_to,
-    node_to = node_to,
-    weight = as.numeric(weights),
-    stringsAsFactors = FALSE
-  )
-}
-
-.normalize_multilayer_intra <- function(edges, weight) {
-  if (is.matrix(edges)) {
-    layer <- edges[, 1L]
-    node_from <- edges[, 2L]
-    node_to <- edges[, 3L]
-    weights <- .multilayer_weights(edges, weight)
-  } else {
-    layer <- edges[["layer"]]
-    node_from <- edges[["node_from"]]
-    node_to <- edges[["node_to"]]
-    weights <- .multilayer_weights(
-      edges,
-      weight,
-      reserved = .MULTILAYER_INTRA_COLS
-    )
-  }
-
-  .check_multilayer_ids(
-    list(layer = layer, node_from = node_from, node_to = node_to)
-  )
-
-  data.frame(
-    layer = layer,
-    node_from = node_from,
-    node_to = node_to,
-    weight = as.numeric(weights),
-    stringsAsFactors = FALSE
-  )
-}
-
-.check_multilayer_ids <- function(cols) {
-  for (nm in names(cols)) {
-    v <- cols[[nm]]
-    if (!is.numeric(v)) {
-      stop("`", nm, "` column must be numeric/integer.", call. = FALSE)
-    }
-    if (anyNA(v)) {
-      stop("`", nm, "` column cannot contain missing values.", call. = FALSE)
-    }
-  }
-}
-
-.multilayer_weights <- function(
-  edges,
-  weight,
-  reserved = NULL,
-  default_index = NULL
-) {
-  n <- nrow(edges)
-
-  if (identical(weight, FALSE)) {
-    return(rep(1.0, n))
-  }
-
-  if (is.null(weight)) {
-    # Auto-detect: prefer a column literally named "weight" on data frames,
-    # else fall back to a trailing positional column on matrices.
-    if (is.data.frame(edges) && "weight" %in% names(edges)) {
-      w <- edges[["weight"]]
-    } else if (
-      is.matrix(edges) &&
-        !is.null(default_index) &&
-        ncol(edges) >= default_index
-    ) {
-      w <- edges[, default_index]
-    } else if (is.data.frame(edges) && !is.null(reserved)) {
-      extras <- setdiff(names(edges), reserved)
-      if (length(extras) == 1L) {
-        w <- edges[[extras]]
-      } else {
-        return(rep(1.0, n))
-      }
-    } else {
-      return(rep(1.0, n))
-    }
-  } else if (
-    is.character(weight) && length(weight) == 1L && is.data.frame(edges)
-  ) {
-    if (!weight %in% names(edges)) {
-      stop("`weight` column not found in `multilayer_edges`.", call. = FALSE)
-    }
-    w <- edges[[weight]]
-  } else if (is.numeric(weight) && length(weight) == 1L) {
-    index <- as.integer(weight)
-    if (is.na(index) || index < 1L || index > ncol(edges)) {
-      stop("`weight` column index is out of bounds.", call. = FALSE)
-    }
-    w <- if (is.matrix(edges)) edges[, index] else edges[[index]]
-  } else {
-    stop(
-      "`weight` must be NULL, FALSE, a column name, or a column index.",
-      call. = FALSE
-    )
-  }
-
-  if (!is.numeric(w)) {
-    stop("`weight` column must be numeric.", call. = FALSE)
-  }
-  if (anyNA(w)) {
-    stop("`weight` column cannot contain missing values.", call. = FALSE)
-  }
-  w
 }

@@ -4,6 +4,7 @@
 #include "utils/infomath.h"
 
 #include <cmath>
+#include <cstddef>
 #include <initializer_list>
 #include <utility>
 #include <vector>

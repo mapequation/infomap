@@ -14,6 +14,7 @@
 #include <numeric>
 #include <cmath>
 #include <stdexcept>
+#include <utility>
 
 namespace infomap {
 

@@ -9,9 +9,9 @@
 
 #include "PartitionTree.h"
 #include "SearchLog.h"
+#include "../config/Config.h"
 #include "../utils/Console.h"
 #include "../utils/convert.h"
-#include "../utils/infomath.h"
 
 #include <algorithm>
 #include <numeric>
@@ -47,6 +47,16 @@ unsigned int PartitionTree::depthOfFirstLeaf() const noexcept
 unsigned int PartitionTree::countTopModulesOfManyNodes() const
 {
   return static_cast<unsigned int>(std::count_if(root().begin(), root().end(), [](const InfoNode& module) { return module.childDegree() > 1; }));
+}
+
+unsigned int PartitionTree::preferredNumberOfModules() const
+{
+  return objective().hasParameters() ? m_config.preferredNumberOfModules : 0;
+}
+
+double PartitionTree::rateScale() const
+{
+  return std::max(1.0, m_config.markovTime);
 }
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION

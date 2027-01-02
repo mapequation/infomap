@@ -1,11 +1,14 @@
 #include "vendor/doctest.h"
 
-#include "TestUtils.h"
+#include "Infomap.h"
+#include "flow/NetworkFlow.h"
+#include "network/StateNetwork.h"
 #include "reference/FlowReference.h"
 #include "network/MemoryTeleportation.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <functional>
 #include <map>
 #include <random>

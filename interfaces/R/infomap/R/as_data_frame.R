@@ -1,7 +1,6 @@
 #' Coerce Infomap results to a data.frame
 #'
-#' Returns one row per leaf node in the partitioned tree. Mirrors
-#' Python's `Infomap.get_dataframe()`.
+#' Returns one row per leaf node of the tree.
 #'
 #' @param x An `Infomap` instance after `run()` has been called.
 #' @param row.names Standard `as.data.frame` argument; ignored.

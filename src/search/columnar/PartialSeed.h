@@ -10,7 +10,7 @@
 #ifndef PARTIALSEED_H_
 #define PARTIALSEED_H_
 
-#include "../../core/ColumnarLevel.h"
+#include "../../core/columnar/ColumnarLevel.h"
 #include "../../core/IdVector.h"
 
 namespace infomap {

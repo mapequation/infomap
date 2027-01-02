@@ -16,8 +16,8 @@
 #include "iterators/treeIterators.h"
 #include "MetaCollection.h"
 #include "../utils/Range.h"
+#include "../utils/infomath.h"
 
-#include <stdexcept>
 #include <memory>
 #include <utility>
 #include <ostream>

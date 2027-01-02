@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import warnings
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
 from .._optional import require_igraph, require_networkx
@@ -42,31 +42,37 @@ def _import_igraph() -> Any:
     return require_igraph("igraph export support")
 
 
-def _node_attributes(
-    path: tuple[int, ...],
+def _node_attribute_reader(
     *,
     module_attribute: str | None,
     path_attribute: str | None,
     include_hierarchy: bool,
-    flow: Any = None,
-    flow_attribute: str | None = None,
+    flow_attribute: str | None,
     stringify: bool = False,
-) -> dict[str, Any]:
+) -> Callable[[tuple[int, ...], Any], dict[str, Any]]:
+    """A function from the path and the flow of a node to its attributes."""
     # The annotate family stringifies every value (its documented contract);
     # the to_* builders keep native ints and floats. The path is a string
     # either way.
-    coerce = str if stringify else (lambda value: value)
-    attributes: dict[str, Any] = {}
-    if module_attribute is not None:
-        attributes[module_attribute] = coerce(path[0])
-    if include_hierarchy:
-        if path_attribute is not None:
-            attributes[path_attribute] = ":".join(str(module_id) for module_id in path)
-        for level, module_id in enumerate(path, start=1):
-            attributes[f"infomap_level_{level}"] = coerce(module_id)
-    if flow_attribute is not None and flow is not None:
-        attributes[flow_attribute] = coerce(flow)
-    return attributes
+    level_attributes: list[str] = []
+
+    def read(path: tuple[int, ...], flow: Any) -> dict[str, Any]:
+        names = [*map(str, path)]
+        values = names if stringify else path
+        attributes: dict[str, Any] = {}
+        if module_attribute is not None:
+            attributes[module_attribute] = values[0]
+        if include_hierarchy:
+            if path_attribute is not None:
+                attributes[path_attribute] = ":".join(names)
+            while len(level_attributes) < len(path):
+                level_attributes.append(f"infomap_level_{len(level_attributes) + 1}")
+            attributes.update(zip(level_attributes, values, strict=False))
+        if flow_attribute is not None and flow is not None:
+            attributes[flow_attribute] = str(flow) if stringify else flow
+        return attributes
+
+    return read
 
 
 def _attribute_columns(
@@ -162,14 +168,14 @@ def _resolve_run_source(im_or_result: Any) -> Any:
     """Return an engine-bearing object for the annotate/write helpers.
 
     Accepts a run :class:`~infomap.Infomap` / :class:`~infomap.Network`
-    (returned unchanged) or the :class:`~infomap.Result` it produced, which
-    is generation-checked and unwrapped to its engine — so the annotate/write
-    helpers share the ``to_networkx``/``to_igraph`` input contract.
+    or the :class:`~infomap.Result` it produced, so the annotate/write helpers
+    share the ``to_networkx``/``to_igraph`` input contract.
     """
-    if hasattr(im_or_result, "_check_generation"):  # Result
-        im_or_result._check_generation()
-        return im_or_result._engine
-    return im_or_result
+    result = getattr(im_or_result, "_result", im_or_result)
+    if result is None:  # has not run
+        return im_or_result
+    getattr(result, "_engine", None)  # raises where a copy has none
+    return result
 
 
 def _annotate_networkx(
@@ -197,18 +203,16 @@ def _annotate_networkx(
         strict=strict,
     )
 
+    read_attributes = _node_attribute_reader(
+        module_attribute=module_attribute,
+        path_attribute=path_attribute,
+        include_hierarchy=include_hierarchy,
+        flow_attribute=flow_attribute,
+        stringify=True,
+    )
+    node_data = output_graph.nodes
     for node in matching_nodes:
-        output_graph.nodes[node].update(
-            _node_attributes(
-                assignments[node],
-                module_attribute=module_attribute,
-                path_attribute=path_attribute,
-                include_hierarchy=include_hierarchy,
-                flow=flows.get(node),
-                flow_attribute=flow_attribute,
-                stringify=True,
-            )
-        )
+        node_data[node].update(read_attributes(assignments[node], flows.get(node)))
 
     return output_graph
 
@@ -308,20 +312,16 @@ def _annotate_igraph(
         strict=strict,
     )
 
+    read_attributes = _node_attribute_reader(
+        module_attribute=module_attribute,
+        path_attribute=path_attribute,
+        include_hierarchy=include_hierarchy,
+        flow_attribute=flow_attribute,
+        stringify=True,
+    )
     columns = _attribute_columns(
         (
-            (
-                vertex_id,
-                _node_attributes(
-                    assignments[vertex_id],
-                    module_attribute=module_attribute,
-                    path_attribute=path_attribute,
-                    include_hierarchy=include_hierarchy,
-                    flow=flows.get(vertex_id),
-                    flow_attribute=flow_attribute,
-                    stringify=True,
-                ),
-            )
+            (vertex_id, read_attributes(assignments[vertex_id], flows.get(vertex_id)))
             for vertex_id in matching_nodes
         ),
         n_vertices,
@@ -343,39 +343,20 @@ def annotate_igraph(
     copy: bool = True,
     strict: bool = True,
 ) -> igraph.Graph:
-    """Return a python-igraph graph annotated with Infomap result attributes.
+    """Return a python-igraph graph with the modules as vertex attributes.
 
-    Writes each vertex's module assignment (and optionally its tree path,
-    per-level module ids, and flow) as string-valued vertex attributes,
-    suitable for GraphML export. Vertices are matched to Infomap state ids by
-    igraph vertex index, as assigned by :meth:`infomap.Infomap.add_igraph_graph`.
+    The values are strings, for export to GraphML. A vertex is matched to the node with
+    its index as id, which is how :func:`infomap.run` reads the graph.
 
     Parameters
     ----------
     graph : igraph.Graph
         The graph to annotate.
     im : Infomap or Result
-        A run :class:`~infomap.Infomap` instance, or the
-        :class:`~infomap.Result` it returned (the result's engine is used).
-        Raises if :meth:`~infomap.Infomap.run` has not been called.
-    module_attribute : str or None, optional
-        Vertex attribute for the top-level module id. Default
-        ``"infomap_module"``. Use ``None`` to omit.
-    path_attribute : str or None, optional
-        Vertex attribute for the colon-joined tree path. Default
-        ``"infomap_path"``. Use ``None`` to omit.
-    include_hierarchy : bool, optional
-        Also write per-level ``infomap_level_{n}`` attributes (and the path
-        attribute). Default ``True``.
-    flow_attribute : str or None, optional
-        Vertex attribute for the node flow. Default ``None`` (omitted).
-    copy : bool, optional
-        Annotate a copy of ``graph`` instead of modifying it in place.
-        Default ``True``.
-    strict : bool, optional
-        Raise :class:`ValueError` when the graph vertices and the Infomap
-        assignments do not match exactly. If ``False``, only the matching
-        vertices are annotated and a warning is emitted. Default ``True``.
+        The :class:`~infomap.Result` of a run, or an :class:`~infomap.Infomap` that has
+        run.
+    module_attribute, path_attribute, include_hierarchy, flow_attribute, copy, strict
+        See :func:`annotate_networkx`.
 
     Returns
     -------
@@ -394,15 +375,25 @@ def annotate_igraph(
     )
 
 
-def _result_nodes(result: Any):
-    """Yield the leaf state nodes of a ``Result`` (generation-guarded)."""
-    return result.nodes(states=True)
+def _result_nodes(result: Any) -> Iterator[tuple[int, Any, tuple[int, ...], float]]:
+    """Yield ``(state_id, name, path, flow)`` of the leaf state nodes of a
+    ``Result``, as ``Result.nodes`` has them."""
+    nodes = result._snapshot(1, True)
+    names = result._names
+    return zip(
+        nodes.state_id,
+        (names.get(node_id, node_id) for node_id in nodes.node_id),
+        nodes.path,
+        nodes.flow,
+        strict=True,
+    )
 
 
 def _result_links(result: Any):
     """Yield ``(source_state_id, target_state_id, weight)`` for a ``Result``.
 
-    Reads through the public, generation-guarded ``Result.links`` accessor.
+    Reads through the public ``Result.links``, which refuses a network that has
+    changed since the run.
     """
     return result.links(data="weight")
 
@@ -453,24 +444,18 @@ def to_networkx(
         (string-valued attributes).
     """
     nx = _import_networkx()
-    result._check_generation()
 
     directed = result._summary["directed"]
     graph = nx.DiGraph() if directed else nx.Graph()
 
-    for node in _result_nodes(result):
-        attributes = {"name": node.name}
-        attributes.update(
-            _node_attributes(
-                node.path,
-                module_attribute=module_attribute,
-                path_attribute=path_attribute,
-                include_hierarchy=include_hierarchy,
-                flow=node.flow,
-                flow_attribute=flow_attribute,
-            )
-        )
-        graph.add_node(node.state_id, **attributes)
+    read_attributes = _node_attribute_reader(
+        module_attribute=module_attribute,
+        path_attribute=path_attribute,
+        include_hierarchy=include_hierarchy,
+        flow_attribute=flow_attribute,
+    )
+    for state_id, name, path, flow in _result_nodes(result):
+        graph.add_node(state_id, **{"name": name, **read_attributes(path, flow)})
 
     graph.add_weighted_edges_from(_result_links(result))
 
@@ -514,31 +499,23 @@ def to_igraph(
     ig = _import_igraph()
 
     nodes = list(_result_nodes(result))
-    state_ids = [node.state_id for node in nodes]
     # igraph vertices are dense 0..n-1; map state ids onto that range.
-    index_by_state_id = {state_id: index for index, state_id in enumerate(state_ids)}
+    index_by_state_id = {state_id: index for index, (state_id, *_) in enumerate(nodes)}
     n_vertices = len(nodes)
 
     directed = result._summary["directed"]
     graph = ig.Graph(n=n_vertices, directed=directed)
 
+    read_attributes = _node_attribute_reader(
+        module_attribute=module_attribute,
+        path_attribute=path_attribute,
+        include_hierarchy=include_hierarchy,
+        flow_attribute=flow_attribute,
+    )
     columns = _attribute_columns(
         (
-            (
-                index,
-                {
-                    "name": node.name,
-                    **_node_attributes(
-                        node.path,
-                        module_attribute=module_attribute,
-                        path_attribute=path_attribute,
-                        include_hierarchy=include_hierarchy,
-                        flow=node.flow,
-                        flow_attribute=flow_attribute,
-                    ),
-                },
-            )
-            for index, node in enumerate(nodes)
+            (index, {"name": name, **read_attributes(path, flow)})
+            for index, (_, name, path, flow) in enumerate(nodes)
         ),
         n_vertices,
     )
@@ -564,30 +541,19 @@ def write_graphml(
     path: str | os.PathLike[str],
     **options: Any,
 ) -> None:
-    """Write a GraphML file with Infomap result attributes on nodes.
-
-    Annotates ``graph`` (without modifying it) and writes it as GraphML.
-    Accepts both NetworkX and python-igraph graphs; the graph type selects
-    the annotate helper and writer.
+    """Write a graph with the modules as node attributes to a GraphML file.
 
     Parameters
     ----------
     graph : networkx.Graph or igraph.Graph
-        The graph to annotate and write.
+        The graph to write. It is not changed.
     im : Infomap or Result
-        A run :class:`~infomap.Infomap` instance, or the
-        :class:`~infomap.Result` it returned (the result's engine is used).
+        The :class:`~infomap.Result` of a run, or an :class:`~infomap.Infomap` that has
+        run.
     path : str or os.PathLike
-        Output file path.
     **options
-        Passed through to :func:`annotate_networkx` or
-        :func:`annotate_igraph` (e.g. ``module_attribute``,
-        ``flow_attribute``, ``strict``). The special key ``writer_options``
-        (a dict) is instead passed to the underlying GraphML writer.
-
-    Returns
-    -------
-    None
+        The arguments of :func:`annotate_networkx`, such as ``flow_attribute``. A dict
+        ``writer_options`` goes to the GraphML writer of the library.
     """
     path = os.fsdecode(path)
     if _is_igraph_graph(graph):
@@ -616,35 +582,25 @@ def write_gexf(
     path: str | os.PathLike[str],
     **options: Any,
 ) -> None:
-    """Write a GEXF file with Infomap result attributes on NetworkX nodes.
-
-    Annotates ``graph`` (without modifying it) and writes it as GEXF via
-    NetworkX.
+    """Write a NetworkX graph with the modules as node attributes to a GEXF file.
 
     Parameters
     ----------
     graph : networkx.Graph
-        The graph to annotate and write.
+        The graph to write. It is not changed.
     im : Infomap or Result
-        A run :class:`~infomap.Infomap` instance, or the
-        :class:`~infomap.Result` it returned (the result's engine is used).
+        The :class:`~infomap.Result` of a run, or an :class:`~infomap.Infomap` that has
+        run.
     path : str or os.PathLike
-        Output file path.
     **options
-        Passed through to :func:`annotate_networkx` (e.g.
-        ``module_attribute``, ``flow_attribute``, ``strict``). The special
-        key ``writer_options`` (a dict) is instead passed to
-        ``networkx.write_gexf``.
-
-    Returns
-    -------
-    None
+        The arguments of :func:`annotate_networkx`, such as ``flow_attribute``. A dict
+        ``writer_options`` goes to ``networkx.write_gexf``.
 
     Raises
     ------
     NotImplementedError
-        If ``graph`` is a python-igraph graph: python-igraph has no native
-        GEXF writer. Use :func:`write_graphml` or pass a NetworkX graph.
+        If ``graph`` is a python-igraph graph, as python-igraph cannot write GEXF. Use
+        :func:`write_graphml` or a NetworkX graph.
     """
     if _is_igraph_graph(graph):
         raise NotImplementedError(

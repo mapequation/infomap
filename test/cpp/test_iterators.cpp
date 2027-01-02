@@ -3,7 +3,10 @@
 #include "TestUtils.h"
 
 #include "Infomap.h"
+#include "core/FlowData.h"
+#include "core/InfoEdge.h"
 #include "core/ModuleTree.h"
+#include "core/ResultNode.h"
 #include "core/iterators/InfomapIterator.h"
 #include "network/IdMap.h"
 #include "utils/LinkQueue.h"

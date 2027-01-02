@@ -13,6 +13,8 @@
 #include "RunReports.h"
 #include "RunSummary.h"
 #include "RunWarnings.h"
+#include "../config/Config.h"
+#include "../network/InputIdentity.h"
 #include "../search/PartitionInput.h"
 #include "../search/SearchInvariants.h"
 #include "../core/InfoNode.h"
@@ -29,10 +31,9 @@
 #include "../utils/OpenMpScopes.h"
 #include "../utils/Stopwatch.h"
 #include "../utils/convert.h"
-#include "../utils/format.h"
-#include "../utils/formatters.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <stdexcept>
 #include <string>

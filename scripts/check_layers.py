@@ -31,7 +31,12 @@ ORDER = (
 )
 
 # The layers of the files that lie directly in src/
-TOP_FILES = {"version.h": "utils", "main.cpp": "run", "Infomap.h": "run"}
+TOP_FILES = {
+    "version.h": "utils",
+    "main.cpp": "run",
+    "Infomap.h": "run",
+    "Infomap.cpp": "run",
+}
 
 # Includes that point upward and are left as they are
 KNOWN: set[tuple[str, str]] = set()
