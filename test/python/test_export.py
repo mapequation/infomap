@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 
 import networkx as nx
 import pytest
-from infomap import Infomap, Network, datasets
+from infomap import Infomap, Network, StaleResultError, datasets
 from infomap._options import LEGACY_SURFACE_WARNING
 from infomap.export import (
     annotate_igraph,
@@ -301,15 +302,20 @@ def test_annotate_accepts_result_and_matches_infomap_input():
     assert dict(via_result.nodes(data=True)) == dict(via_im.nodes(data=True))
 
 
-def test_annotate_rejects_stale_result():
+def test_annotate_reads_the_result_it_is_given():
     graph = nx.Graph([(0, 1), (1, 2), (2, 0)])
     im = Infomap(silent=True, num_trials=1, seed=123)
     im.add_networkx_graph(graph)
-    stale = im.run()
-    im.run()  # rebuilds the C++ result tree; `stale` is now generation-stale
+    first = im.run()
+    im.run(no_infomap=True)
 
-    with pytest.raises(RuntimeError, match="re-run"):
-        annotate_networkx(graph, stale)
+    annotated = annotate_networkx(graph, first)
+    modules = {
+        node: int(data["infomap_module"]) for node, data in annotated.nodes(data=True)
+    }
+    assert modules == first.modules()
+    with pytest.raises(StaleResultError, match="without an engine"):
+        annotate_networkx(graph, copy.copy(first))
 
 
 def test_annotate_graph_suffix_spellings_warn_and_match():

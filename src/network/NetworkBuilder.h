@@ -10,7 +10,7 @@
 #ifndef NETWORK_BUILDER_H_
 #define NETWORK_BUILDER_H_
 
-#include "InputFile.h"
+#include "InputIdentity.h"
 
 #include <string>
 

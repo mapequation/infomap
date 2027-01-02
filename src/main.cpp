@@ -8,9 +8,11 @@
  ******************************************************************************/
 
 #include "Infomap.h"
+#include "search/RunControl.h"
 #include "utils/InfomapError.h"
 #include "config/ProgramInterface.h"
 #include "output/RunMetadata.h"
+#include <exception>
 #include <iostream>
 
 #ifdef _OPENMP
@@ -19,6 +21,8 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <sstream>
+#include <string>
 
 // How the command line behaves as a process -- which status it leaves behind when a
 // signal stops it or its stdout fails, how that stdout is buffered -- is POSIX

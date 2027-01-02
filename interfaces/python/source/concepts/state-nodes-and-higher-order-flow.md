@@ -178,12 +178,9 @@ directly, but the partition you read back is always over state nodes.
 
 ## API pointers
 
-- Declare state nodes with {meth}`~infomap.Network.add_state_node` and connect
-  them with {meth}`~infomap.Network.add_link` (both take state ids).
-- Read a higher-order partition with {meth}`~infomap.Result.modules` /
-  {meth}`~infomap.Result.nodes` passing `states=True`; each state node exposes
-  `.node_id` (physical), `.state_id`, `.module_id`, and `.flow`, and
-  {attr}`~infomap.Result.have_memory` is `True` once one is built.
+{meth}`infomap.Network.add_state_node`, {meth}`infomap.Network.add_link`,
+{meth}`infomap.Result.nodes`, {meth}`infomap.Result.modules`, and
+{attr}`infomap.Result.have_memory`.
 
 ## Going deeper
 

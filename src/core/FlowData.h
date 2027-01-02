@@ -10,8 +10,6 @@
 #ifndef FLOWDATA_H_
 #define FLOWDATA_H_
 
-#include <utility>
-
 namespace infomap {
 
 // The flow of a node, into it and out of it

@@ -1,3 +1,4 @@
+#include "Infomap.h"
 #include "TestUtils.h"
 #include "output/PerLevelCodelength.h"
 

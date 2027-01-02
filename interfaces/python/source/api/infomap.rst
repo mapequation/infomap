@@ -3,43 +3,33 @@ Infomap class
 
 .. currentmodule:: infomap
 
-:class:`Infomap` is the stateful entry point for the whole workflow: build a
-network, run the search, then read the partition back. Its remaining strength is
-building a network incrementally, one link at a time:
+:class:`Infomap` holds a network and a configuration, and runs the search on them:
 
 .. code-block:: python
 
    im = infomap.Infomap(num_trials=10, seed=42)  # 1. configure
-   im.add_link(0, 1)                             # 2. build incrementally
+   im.add_link(0, 1)                             # 2. build
    im.add_link(1, 2)
    result = im.run()                             # 3. search
    result.modules()                              # 4. read
 
-Everything else on this page refines one of those four steps. The tables below
-group the members by purpose; the full reference, with signatures and
-docstrings, follows underneath.
+:doc:`/the-infomap-class` says when to use it instead of :func:`infomap.run` and
+:class:`Network`.
 
 .. note::
 
-   ``run()`` returns a :class:`Result`. Read metrics and modules from it. The
-   on-instance result accessors below (``get_modules``, ``modules``,
-   ``codelength``, …) are **deprecated and leave in 3.0**. Read the
-   equivalently named members off the returned :class:`Result` instead. Mind the
-   shape shift: ``im.modules`` is a property, while ``result.modules()`` is a
-   method. These accessors emit a ``DeprecationWarning``, shown by default when
-   the reading code runs as a script (``__main__``, per PEP 565). See
-   :doc:`/the-infomap-class` for the full
-   migration table. For one-shot use, prefer :func:`infomap.run`. The stateful
-   class remains the way to build incrementally and to write the native output
-   files.
+   The result accessors on the instance (``get_modules``, ``modules``,
+   ``codelength``, ``to_dataframe``, …) are **deprecated and leave in 3.0**. Read
+   them off the :class:`Result` that ``run()`` returns. The examples of these
+   members below show the old form. :doc:`/the-infomap-class` has the table of
+   replacements.
 
 Building a network
 ------------------
 
-The graph-library and matrix adapters below are deprecated. Load graphs with
-:func:`infomap.run` or the :class:`Network` ``from_*`` classmethods instead (see
-the note above). Only :meth:`~Infomap.read_file`, which reads a native network
-file, is current.
+The adapters for graphs and matrices below are deprecated. Load graphs with
+:func:`infomap.run` or the :class:`Network` ``from_*`` classmethods instead.
+:meth:`~Infomap.read_file`, which reads a network file, is not deprecated.
 
 .. autosummary::
 
@@ -98,10 +88,7 @@ Running Infomap
 Reading the partition
 ---------------------
 
-Except for :attr:`~Infomap.network`, these accessors mirror the
-:class:`Result` API and are deprecated (they leave in 3.0). Read them off the
-:class:`Result` that ``run()`` returns -- for example, ``result.modules()``
-rather than ``im.get_modules()``.
+All of these but :attr:`~Infomap.network` are deprecated.
 
 .. autosummary::
 
@@ -131,9 +118,8 @@ rather than ``im.get_modules()``.
 Solution metrics
 ----------------
 
-Most of these metrics are also available (and preferred) on the
-:class:`Result` that ``run()`` returns. Those on-instance copies are deprecated
-and leave in 3.0.
+All of these but :attr:`~Infomap.num_nodes`, :attr:`~Infomap.num_links`,
+:attr:`~Infomap.num_physical_nodes` and :meth:`~Infomap.summary` are deprecated.
 
 .. autosummary::
 
@@ -178,15 +164,6 @@ Writing output
 
 Full reference
 --------------
-
-.. attention::
-
-   Many members below are the **deprecated** on-instance result accessors
-   (``get_modules``, ``modules``, ``codelength``, ``to_dataframe``, …). Their
-   example bodies show the legacy ``im.<accessor>`` form for reference only. In
-   new code, read these off the :class:`Result` that ``run()`` returns instead.
-   See the note at the top of this page for the shape shift and the migration
-   table.
 
 .. autoclass:: Infomap
    :members:

@@ -105,23 +105,6 @@ export interface InfomapNetworkJson {
   edges: InfomapNetworkJsonEdge[];
 }
 
-const isBipartite = (network: NetworkTypes): network is BipartiteNetwork => {
-  const net = network as BipartiteNetwork;
-  return "bipartiteStartId" in net && !("states" in net);
-};
-
-const isState = (network: NetworkTypes): network is StateNetwork => {
-  const net = network as StateNetwork;
-  return "states" in net && !("bipartiteStartId" in net);
-};
-
-const isBipartiteState = (
-  network: NetworkTypes,
-): network is BipartiteStateNetwork => {
-  const net = network as BipartiteStateNetwork;
-  return "bipartiteStartId" in net && "states" in net;
-};
-
 const isMultilayer = (network: NetworkTypes): network is MultilayerNetwork => {
   const net = network as MultilayerNetwork;
   return (
@@ -153,15 +136,16 @@ export default function stringifyNetwork(network: NetworkTypes) {
     return multilayerIntraInterToString(network);
   } else if (isMultilayer(network)) {
     return multilayerToString(network);
-  } else if (isBipartiteState(network)) {
-    return bipartiteStateToString(network);
-  } else if (isBipartite(network)) {
-    return bipartiteToString(network);
-  } else if (isState(network)) {
-    return stateToString(network);
   }
 
-  return networkToString(network as Network);
+  const { nodes, links } = network as Network;
+  let result = nodesToString(nodes);
+  if ("states" in network) result += statesToString(network.states);
+  const header =
+    "bipartiteStartId" in network
+      ? `*Bipartite ${idText(network.bipartiteStartId, "bipartiteStartId")}\n`
+      : "*Links\n";
+  return result + linksToString(links, header);
 }
 
 const isGiven = (part: unknown) =>
@@ -249,37 +233,6 @@ function multilayerToString(network: MultilayerNetwork) {
   return result;
 }
 
-function bipartiteHeader(network: BipartiteNetwork) {
-  return `*Bipartite ${idText(network.bipartiteStartId, "bipartiteStartId")}\n`;
-}
-
-function bipartiteStateToString(network: BipartiteStateNetwork) {
-  return (
-    nodesToString(network.nodes) +
-    statesToString(network.states) +
-    linksToString(network.links, bipartiteHeader(network))
-  );
-}
-
-function bipartiteToString(network: BipartiteNetwork) {
-  return (
-    nodesToString(network.nodes) +
-    linksToString(network.links, bipartiteHeader(network))
-  );
-}
-
-function stateToString(network: StateNetwork) {
-  return (
-    nodesToString(network.nodes) +
-    statesToString(network.states) +
-    linksToString(network.links)
-  );
-}
-
-function networkToString(network: Network) {
-  return nodesToString(network.nodes) + linksToString(network.links);
-}
-
 function nodesToString(nodes: Node[] | null | undefined) {
   let result = "";
 
@@ -310,7 +263,7 @@ function statesToString(nodes: StateNode[]) {
   return result;
 }
 
-function linksToString(links: Link[], header = "*Links\n") {
+function linksToString(links: Link[], header: string) {
   let result = "";
 
   let i = 0;

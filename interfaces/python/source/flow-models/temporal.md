@@ -227,22 +227,14 @@ generalises to higher-order and temporal networks {cite:p}`holmgren2023change`.
 
 ## API pointers
 
-- Temporal networks use the multilayer construction API — see
-  {doc}`/flow-models/multilayer`'s pointers for
-  {meth}`~infomap.Network.add_multilayer_intra_link`,
-  {meth}`~infomap.Network.add_multilayer_inter_link`, and
-  {meth}`~infomap.Network.add_multilayer_link`. Omit the explicit inter-layer
-  links to let Infomap couple adjacent windows from `multilayer_relax_rate`.
-- Read per-window assignments with {meth}`~infomap.Result.nodes` (`states=True`;
-  each state node carries `.node_id`, `.layer_id`, `.module_id`) or
-  {meth}`~infomap.Result.modules` (`states=True` → `{state_id: module_id}`), as
-  in the worked example above.
+{meth}`infomap.Network.add_multilayer_intra_link`, {meth}`infomap.Result.nodes`, and
+{meth}`infomap.Result.modules`. {doc}`/flow-models/multilayer` has the other methods
+that build layers.
 
 ## Options
 
-The multilayer engine options set the temporal coupling; pass them via
-`Options` to {func}`infomap.run`. They apply when you use
-`add_multilayer_intra_link` without explicit inter-layer links:
+These multilayer options matter most for time. They apply when there are no explicit
+inter-layer links, and {doc}`/flow-models/multilayer` has all of them:
 
 | Option | Default | Effect |
 |---|---|---|

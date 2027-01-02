@@ -305,3 +305,115 @@ test_that("logical options reject values that are not TRUE or FALSE", {
     "--no-self-links"
   )
 })
+
+# The engine reads the arguments of a run after those of the constructor.
+two_triangles <- function(...) {
+  im <- Infomap(...)
+  im$add_links(list(
+    c(1, 2),
+    c(2, 3),
+    c(3, 1),
+    c(3, 4),
+    c(4, 5),
+    c(5, 6),
+    c(6, 4)
+  ))
+  im
+}
+
+test_that("what is given to run() replaces what the instance was made with", {
+  directed <- two_triangles(silent = TRUE, directed = TRUE)
+  directed$run()
+  undirected <- two_triangles(silent = TRUE, directed = FALSE)
+  undirected$run()
+  expect_false(isTRUE(all.equal(directed$codelength, undirected$codelength)))
+
+  directed$run(directed = FALSE)
+  expect_equal(directed$codelength, undirected$codelength)
+  directed$run(flow_model = "undirected")
+  expect_equal(directed$codelength, undirected$codelength)
+  directed$run()
+  expect_false(isTRUE(all.equal(directed$codelength, undirected$codelength)))
+
+  im <- two_triangles(silent = TRUE, num_trials = 3L)
+  im$run(num_trials = 1L)
+  expect_length(im$codelengths, 1L)
+  im$run()
+  expect_length(im$codelengths, 3L)
+
+  im <- two_triangles(silent = TRUE, no_infomap = TRUE)
+  im$run(no_infomap = FALSE)
+  expect_equal(im$num_top_modules, 2L)
+})
+
+test_that("run() can turn the log on and down again", {
+  log_of <- function(made_with, run_with) {
+    im <- do.call(two_triangles, made_with)
+    log <- capture.output(do.call(im$run, run_with))
+    # The line with the arguments is left out when there are none.
+    sum(!grepl("^- Options", log))
+  }
+  expect_equal(log_of(list(silent = TRUE), list()), 0L)
+  expect_gt(log_of(list(silent = TRUE), list(silent = FALSE)), 0L)
+  expect_equal(log_of(list(), list(silent = TRUE)), 0L)
+
+  level <- function(level) {
+    log_of(list(silent = FALSE), list(verbosity_level = level))
+  }
+  expect_gt(level(3L), level(1L))
+  for (wanted in 1:3) {
+    for (made_with in 1:3) {
+      expect_equal(
+        log_of(
+          list(verbosity_level = made_with),
+          list(verbosity_level = wanted)
+        ),
+        level(wanted)
+      )
+    }
+  }
+})
+
+test_that("options given to the constructor replace those in its args", {
+  im <- two_triangles("--num-trials 3", silent = TRUE, num_trials = 1L)
+  im$run()
+  expect_length(im$codelengths, 1L)
+})
+
+test_that("options in opts that are at their default replace nothing", {
+  im <- two_triangles(silent = TRUE, num_trials = 3L)
+  im$run(opts = infomap_options(markov_time = 2))
+  expect_length(im$codelengths, 3L)
+  # The same list through do.call()
+  do.call(im$run, infomap_options(markov_time = 2))
+  expect_length(im$codelengths, 3L)
+  im$run(opts = infomap_options(markov_time = 2), num_trials = 1L)
+  expect_length(im$codelengths, 1L)
+})
+
+test_that("NULL leaves an option as it is", {
+  im <- two_triangles(silent = TRUE, num_trials = 3L)
+  im$run(num_trials = NULL, directed = NULL)
+  expect_length(im$codelengths, 3L)
+  expect_named(infomap_options(num_trials = NULL), names(infomap_options()))
+})
+
+test_that("each option can be given at its default", {
+  defaults <- Filter(Negate(is.null), infomap_options())
+  reference <- two_triangles(silent = TRUE)
+  reference$run()
+  # Announced as leaving the package, and it only prints
+  for (name in setdiff(names(defaults), "print_config_fingerprint")) {
+    im <- two_triangles()
+    given <- utils::modifyList(list(silent = TRUE), defaults[name])
+    capture.output(do.call(im$run, given))
+    expect_equal(im$codelength, reference$codelength, info = name)
+    expect_equal(im$modules, reference$modules, info = name)
+  }
+})
+
+test_that("an opts list with a name that is not an option is refused", {
+  opts <- infomap_options()
+  opts$num_trails <- 10
+  expect_error(Infomap(opts = opts), "Unknown infomap options: num_trails")
+})

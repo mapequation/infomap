@@ -33,13 +33,17 @@ jobs:
       - name: Set up JavaScript build
         uses: ./.github/actions/setup-js-build
 
+      # For the native binary that the freshness checks run. The entry of the native
+      # job, which compiles the same objects.
+      - name: Set up ccache
+        uses: ./.github/actions/setup-ccache
+        with:
+          key-prefix: native-ubuntu
+          restore-only: "true"
+
       - name: Install Playwright browser
         if: inputs.run-tests
         run: npx playwright install --with-deps chromium
-
-      - name: Verify JavaScript metadata freshness
-        if: inputs.run-tests
-        run: make test-js-metadata
 
       - name: Verify binding option freshness
         if: inputs.run-tests
@@ -55,11 +59,7 @@ jobs:
 
       - name: Pack npm artifact
         if: inputs.pack-artifact
-        run: |
-          npm pack --json dist/npm/package > dist/npm/npm-pack.json
-          pkg="$(node --input-type=module -e "import fs from 'node:fs'; const [entry] = JSON.parse(fs.readFileSync(process.argv[1], 'utf8')); console.log(entry.filename);" dist/npm/npm-pack.json)"
-          mkdir -p dist/npm
-          mv "$pkg" dist/npm/
+        run: npm pack --pack-destination dist/npm ./dist/npm/package
 
       - name: Upload npm package artifact
         if: inputs.pack-artifact

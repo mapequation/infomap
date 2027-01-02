@@ -12,10 +12,24 @@
 #include "../utils/format.h"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <utility>
 
 namespace infomap {
+
+namespace {
+
+  // A node weight feeds the flow like a link weight, so it gets the same check as the
+  // network file readers give it. The bindings come this way.
+  void requireNodeWeight(unsigned int id, double weight)
+  {
+    if (!std::isfinite(weight) || weight < 0) {
+      throw std::invalid_argument(fmt::format(FMT_STRING("Node weight must be finite and non-negative, got {} for node {}"), weight, id));
+    }
+  }
+
+} // namespace
 
 std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(const StateNode& node)
 {
@@ -97,6 +111,7 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(unsi
 
 std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(unsigned int id, unsigned int physId, std::string name, double weight)
 {
+  requireNodeWeight(id, weight);
   auto ret = addStateNode(id, physId, std::move(name));
   ret.first->second.weight = weight;
   m_input.haveStateNodeWeights = true;
@@ -110,6 +125,7 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addNode(unsigned 
 
 std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addNode(unsigned int id, double weight)
 {
+  requireNodeWeight(id, weight);
   auto ret = addNode(id);
   auto& node = ret.first->second;
   node.weight = weight;
@@ -124,6 +140,7 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addNode(unsigned 
 
 std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addNode(unsigned int id, std::string name, double weight)
 {
+  requireNodeWeight(id, weight); // before the name is kept
   m_names.emplace(id).first->second = std::move(name);
   return addNode(id, weight);
 }

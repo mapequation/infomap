@@ -1,6 +1,11 @@
 #include "vendor/doctest.h"
 
 #include "Infomap.h"
+#include "core/EdgeScratch.h"
+#include "core/FlowData.h"
+#include "core/InfoEdge.h"
+#include "core/LeafIds.h"
+#include "core/VirtualLeafEdges.h"
 #include "flow/FlowCalculator.h"
 #include "utils/InfomapError.h"
 

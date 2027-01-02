@@ -9,13 +9,13 @@ from infomap._core import Core, NetworkInput
 
 @pytest.mark.fast
 def test_core_wraps_a_single_swig_instance():
-    core = Core("--silent --no-file-output")
+    core = Core("--silent", NetworkInput("--silent"))
     assert isinstance(core._im, InfomapWrapper)
 
 
 @pytest.mark.fast
 def test_core_forwards_unknown_attributes_to_swig():
-    network_input = NetworkInput()
+    network_input = NetworkInput("--silent --no-file-output")
     core = Core("--silent --no-file-output", network_input)
     # addLink/codelength are SWIG methods; they must be reachable through
     # NetworkInput and Core.

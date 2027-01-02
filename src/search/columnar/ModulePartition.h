@@ -10,10 +10,11 @@
 #ifndef MODULEPARTITION_H_
 #define MODULEPARTITION_H_
 
-#include "../../core/ColumnarLevel.h"
-#include "../../core/ColumnarTeleportSums.h"
+#include "../../core/columnar/ColumnarBoundaryFlow.h"
+#include "../../core/columnar/ColumnarLevel.h"
+#include "../../core/columnar/ColumnarTeleportSums.h"
 #include "../../core/IdVector.h"
-#include "../../objective/ColumnarMapEquation.h"
+#include "../../objective/columnar/ColumnarMapEquation.h"
 
 namespace infomap {
 

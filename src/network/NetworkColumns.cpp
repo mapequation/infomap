@@ -43,6 +43,14 @@ void addLinks(Network& network, const std::vector<unsigned int>& sourceIds, cons
   columns::forEachRow([&](unsigned int sourceId, unsigned int targetId, double weight) { network.addLink(sourceId, targetId, weight); }, sourceIds, targetIds, weights);
 }
 
+void addMultilayerNodes(Network& network, const std::vector<unsigned int>& stateIds, const std::vector<unsigned int>& layerIds, const std::vector<unsigned int>& nodeIds, const std::vector<double>& weights)
+{
+  requireSameLength("stateIds, layerIds, nodeIds, and weights", stateIds, layerIds, nodeIds, weights);
+  for (std::size_t i = 0; i < stateIds.size(); ++i) {
+    network.addMultilayerNode(stateIds[i], { layerIds[i], nodeIds[i] }, weights[i]);
+  }
+}
+
 void addMultilayerLinks(Network& network, const std::vector<unsigned int>& sourceLayerIds, const std::vector<unsigned int>& sourceNodeIds, const std::vector<unsigned int>& targetLayerIds, const std::vector<unsigned int>& targetNodeIds, const std::vector<double>& weights)
 {
   requireSameLength("sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, and weights", sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights);
