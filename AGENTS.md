@@ -27,6 +27,7 @@ not in this file.
 - `interfaces/js/`: JavaScript package sources and TypeScript sources
 - `interfaces/swig/`: SWIG interface files shared by Python and R bindings
 - `test/`: C++ doctest suites (`test/cpp/`), Python regression tests (`test/python/`), native benchmarks (`test/bench/`), and shared fixtures
+- `examples/cpp/minimal/`: C++ programs that use the static library, run by `make test-cpp-examples`
 - `examples/python/`: executable Python examples used by `make test-python`
 - `examples/R/`: executable R examples used by `make test-r-examples`
 - `.github/workflows/`: CI, release, and packaging workflows
@@ -125,7 +126,8 @@ worker work, activate Emscripten 5.0.5 before you run `make build-js` or
 Run the smallest sufficient verification for the changed surface:
 
 - `src/` changes: `make build-native`, then run the C++ tests with
-  `make test-native`
+  `make test-native`. If you change a function that C++ programs use, also run
+  `make test-cpp-examples`
 - Python wrapper or packaging changes: `make build-python`,
   `make dev-python-install`, and `make test-python`
 - R wrapper or packaging changes: `make test-r` (R CMD check) plus

@@ -25,31 +25,39 @@
 **********************************************************************************/
 
 #include <iostream>
+#include <string>
 #include <Infomap.h>
 
-void printClusters(infomap::InfomapWrapper& infomap)
+// The path has the module of the node on each level, and last its place in the finest module
+void printPaths(infomap::InfomapWrapper& infomap)
 {
-  std::cout << "\nClusters:\n#originalIndex clusterIndex:\n";
+  std::cout << "\nTree:\n#path nodeId\n";
 
-  for (auto it = infomap.iterTree(); !it.isEnd(); ++it) {
-    if (it->isLeaf())
-      std::cout << it->physicalId << " " << it.moduleIndex() << '\n';
+  for (auto it = infomap.iterLeafNodes(); !it.isEnd(); ++it) {
+    const char* separator = "";
+    for (unsigned int index : it.path()) {
+      std::cout << separator << index;
+      separator = ":";
+    }
+    std::cout << " " << it->physicalId << '\n';
   }
 }
 
-int main(int argc, char** argv)
+int main()
 {
   std::string inputFilename = "../../networks/ninetriangles.net";
   std::cout << "Cluster '" << inputFilename << "'...\n";
 
-  // Add output directory (current directory '.') to print .tree file
-  infomap::InfomapWrapper infomapWrapper(". -v --tree");
+  infomap::InfomapWrapper infomapWrapper("-v");
 
-  auto& network = infomapWrapper.network();
-  network.readInputData(inputFilename);
+  infomapWrapper.network().readInputData(inputFilename);
 
   infomapWrapper.run();
 
-  std::cout << "Done. Codelength: " << infomapWrapper.codelength() << "\n";
-  printClusters(infomapWrapper);
+  std::cout << "Done. Codelength: " << infomapWrapper.codelength() << " in "
+            << infomapWrapper.numTopModules() << " top modules and "
+            << infomapWrapper.numLevels() << " levels\n";
+  printPaths(infomapWrapper);
+
+  std::cout << "\nWrote " << infomapWrapper.writeTree("ninetriangles.tree") << "\n";
 }

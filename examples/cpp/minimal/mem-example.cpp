@@ -27,19 +27,17 @@
 #include <iostream>
 #include <Infomap.h>
 
-void printClusters(infomap::InfomapWrapper& infomap)
+void printModules(infomap::InfomapWrapper& infomap)
 {
-  std::cout << "\nClusters:\n#stateId physicalId clusterIndex:\n";
+  std::cout << "\nModules:\n#stateId physicalId moduleId\n";
 
-  for (auto it = infomap.iterTree(); !it.isEnd(); ++it) {
-    if (it->isLeaf())
-      std::cout << it->stateId << " " << it->physicalId << " " << it.moduleIndex() << '\n';
-  }
+  for (auto it = infomap.iterLeafNodes(); !it.isEnd(); ++it)
+    std::cout << it->stateId << " " << it->physicalId << " " << it.moduleId() << '\n';
 }
 
-int main(int argc, char** argv)
+int main()
 {
-  infomap::InfomapWrapper infomapWrapper("--two-level -N2");
+  infomap::InfomapWrapper infomapWrapper("--two-level --num-trials 2");
 
   auto& network = infomapWrapper.network();
   // state id, physical id
@@ -50,22 +48,16 @@ int main(int argc, char** argv)
   network.addStateNode(4, 1);
   network.addStateNode(5, 1);
 
+  // Links are between state nodes: two triangles, joined by the link between 0 and 3
   network.addLink(0, 1);
   network.addLink(0, 2);
-  network.addLink(0, 3);
-  network.addLink(1, 0);
   network.addLink(1, 2);
-  network.addLink(2, 1);
-  network.addLink(2, 0);
-  network.addLink(3, 0);
   network.addLink(3, 4);
   network.addLink(3, 5);
-  network.addLink(4, 3);
   network.addLink(4, 5);
-  network.addLink(5, 4);
-  network.addLink(5, 3);
+  network.addLink(0, 3);
 
   infomapWrapper.run();
 
-  printClusters(infomapWrapper);
+  printModules(infomapWrapper);
 }

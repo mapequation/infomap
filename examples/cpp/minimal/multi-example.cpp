@@ -27,21 +27,19 @@
 #include <iostream>
 #include <Infomap.h>
 
-void printClusters(infomap::InfomapWrapper& infomap)
+void printModules(infomap::InfomapWrapper& infomap)
 {
-  std::cout << "\nClusters:\n#layer node clusterIndex:\n";
+  std::cout << "\nModules:\n#layerId nodeId moduleId\n";
 
-  for (auto it = infomap.iterTree(); !it.isEnd(); ++it) {
-    if (it->isLeaf())
-      std::cout << it->layerId << " " << it->physicalId << " " << it.moduleIndex() << '\n';
-  }
+  for (auto it = infomap.iterLeafNodes(); !it.isEnd(); ++it)
+    std::cout << it->layerId << " " << it->physicalId << " " << it.moduleId() << '\n';
 }
 
-int main(int argc, char** argv)
+int main()
 {
-  infomap::InfomapWrapper infomapWrapper("--two-level -N2");
+  infomap::InfomapWrapper infomapWrapper("--two-level --num-trials 2");
 
-  // from (layer physical) to (layer physical) weight
+  // from { layer, node } to { layer, node }, weight
   auto& network = infomapWrapper.network();
   network.addMultilayerLink({ 2, 1 }, { 1, 2 }, 1.0);
   network.addMultilayerLink({ 1, 2 }, { 2, 1 }, 1.0);
@@ -49,5 +47,5 @@ int main(int argc, char** argv)
 
   infomapWrapper.run();
 
-  printClusters(infomapWrapper);
+  printModules(infomapWrapper);
 }
