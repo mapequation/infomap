@@ -10,8 +10,8 @@
 #include "RegroupLadder.h"
 #include "ColumnarProblem.h"
 #include "ColumnarTwoLevel.h"
-#include "../../core/ColumnarBoundaryFlow.h"
-#include "../../core/ColumnarIds.h"
+#include "../../core/columnar/ColumnarBoundaryFlow.h"
+#include "../../core/columnar/ColumnarIds.h"
 
 #include <algorithm>
 #include <numeric>

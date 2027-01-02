@@ -11,7 +11,7 @@
 
 #include "MetaDataEncodingRun.h"
 #include "../config/Config.h"
-#include "../core/ColumnarLeafLevel.h"
+#include "../core/columnar/ColumnarLeafLevel.h"
 #include "../core/InfoNode.h"
 #include "../flow/MetaDataEncodingFlow.h"
 #include "../network/Network.h"

@@ -11,7 +11,7 @@
 #define COLUMNARBOUNDARYFLOW_H_
 
 #include "ColumnarLevel.h"
-#include "IdVector.h"
+#include "../IdVector.h"
 
 #include <cstdint>
 

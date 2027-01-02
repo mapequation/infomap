@@ -1,8 +1,8 @@
 #include "vendor/doctest.h"
 
-#include "core/ColumnarBoundaryFlow.h"
-#include "core/ColumnarLevel.h"
-#include "core/ColumnarTeleportSums.h"
+#include "core/columnar/ColumnarBoundaryFlow.h"
+#include "core/columnar/ColumnarLevel.h"
+#include "core/columnar/ColumnarTeleportSums.h"
 
 #include <algorithm>
 #include <array>

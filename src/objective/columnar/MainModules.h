@@ -11,8 +11,8 @@
 #define MAINMODULES_H_
 
 #include "PhysicalFlows.h"
-#include "../core/IdVector.h"
-#include "../utils/Range.h"
+#include "../../core/IdVector.h"
+#include "../../utils/Range.h"
 
 namespace infomap {
 

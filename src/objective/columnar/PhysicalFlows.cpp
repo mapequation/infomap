@@ -8,7 +8,7 @@
  ******************************************************************************/
 
 #include "PhysicalFlows.h"
-#include "../utils/infomath.h"
+#include "../../utils/infomath.h"
 
 #include <algorithm>
 

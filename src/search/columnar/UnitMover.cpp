@@ -9,7 +9,7 @@
 
 #include "UnitMover.h"
 #include "ColumnarProblem.h"
-#include "../../core/ColumnarIds.h"
+#include "../../core/columnar/ColumnarIds.h"
 
 #include <algorithm>
 

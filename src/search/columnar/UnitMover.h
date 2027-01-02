@@ -13,7 +13,7 @@
 #include "ColumnarMoveLoop.h"
 #include "LeafPartition.h"
 #include "ModulePartition.h"
-#include "../../core/ColumnarLevel.h"
+#include "../../core/columnar/ColumnarLevel.h"
 #include "../../core/IdVector.h"
 
 #include <utility>

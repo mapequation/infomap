@@ -14,8 +14,8 @@
 #include "MainModules.h"
 #include "MoveCandidates.h"
 #include "PhysicalFlows.h"
-#include "../core/ColumnarIds.h"
-#include "../core/IdVector.h"
+#include "../../core/columnar/ColumnarIds.h"
+#include "../../core/IdVector.h"
 
 #include <cstddef>
 #include <memory>

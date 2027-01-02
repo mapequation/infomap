@@ -11,7 +11,7 @@
 #include "PartitionSearch.h"
 #include "TreeFlow.h"
 #include "../config/Config.h"
-#include "../core/ColumnarStack.h"
+#include "../core/columnar/ColumnarStack.h"
 #include "../core/IdVector.h"
 #include "../core/InfoNode.h"
 #include "../core/LeafIds.h"

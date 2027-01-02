@@ -11,7 +11,7 @@
 #define COLUMNARCORRECTION_H_
 
 #include "MoveCandidates.h"
-#include "../core/IdVector.h"
+#include "../../core/IdVector.h"
 
 #include <cstddef>
 #include <memory>

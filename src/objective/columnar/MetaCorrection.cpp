@@ -10,9 +10,9 @@
 #include "MetaCorrection.h"
 #include "ColumnarMapEquation.h"
 #include "StackCodelength.h"
-#include "../core/ColumnarIds.h"
-#include "../core/ColumnarStack.h"
-#include "../utils/infomath.h"
+#include "../../core/columnar/ColumnarIds.h"
+#include "../../core/columnar/ColumnarStack.h"
+#include "../../utils/infomath.h"
 
 #include <algorithm>
 #include <cstddef>

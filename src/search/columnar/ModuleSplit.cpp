@@ -11,7 +11,7 @@
 #include "ColumnarProblem.h"
 #include "ColumnarTwoLevel.h"
 #include "StackScorer.h"
-#include "../../core/ColumnarIds.h"
+#include "../../core/columnar/ColumnarIds.h"
 
 #include <utility>
 

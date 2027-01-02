@@ -12,7 +12,7 @@
 
 #include "LeafPartition.h"
 #include "UnitMover.h"
-#include "../../core/ColumnarLevel.h"
+#include "../../core/columnar/ColumnarLevel.h"
 
 namespace infomap {
 

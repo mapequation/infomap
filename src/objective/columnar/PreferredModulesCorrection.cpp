@@ -8,9 +8,9 @@
  ******************************************************************************/
 
 #include "PreferredModulesCorrection.h"
-#include "OptionalTerms.h"
 #include "StackCodelength.h"
-#include "../core/ColumnarStack.h"
+#include "../OptionalTerms.h"
+#include "../../core/columnar/ColumnarStack.h"
 
 #include <algorithm>
 

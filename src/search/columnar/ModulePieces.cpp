@@ -9,7 +9,7 @@
 
 #include "ModulePieces.h"
 #include "ColumnarProblem.h"
-#include "../../core/ColumnarStack.h"
+#include "../../core/columnar/ColumnarStack.h"
 
 #include <cstddef>
 #include <cstdint>

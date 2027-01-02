@@ -1,6 +1,6 @@
 #include "TestUtils.h"
-#include "core/ColumnarIds.h"
-#include "core/ColumnarStack.h"
+#include "core/columnar/ColumnarIds.h"
+#include "core/columnar/ColumnarStack.h"
 
 #include <cstdint>
 #include <map>
