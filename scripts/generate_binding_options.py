@@ -38,11 +38,6 @@ _FACADE_ONLY_PARAMS = {
         # the same sentinel trick as include_self_links.
         "default": "None",
         "type": "bool | None",
-        "doc_type": "bool | None, optional",
-        "doc": (
-            "Deprecated. Accepted for backward compatibility; has no effect. "
-            "Passing it explicitly emits a FutureWarning."
-        ),
         # Deprecated no-op; never part of the common signature tier.
         "tier": "advanced",
     },
@@ -126,11 +121,6 @@ def _facade_params(catalog: ParameterCatalog):
     index["include_self_links"] = {
         "type": include_self_links.type,
         "default": include_self_links.default,
-        "doc_type": "bool, optional",
-        "doc": (
-            "Deprecated. Self-links are included by default; use "
-            "no_self_links=True to exclude them."
-        ),
         # Deprecated alias; never part of the common signature tier.
         "tier": "advanced",
     }
@@ -159,15 +149,8 @@ def _facade_params(catalog: ParameterCatalog):
                 # See _UNSET_BY_DEFAULT in the generated module
                 "unset_by_default": param.tier("python") == "common"
                 or name == "silent",
-                # Output-artifact params are inert through kwargs (library
-                # mode forces noFileOutput without an output directory).
-                "inert_without_outdir": param.python_inert_without_outdir(),
                 "doc_type": param.python_doc_type(),
                 "doc": param.python_doc_description(),
-                # The 3.0 cleanup-policy decision (issue #755) drives both the
-                # docstring migration note and the runtime deprecation warning
-                # so the two never diverge from render_parameter_policy.py.
-                "policy": param.policy("python"),
                 "init_default": param.python_default_expr(),
             }
             names.append(name)
@@ -210,10 +193,8 @@ def _python_literal_alias_lines(catalog: ParameterCatalog) -> list[str]:
 
 
 # Static runtime helper (issue #741): warn when an advanced-tier keyword is set
-# on a *direct* Infomap()/run() call. The message shape mirrors
-# _advanced_tier_directive() -- kept/aliased keywords point at Options, every
-# other action carries its policy replacement -- so the docstring and the
-# warning never diverge.
+# on a *direct* Infomap()/run() call. Kept and aliased keywords point at Options, and
+# every other action carries its policy replacement, as in the docstring of Options.
 _ADVANCED_TIER_WARNING_HELPER = [
     "def _warn_advanced_tier_kwargs(passed):",
     "    # Advanced-tier keywords are docs-only deprecated on the Infomap()/run()",
@@ -697,6 +678,9 @@ def _python_default_doc(param) -> str:
 # and Sphinx renders an empty version if the directive carries none.
 DEPRECATION_WAVE_VERSION = "2.15"
 
+# The release that added an option, for the docstring of Options.
+OPTION_ADDED_IN = {"columnar": "2.17", "non_redundant": "2.17"}
+
 
 def _options_doc_policy_note(policy: dict) -> str:
     """A short note for the Options docstring flagging fields that are not a
@@ -752,6 +736,10 @@ def _options_doc_deprecation_lines(policy: dict, note: str, indent: str) -> list
     lines = [f"{indent}.. deprecated:: {DEPRECATION_WAVE_VERSION}"]
     body = note
     if action == "args-only":
+        if policy.get("inertWithoutOutputDir"):
+            # The class docstring says both how it works today and what happens in 3.0
+            lines.extend(wrap_doc(note, indent + "   "))
+            return lines
         # A directive's body reads as migration guidance, and an args-only note
         # describes how to use the field *today* -- `hide_bipartite_nodes` says to
         # set it via Options, which is the very surface it leaves. Naming the
@@ -981,7 +969,8 @@ def generate_python(catalog: ParameterCatalog) -> str:
             "    the raw ``args`` escape hatch; on the normal library surface it writes",
             "    nothing. Write results from the ``Result`` (``result.write_tree`` /",
             "    ``write_clu`` / ...) or the ``Network`` (``write_pajek`` /",
-            "    ``write_state_network``) instead.",
+            "    ``write_state_network``) instead. In 3.0 these fields leave",
+            "    ``Options`` and are reachable only through ``args``.",
             "",
             "    Parameters",
             "    ----------",
@@ -1012,6 +1001,9 @@ def generate_python(catalog: ParameterCatalog) -> str:
             elif note:
                 lines.append("")
                 lines.extend(wrap_doc(note, "        "))
+            if name in OPTION_ADDED_IN:
+                lines.append("")
+                lines.append(f"        .. versionadded:: {OPTION_ADDED_IN[name]}")
     # The alias is binding-only, so it has no catalog entry and never reaches the
     # loop above -- but its flag does carry a policy decision, so the note and the
     # directive are resolved from that same source rather than restated here. A
@@ -1456,86 +1448,25 @@ def _render_facade_signature(names, index, indent="        "):
     return lines
 
 
-# The release that recorded the advanced-tier facade-kwarg migration (issue
-# #741): kept kwargs get a ``.. versionchanged::`` note, removed/args-only ones
-# a ``.. deprecated::``. Bump alongside the next such pass, if any.
-_ADVANCED_TIER_CHANGED_IN = "2.15"
-
-# Options younger than that release: they never had an entry point that changed,
-# so their docstrings say when they came instead.
-_ADVANCED_TIER_ADDED_IN = {"columnar": "2.17", "non_redundant": "2.17"}
-
-# Parameters whose docstrings already carry their own deprecation text and
-# migration path; the generic advanced-tier directive would be noise on top.
-_SELF_DEPRECATED_PARAMS = {"include_self_links", "pretty"}
-
-_INERT_WITHOUT_OUTDIR_NOTE = (
-    "Has no effect in the Python API unless an output directory is passed "
-    "via `args` (library mode disables file output otherwise; use the "
-    "`write_*` methods to write results)."
-)
-
 _FACADE_OPTIONS_DOC = (
-    "A reusable `Options` object (or a mapping) applied as the base "
-    "configuration; any keyword argument set to a non-default value overrides "
-    "it. This is the canonical, warning-free carrier for the advanced options "
-    "that leave the signature in 3.0."
+    "An `Options` object or a mapping, for any option. A keyword argument "
+    "replaces the same option in it. One that leaves this signature in 3.0 does so "
+    "only when its value is not the default."
 )
-
-# A kept keyword is permanent -- only its entry point relocates to Options in
-# 3.0 -- so its docstring uses ``.. versionchanged::`` rather than
-# ``.. deprecated::``. Marking a still-supported tuning knob "deprecated" makes
-# tools and linters (which read the directive token literally) steer users
-# away from a valid option.
-_ADVANCED_TIER_KEEP_NOTE = "Pass it via `Options`; moves off this signature in 3.0."
-
-
-def _advanced_tier_directive(policy):
-    """The ``(directive, note)`` for an advanced-tier parameter's docstring.
-
-    A ``keep`` parameter stays fully supported and only relocates to
-    ``Options`` in 3.0, so it gets ``versionchanged``. Every other action
-    (``remove``, ``args-only``, ...) drops the keyword from the API, so it
-    gets ``deprecated`` plus its policy ``replacement`` migration path (the
-    #755 acceptance criterion); telling the user to "pass it via Options"
-    would contradict both the policy and render_parameter_policy.py.
-    """
-    action = (policy or {}).get("action", "keep")
-    if action == "keep":
-        return "versionchanged", _ADVANCED_TIER_KEEP_NOTE
-    return "deprecated", (
-        "This keyword leaves the `Infomap` signature in 3.0. " + policy["replacement"]
-    )
 
 
 def _render_facade_docstring_params(names, index):
+    """The parameters that stay on the signatures. `Options` describes the others."""
     lines = []
     for name in names:
         info = index[name]
-        if info["doc"] is None:
+        if info["tier"] != "common":
             continue
+        # The signature has the _UNSET sentinel and not the default, so that the
+        # merge can see an explicitly passed default (see _render_facade_signature).
+        doc = f"{info['doc'].rstrip('.')} (default {info['default']})."
         lines.append(f"        {name} : {info['doc_type']}")
-        doc = info["doc"]
-        if info.get("unset_by_default"):
-            # The signature declares these with the _UNSET sentinel so the merge
-            # can see an explicitly passed default (see _render_facade_signature),
-            # which means it no longer shows the real default. State it here
-            # instead. The hand-written infomap.run() docstring does the same for
-            # seed and num_trials ("...for reproducible results (default 123)");
-            # it leaves the others to prose, and this covers all uniformly.
-            doc = f"{doc.rstrip('.')} (default {info['default']})."
         lines.extend(wrap_doc(doc, "            "))
-        if info.get("inert_without_outdir"):
-            lines.append("")
-            lines.extend(wrap_doc(_INERT_WITHOUT_OUTDIR_NOTE, "            "))
-        if info.get("tier") == "advanced" and name not in _SELF_DEPRECATED_PARAMS:
-            directive, note = _advanced_tier_directive(info.get("policy"))
-            version = _ADVANCED_TIER_CHANGED_IN
-            if directive == "versionchanged" and name in _ADVANCED_TIER_ADDED_IN:
-                directive, version = "versionadded", _ADVANCED_TIER_ADDED_IN[name]
-            lines.append("")
-            lines.append(f"            .. {directive}:: {version}")
-            lines.extend(wrap_doc(note, "                "))
     return lines
 
 
@@ -1552,9 +1483,21 @@ def generate_facade(catalog: ParameterCatalog) -> str:
     lines.append("    ) -> None:")
     lines.append('        """Create a new Infomap instance.')
     lines.append("")
-    lines.append("        Keyword arguments mirror the Infomap CLI flags. Use")
-    lines.append("        :class:`Options` for a reusable")
-    lines.append("        configuration object and the full parameter reference.")
+    lines.append(
+        "        Every option of :class:`Options` can be given as a keyword argument."
+    )
+    lines.append("")
+    lines.append(f"        .. deprecated:: {DEPRECATION_WAVE_VERSION}")
+    lines.append(
+        "            The keywords that are not described below leave this signature in"
+    )
+    lines.append(
+        "            3.0. Give them in ``options`` instead. :class:`Options` describes"
+    )
+    lines.append(
+        "            them, and says what replaces those that leave it as well."
+    )
+    lines.append("            ``pretty`` has no effect.")
     lines.append("")
     lines.append("        Parameters")
     lines.append("        ----------")
@@ -1590,8 +1533,7 @@ def generate_facade(catalog: ParameterCatalog) -> str:
         "        The per-option keyword arguments match :class:`Infomap` and are"
     )
     lines.append("        documented there; :class:`Options` is the full parameter")
-    lines.append("        reference. Reuse a saved configuration by passing")
-    lines.append("        :func:`infomap.run` an ``options=`` carrier.")
+    lines.append("        reference.")
     lines.append("")
     lines.append(
         "        An option given here replaces the one given at construction, for this"

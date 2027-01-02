@@ -151,17 +151,6 @@ class Parameter:
         """
         return resolve_policy_decision(self.overrides, self.flag, surface)
 
-    def python_inert_without_outdir(self) -> bool:
-        """True for output-artifact parameters that are inert via kwargs.
-
-        In library mode (``isCLI=false``, the only mode the Python API uses)
-        the engine forces ``noFileOutput`` on when no output directory is
-        given (``src/config/Config.cpp``), and the directory can only arrive via
-        the positional ``args`` argument. Declared as
-        ``inertWithoutOutputDir: true`` on the python policy decision.
-        """
-        return bool(self.policy("python").get("inertWithoutOutputDir"))
-
     def uses_generic_spec(self) -> bool:
         return self.render_policy in {"flag", "value"}
 
