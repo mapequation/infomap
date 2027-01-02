@@ -106,21 +106,20 @@ namespace flow {
 
     void printSummary(const FlowWorkspace& data, const Config& config, const NetworkFlow& flow)
     {
-      Console console;
-      console.section("Flow");
-      console.metric("Model", text::stringify(config.flowModel));
-      console.metric("Method", data.method.empty() ? "standard" : data.method);
+      Console::section("Flow");
+      Console::metric("Model", text::stringify(config.flowModel));
+      Console::metric("Method", data.method.empty() ? "standard" : data.method);
       if (!data.teleportation.empty())
-        console.metric("Teleportation", data.teleportation);
+        Console::metric("Teleportation", data.teleportation);
       if (data.convergence.haveIteration) {
-        console.metric(data.convergence.converged ? "PageRank" : "PageRank warning",
-                       fmt::format(FMT_STRING("{} iterations, error {}"), data.convergence.iterations, text::toPrecision(data.convergence.error)));
+        Console::metric(data.convergence.converged ? "PageRank" : "PageRank warning",
+                        fmt::format(FMT_STRING("{} iterations, error {}"), data.convergence.iterations, text::toPrecision(data.convergence.error)));
       }
       for (const auto& note : data.notes)
-        console.status("Note", note);
+        Console::status("Note", note);
       const double sumNodeFlow = std::accumulate(flow.nodes.cbegin(), flow.nodes.cend(), 0.0, [](double sum, const NetworkFlow::Node& node) { return sum + node.flow; });
-      console.metric("Node flow sum", text::toPrecision(sumNodeFlow));
-      console.metric("Link flow sum", text::toPrecision(flow.sumLinkFlow));
+      Console::metric("Node flow sum", text::toPrecision(sumNodeFlow));
+      Console::metric("Link flow sum", text::toPrecision(flow.sumLinkFlow));
     }
 
   } // namespace

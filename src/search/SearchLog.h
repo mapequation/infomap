@@ -15,44 +15,43 @@
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
-#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace infomap {
 
-// A sub-search runs with the log muted, and one run can start one per module.
-// Rendering text for its muted lines costs more than searching a small module, so the
-// callers below only build text that a visible line will show.
-inline bool isLogVisible() { return Log::isVisible(0, std::numeric_limits<int>::max()); }
+// The codelength with all its digits, or no text if the log is muted. A search within the search
+// is muted, and a run can have one for each module, where the text would cost more than the search.
+inline std::string logText(double codelength) { return Log::isVisible() ? text::toPrecision(codelength) : std::string(); }
 
-inline std::string logText(double value) { return isLogVisible() ? text::toPrecision(value) : std::string(); }
+inline double savedPercent(double codelengthBefore, double codelengthAfter)
+{
+  return codelengthBefore < 1e-16 ? 0.0 : (codelengthBefore - codelengthAfter) / codelengthBefore * 100;
+}
 
-// The progress line of a part of the search, which tells how much shorter each step made the code
+// The progress line of a part of the search, which ends with how much shorter each step made the code
 class SearchProgress {
 public:
-  explicit SearchProgress(const std::string& label) : m_progress(Console().progress(label)) { m_progress.update("working…"); }
+  explicit SearchProgress(const std::string& label) : m_progress(label) {}
 
   void addStep(double codelengthBefore, double codelengthAfter)
   {
-    if (isLogVisible())
-      m_steps.push_back(Console::percent(codelengthBefore < 1e-16 ? 0.0 : (codelengthBefore - codelengthAfter) / codelengthBefore * 100));
+    if (Log::isVisible())
+      m_steps.push_back(Console::percent(savedPercent(codelengthBefore, codelengthAfter)));
   }
 
-  // The arguments are only made into text if the line is shown
   template <typename... Args>
   void update(fmt::format_string<Args...> format, Args&&... args)
   {
-    if (isLogVisible())
-      m_progress.update("working… " + fmt::format(format, std::forward<Args>(args)...));
+    m_progress.update(format, std::forward<Args>(args)...);
   }
 
   template <typename... Args>
   void finish(fmt::format_string<Args...> format, Args&&... args)
   {
-    if (isLogVisible())
-      m_progress.finish(fmt::format(FMT_STRING("{} {} "), m_steps.empty() ? "0%" : text::stringify(m_steps, ", "), Console::arrow()) + fmt::format(format, std::forward<Args>(args)...));
+    if (Log::isVisible())
+      m_progress.finish("{} {} {}", m_steps.empty() ? "0%" : text::stringify(m_steps, ", "), Console::arrow(), fmt::format(format, std::forward<Args>(args)...));
   }
 
 private:

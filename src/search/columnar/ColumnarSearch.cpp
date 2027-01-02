@@ -96,8 +96,7 @@ void ColumnarSearch::run(bool flatFirst)
 
   const double given = startFromGivenPartition();
   const bool isGiven = given < std::numeric_limits<double>::max();
-  auto progress = Console().progress("Columnar");
-  progress.update("working…");
+  Console::Progress progress("Columnar");
   if (isGiven)
     m_hierarchy->improveGiven(m_config.twoLevel);
   else
@@ -121,7 +120,7 @@ void ColumnarSearch::run(bool flatFirst)
   m_tree.setHierarchicalCodelength(codelength);
   m_tree.updateNumNonTrivialTopModules();
 
-  progress.finish(fmt::format(FMT_STRING("codelength {}, {} top modules, {} levels"), text::toPrecision(codelength), m_tree.numTopModules(), m_tree.maxTreeDepth()));
+  progress.finish("codelength {}, {} top modules, {} levels", text::toPrecision(codelength), m_tree.numTopModules(), m_tree.maxTreeDepth());
   if (text::toPrecision(codelengthWithObjective) != text::toPrecision(codelength))
     Console::detail(1, "columnar: the output tree rescores to {} on the objective of the tree engine", text::toPrecision(codelengthWithObjective));
 
@@ -225,7 +224,7 @@ void ColumnarSearch::compareWithOneModule(double codelength)
 
 void ColumnarSearch::putAllNodesInOneModule()
 {
-  Console().status("Fallback", fmt::format(FMT_STRING("one module: the one-level codelength {} is shorter"), text::toPrecision(m_oneLevelCodelength)));
+  Console::status("Fallback", "one module: the one-level codelength {} is shorter", text::toPrecision(m_oneLevelCodelength));
 
   m_tree.putAllNodesInOneModule(m_oneLevelCodelength);
   m_tree.setIndexCodelengthOfTree(0.0);

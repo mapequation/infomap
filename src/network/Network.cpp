@@ -222,34 +222,33 @@ void Network::readMetaData(const std::string& filename)
 
 void Network::printSummary()
 {
-  Console console;
-  console.section("Network");
-  console.metric("Input", m_config.networkFile);
-  console.metric("Direction", m_config.isUndirectedClustering() ? "undirected" : "directed");
+  Console::section("Network");
+  Console::metric("Input", m_config.networkFile);
+  Console::metric("Direction", m_config.isUndirectedClustering() ? "undirected" : "directed");
   if (haveMemoryInput()) {
-    console.metric("Type", isMultilayerNetwork() ? "higher-order multilayer" : "higher-order state");
-    console.metric("State nodes", fmt::to_string(numNodes()));
-    console.metric("Physical nodes", fmt::to_string(numPhysicalNodes()));
+    Console::metric("Type", isMultilayerNetwork() ? "higher-order multilayer" : "higher-order state");
+    Console::metric("State nodes", "{}", numNodes());
+    Console::metric("Physical nodes", "{}", numPhysicalNodes());
   } else if (m_bipartiteStartId > 0) {
-    console.metric("Type", "bipartite first-order");
-    console.metric("Bipartite start id", fmt::to_string(m_bipartiteStartId));
-    console.metric("Nodes", fmt::to_string(numNodes()));
+    Console::metric("Type", "bipartite first-order");
+    Console::metric("Bipartite start id", "{}", m_bipartiteStartId);
+    Console::metric("Nodes", "{}", numNodes());
   } else {
-    console.metric("Type", "first-order");
-    console.metric("Nodes", fmt::to_string(numNodes()));
+    Console::metric("Type", "first-order");
+    Console::metric("Nodes", "{}", numNodes());
   }
   if (isMultilayerNetwork()) {
-    console.metric("Layers", fmt::to_string(m_layers.size()));
-    console.metric("Layer links", fmt::format(FMT_STRING("{} ({} intra, {} inter)"), m_numIntraLayerLinks + m_numInterLayerLinks, m_numIntraLayerLinks, m_numInterLayerLinks));
+    Console::metric("Layers", "{}", m_layers.size());
+    Console::metric("Layer links", "{} ({} intra, {} inter)", m_numIntraLayerLinks + m_numInterLayerLinks, m_numIntraLayerLinks, m_numInterLayerLinks);
   }
-  console.metric("Links", fmt::to_string(numLinks()));
+  Console::metric("Links", "{}", numLinks());
   const auto& totals = m_links.totals();
-  console.metric("Total weight", fmt::format(FMT_STRING("{:g}"), totals.linkWeightAdded));
+  Console::metric("Total weight", "{:g}", totals.linkWeightAdded);
   if (totals.numLinksIgnored > 0) {
     const double totalWeight = totals.linkWeightIgnored + totals.linkWeightAdded;
     // Links of zero weight only have no share of the weight to show.
     const std::string share = totalWeight > 0.0 ? fmt::format(FMT_STRING(" ({})"), Console::percent(totals.linkWeightIgnored / totalWeight * 100)) : "";
-    console.metric("Ignored by threshold", fmt::format(FMT_STRING("{} links, weight {:g}{}"), totals.numLinksIgnored, totals.linkWeightIgnored, share));
+    Console::metric("Ignored by threshold", "{} links, weight {:g}{}", totals.numLinksIgnored, totals.linkWeightIgnored, share);
   }
 }
 
