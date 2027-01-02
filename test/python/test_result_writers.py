@@ -70,10 +70,18 @@ def test_result_write_rejects_network_formats(run_result, tmp_path):
         result.write(tmp_path / "network.net")
 
 
-def test_stale_result_writers_raise(run_result, tmp_path):
-    im, result = run_result
-    im.run()  # rebuilds the C++ result tree; `result` is now stale
+def _rows(path):
+    return [line for line in path.read_text().splitlines() if line[:1] != "#"]
 
+
+def test_writers_refuse_a_network_that_has_changed(run_result, tmp_path):
+    im, result = run_result
+    result.write_tree(tmp_path / "before.tree")
+    im.run(no_infomap=True)
+    result.write_tree(tmp_path / "after.tree")
+    assert _rows(tmp_path / "after.tree") == _rows(tmp_path / "before.tree")
+
+    im.add_link(1, 99)
     with pytest.raises(StaleResultError, match="stale Result"):
         result.write_tree(tmp_path / "stale.tree")
 

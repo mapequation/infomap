@@ -5,8 +5,8 @@ from infomap import shell
 
 class FakeInfomap:
     """Test double mirroring how ``_summary.summary_data`` reads state: the
-    not-run guard and network stats come from ``_core`` (a SWIG-style camelCase
-    handle), and all post-run metrics come from the ``Result`` snapshot.
+    kind of input comes from ``_core`` (a SWIG-style camelCase handle), and all
+    metrics of a run from the ``Result``, which is ``None`` before it.
     """
 
     def __init__(self, *, pretty=False):
@@ -16,7 +16,7 @@ class FakeInfomap:
         self.num_links = 0
         self.num_physical_nodes = 0
         # Metric fields are read by tests off ``im`` for convenience but flow to
-        # the summary through ``_core`` (top-modules guard) and ``_result``.
+        # the summary through ``_result``.
         self.num_top_modules = 0
         self.num_levels = 0
         self.num_non_trivial_top_modules = 0
@@ -38,10 +38,7 @@ class FakeInfomap:
 
     @property
     def _result(self):
-        return self
-
-    def numTopModules(self):
-        return self.num_top_modules
+        return self if self.num_top_modules else None
 
     def read_file(self, filename):
         self.loaded.append(filename)

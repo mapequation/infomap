@@ -2,10 +2,9 @@ import os
 import signal
 import sys
 import warnings
-import weakref
 from collections import namedtuple
 from collections.abc import Mapping
-from contextlib import contextmanager
+from functools import partial
 from typing import Any
 
 # Documented tree-walking iterator/node types returned by ``Infomap.tree`` /
@@ -21,7 +20,7 @@ from ._core import (
     InfomapLeafIteratorPhysical,
     InfomapLeafModuleIterator,
     InfoNode,
-    _args_after_input_defaults,
+    NetworkInput,
     apply_initial_partition,
 )
 from ._core import build_info as _engine_build_info
@@ -64,7 +63,7 @@ from ._results import (
     perplexity,
     plogp,
 )
-from ._run import _warn_inert_output_options, _warn_links_not_left_out, run
+from ._run import _warn_inert_output_options, run
 from ._summary import (
     repr_html as _repr_html,
 )
@@ -84,7 +83,15 @@ from .io.networkx import find_communities
 from .io.scipy import add_scipy_sparse_matrix as _add_scipy_sparse_matrix
 from .io.writers import _InfomapWritersMixin
 from .network import Network
-from .result import Result, TreeNode, build_result, retire_previous_result
+from .result import Result, TreeNode
+
+
+def _engine_args(args, options):
+    """The arguments every engine of an instance is made with."""
+    # In routed log mode (handlers on the "infomap" logger), logging is the
+    # emission control, whatever ``silent`` says.
+    kwargs = _apply_engine_log_overrides(options.to_kwargs())
+    return _package_construct_args()(args, **kwargs)
 
 
 def _package_construct_args():
@@ -203,58 +210,29 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
     """
 
     def _init_from_options(self, args, options):
-        # engine_emits: a classic silent=False construction leaves the engine
-        # writing to stdout for life, where verbosity_level is effective (so it
-        # is not flagged inert). Read the raw option before the routed override
-        # below strips silent.
         _warn_inert_output_options(options, args, engine_emits=options.silent is False)
-        # In routed log mode (handlers on the "infomap" logger), logging is
-        # the emission control: strip --silent from the constructor args (the
-        # C++ engine composes constructor + run args additively, so a --silent
-        # baked in here could never be undone at run time) and let a
-        # DEBUG-enabled logger raise the engine verbosity.
-        kwargs = _apply_engine_log_overrides(options.to_kwargs())
-        # Remembered so run() can explain why a routed run of an instance
-        # constructed *before* logging was configured produces no records.
-        self._engine_constructed_silent = bool(kwargs.get("silent", True))
-        # The stale-silent advisory in _run_from_options fires at most once.
-        self._warned_stale_silent = False
-        self._core = Core(_package_construct_args()(args, **kwargs))
         # The configuration this instance was built with, kept so a program can
         # log it without a manifest-file round trip (#1026); see `options`.
         self._options = options
-        self._network = Network(core=self._core)
+        # Without a reference to self: a cycle would keep the engine until a
+        # full garbage collection.
+        engine_args = partial(_engine_args, args, options)
+        self._network = Network._with_input(NetworkInput(engine_args()), engine_args)
         self._input = self._network._input
+        self._partition = {}
         self.node_id_to_label = {}
-        # Run-generation token: incremented on every run(). A Result stamps the
-        # generation it was created in; a walk over the live engine from a
-        # stale Result (engine re-ran since) raises instead of reading freed
-        # memory. The C++ result tree is rebuilt on every run() (design §7).
-        self._generation = 0
-        # The latest run's Result, held weakly (see `_result`).
-        self._result_ref = None
+
+    @property
+    def _core(self) -> Core:
+        return self._network._core
 
     def _writer_core(self) -> Core:
         return self._core
 
     @property
     def _result(self):
-        """The Result of the latest run(), or None before the first run.
-
-        A Result owns its engine: it reads the engine's C++ result tree on
-        demand. The engine therefore refers back to it only weakly. A strong
-        reference both ways is a cycle that reference counting cannot free, so
-        every finished engine, with its network and result tree, would stay in
-        memory until a full cyclic collection; a worker running many short runs
-        then grows by the size of a network per run (#1465). When the caller has
-        already dropped the Result, a new one is built for the same generation:
-        the C++ result tree it reads is unchanged until the next run().
-        """
-        result = None if self._result_ref is None else self._result_ref()
-        if result is None and self._generation:
-            result = Result(self, generation=self._generation)
-            self._result_ref = weakref.ref(result)
-        return result
+        """The Result of the latest run(), or None before the first run."""
+        return self._network._result
 
     # === BEGIN generated: Infomap option signatures (scripts/generate_binding_options.py) ===
     def __init__(
@@ -2318,87 +2296,27 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         dict
             The initial partition as last set.
         """
-        node_ids = self._core.getInitialPartitionNodeIds()
-        module_ids = self._core.getInitialPartitionModuleIds()
-        layer_ids = self._core.getInitialPartitionLayerIds()
-        if layer_ids:
-            return {
-                (layer_id, node_id): module_id
-                for layer_id, node_id, module_id in zip(
-                    layer_ids, node_ids, module_ids, strict=True
-                )
-            }
-        return dict(zip(node_ids, module_ids, strict=True))
+        return dict(self._partition)
 
     @initial_partition.setter
     def initial_partition(self, module_ids):
-        apply_initial_partition(self._core, module_ids)
-
-    @contextmanager
-    def _initial_partition(self, partition):
-        # Internal use only
-        # Store the possibly set initial partition
-        # and use the new initial partition for one run only.
-        old_partition = self.initial_partition
-        try:
-            self.initial_partition = partition
-            yield
-        finally:
-            self.initial_partition = old_partition
+        # Set on an engine here as well, so that a bad value fails where it is given
+        self._partition = apply_initial_partition(
+            Core(self._network._engine_args(), self._input), module_ids
+        )
 
     def _run_from_options(self, args, initial_partition, options):
-        kwargs = options.to_kwargs()
-        # engine_emits: whether this instance's engine emits at all. It was
-        # baked --silent (or not) at construction and cannot be undone per run,
-        # so a non-silent instance makes verbosity_level effective regardless of
-        # this run's silent default.
         _warn_inert_output_options(
-            options, args, engine_emits=not self._engine_constructed_silent
+            options,
+            args,
+            # An engine that was made --silent is so in its run as well
+            engine_emits=_is_log_routed() or self._options.silent is False,
         )
-        _warn_links_not_left_out(options, self._core)
-        if _is_log_routed():
-            # Warn once per instance: a run loop would otherwise repeat the
-            # same advisory on every call and train the user to ignore it.
-            if self._engine_constructed_silent and not self._warned_stale_silent:
-                self._warned_stale_silent = True
-                warnings.warn(
-                    "the 'infomap' logger has handlers, but this Infomap "
-                    "instance was created silent before logging was "
-                    "configured, so the run emits no log records. Configure "
-                    "logging (e.g. infomap.enable_log()) before creating the "
-                    "instance, or create it with silent=False.",
-                    UserWarning,
-                    stacklevel=3,
-                )
-            kwargs = _apply_engine_log_overrides(kwargs)
-        args = _args_after_input_defaults(self._input, args)
-        args = _package_construct_args()(args, **kwargs)
-
-        # The run rebuilds the C++ result tree, so the Result of the previous
-        # run copies its node tables first and stops walking the engine. It
-        # stays this instance's latest Result until the run succeeds.
-        retire_previous_result(self)
-
-        # classify=True: the engine reads auxiliary input (cluster_data,
-        # meta_data) at run time, so input failures surfacing here become
-        # NetworkParseError; everything else is InfomapError.
-        if initial_partition is not None:
-            with (
-                self._initial_partition(initial_partition),
-                _engine_log_routing(),
-                _translate_engine_errors(classify=True),
-            ):
-                self._core.run(args)
-        else:
-            with _engine_log_routing(), _translate_engine_errors(classify=True):
-                self._core.run(args)
-
-        # Stamp a fresh Result with a generation of its own (shared helper),
-        # held weakly (see `_result`). The C++ result tree is rebuilt on every
-        # run(), so any previously returned Result has been stale since this
-        # run started: it answers from the node tables it kept, and no longer
-        # walks the engine.
-        return build_result(self)
+        if initial_partition is None:
+            initial_partition = self._partition
+        return self._network._run(
+            options, args, initial_partition, self.node_id_to_label
+        )
 
     def run_with_options(self, options, *, args=None, initial_partition=None):
         """Run Infomap using a reusable :class:`Options` instance.

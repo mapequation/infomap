@@ -5139,6 +5139,14 @@ SWIG_AsVal_bool (PyObject *obj, bool *val)
 }
 
 
+SWIGINTERNINLINE PyObject*
+  SWIG_From_bool  (bool value)
+{
+  return PyBool_FromLong(value ? 1 : 0);
+}
+
+SWIGINTERN bool infomap_Network_flowModelIsSet(infomap::Network *self){ return self->config().flowModelIsSet; }
+
 #include <limits.h>
 #if !defined(SWIG_NO_LLONG_MAX)
 # if !defined(LLONG_MAX) && defined(__GNUC__) && defined (__LONG_LONG_MAX__)
@@ -5219,13 +5227,6 @@ SWIG_AsVal_int (PyObject * obj, int *val)
     }
   }  
   return res;
-}
-
-
-SWIGINTERNINLINE PyObject*
-  SWIG_From_bool  (bool value)
-{
-  return PyBool_FromLong(value ? 1 : 0);
 }
 
 SWIGINTERN void infomap_Network_addMultilayerLink(infomap::Network *self,unsigned int layer1,unsigned int n1,unsigned int layer2,unsigned int n2,double weight){ self->addMultilayerLink({ layer1, n1 }, { layer2, n2 }, weight); }
@@ -5755,8 +5756,7 @@ SWIGINTERN bool infomap_InfomapWrapper_haveMemory(infomap::InfomapWrapper *self)
 SWIGINTERN bool infomap_InfomapWrapper_haveStateInput(infomap::InfomapWrapper *self){ return self->getConfig().stateInput; }
 SWIGINTERN bool infomap_InfomapWrapper_haveMultilayerInput(infomap::InfomapWrapper *self){ return self->getConfig().multilayerInput; }
 SWIGINTERN bool infomap_InfomapWrapper_isMultilayerNetwork(infomap::InfomapWrapper *self){ return self->getConfig().isMultilayerNetwork(); }
-SWIGINTERN bool infomap_InfomapWrapper_flowModelIsSet(infomap::InfomapWrapper *self){ return self->getConfig().flowModelIsSet; }
-SWIGINTERN bool infomap_InfomapWrapper_haveLinksThatAreLeftOutBy(infomap::InfomapWrapper *self,double weightThreshold,bool noSelfLinks){ return self->network().haveLinksThatAreLeftOutBy(weightThreshold, noSelfLinks); }
+SWIGINTERN bool infomap_InfomapWrapper_haveNetworkOfRun(infomap::InfomapWrapper *self){ return self->flow().isOf(self->network()); }
 SWIGINTERN void infomap_InfomapWrapper__setClusterDataIsHard(infomap::InfomapWrapper *self,bool value){ self->getConfig().clusterDataIsHard = value; }
 SWIGINTERN PyObject *infomap_InfomapWrapper_nodeColumns(infomap::InfomapWrapper *self,int level,bool states){ return infomap::nodeColumns(*self, level, states); }
 SWIGINTERN PyObject *infomap_InfomapWrapper_linkColumns(infomap::InfomapWrapper *self,bool flow){ return infomap::linkColumns(*self, flow); }
@@ -6018,6 +6018,81 @@ SWIGINTERN PyObject *_wrap_new_Network(PyObject *self, PyObject *args) {
   return resultobj;
 fail:
   if (SWIG_IsNewObj(res1)) delete arg1;
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_Network_haveLinksThatAreLeftOutBy(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::Network *arg1 = 0 ;
+  double arg2 ;
+  bool arg3 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  double val2 ;
+  int ecode2 = 0 ;
+  bool val3 ;
+  int ecode3 = 0 ;
+  PyObject *swig_obj[3] ;
+  bool result;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "Network_haveLinksThatAreLeftOutBy", 3, 3, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__Network, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_haveLinksThatAreLeftOutBy" "', argument " "1"" of type '" "infomap::Network const *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::Network * >(argp1);
+  ecode2 = SWIG_AsVal_double(swig_obj[1], &val2);
+  if (!SWIG_IsOK(ecode2)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "Network_haveLinksThatAreLeftOutBy" "', argument " "2"" of type '" "double""'");
+  } 
+  arg2 = static_cast< double >(val2);
+  ecode3 = SWIG_AsVal_bool(swig_obj[2], &val3);
+  if (!SWIG_IsOK(ecode3)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode3), "in method '" "Network_haveLinksThatAreLeftOutBy" "', argument " "3"" of type '" "bool""'");
+  } 
+  arg3 = static_cast< bool >(val3);
+  {
+    try {
+      result = (bool)((infomap::Network const *)arg1)->haveLinksThatAreLeftOutBy(arg2,arg3);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_From_bool(static_cast< bool >(result));
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_Network_flowModelIsSet(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::Network *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  bool result;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__Network, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_flowModelIsSet" "', argument " "1"" of type '" "infomap::Network *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::Network * >(argp1);
+  {
+    try {
+      result = (bool)infomap_Network_flowModelIsSet(arg1);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_From_bool(static_cast< bool >(result));
+  return resultobj;
+fail:
   return NULL;
 }
 
@@ -9633,41 +9708,6 @@ SWIGINTERN PyObject *InfomapLeafIteratorPhysical_swigregister(PyObject *SWIGUNUS
   return SWIG_Py_Void();
 }
 
-SWIGINTERN PyObject *_wrap_new_InfomapWrapper__SWIG_0(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
-  PyObject *resultobj = 0;
-  std::string *arg1 = 0 ;
-  int res1 = SWIG_OLDOBJ ;
-  infomap::InfomapWrapper *result = 0 ;
-  
-  (void)self;
-  if ((nobjs < 1) || (nobjs > 1)) SWIG_fail;
-  {
-    std::string *ptr = (std::string *)0;
-    res1 = SWIG_AsPtr_std_string(swig_obj[0], &ptr);
-    if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "new_InfomapWrapper" "', argument " "1"" of type '" "std::string const &""'"); 
-    }
-    if (!ptr) {
-      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "new_InfomapWrapper" "', argument " "1"" of type '" "std::string const &""'"); 
-    }
-    arg1 = ptr;
-  }
-  {
-    try {
-      result = (infomap::InfomapWrapper *)new infomap::InfomapWrapper((std::string const &)*arg1);
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__InfomapWrapper, SWIG_POINTER_NEW |  0 );
-  if (SWIG_IsNewObj(res1)) delete arg1;
-  return resultobj;
-fail:
-  if (SWIG_IsNewObj(res1)) delete arg1;
-  return NULL;
-}
-
-
 SWIGINTERN PyObject *_wrap_InfomapWrapper_network(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::InfomapWrapper *arg1 = 0 ;
@@ -10805,17 +10845,18 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_new_InfomapWrapper__SWIG_1(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
+SWIGINTERN PyObject *_wrap_new_InfomapWrapper(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   std::string *arg1 = 0 ;
   infomap::Network *arg2 = 0 ;
   int res1 = SWIG_OLDOBJ ;
   void *argp2 = 0 ;
   int res2 = 0 ;
+  PyObject *swig_obj[2] ;
   infomap::InfomapWrapper *result = 0 ;
   
   (void)self;
-  if ((nobjs < 2) || (nobjs > 2)) SWIG_fail;
+  if (!SWIG_Python_UnpackTuple(args, "new_InfomapWrapper", 2, 2, swig_obj)) SWIG_fail;
   {
     std::string *ptr = (std::string *)0;
     res1 = SWIG_AsPtr_std_string(swig_obj[0], &ptr);
@@ -10847,135 +10888,6 @@ SWIGINTERN PyObject *_wrap_new_InfomapWrapper__SWIG_1(PyObject *self, Py_ssize_t
   return resultobj;
 fail:
   if (SWIG_IsNewObj(res1)) delete arg1;
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_new_InfomapWrapper(PyObject *self, PyObject *args) {
-  Py_ssize_t argc;
-  PyObject *argv[3] = {
-    0
-  };
-  
-  if (!(argc = SWIG_Python_UnpackTuple(args, "new_InfomapWrapper", 0, 2, argv))) SWIG_fail;
-  --argc;
-  if (argc == 1) {
-    int _v = 0;
-    int res = SWIG_AsPtr_std_string(argv[0], (std::string**)(0));
-    _v = SWIG_CheckState(res);
-    if (_v) {
-      return _wrap_new_InfomapWrapper__SWIG_0(self, argc, argv);
-    }
-  }
-  if (argc == 2) {
-    int _v = 0;
-    int res = SWIG_AsPtr_std_string(argv[0], (std::string**)(0));
-    _v = SWIG_CheckState(res);
-    if (_v) {
-      void *vptr = 0;
-      int res = SWIG_ConvertPtr(argv[1], &vptr, SWIGTYPE_p_infomap__Network, SWIG_POINTER_NO_NULL);
-      _v = SWIG_CheckState(res);
-      if (_v) {
-        return _wrap_new_InfomapWrapper__SWIG_1(self, argc, argv);
-      }
-    }
-  }
-  
-fail:
-  SWIG_Python_RaiseOrModifyTypeError("Wrong number or type of arguments for overloaded function 'new_InfomapWrapper'.\n"
-    "  Possible C/C++ prototypes are:\n"
-    "    infomap::InfomapWrapper::InfomapWrapper(std::string const &)\n"
-    "    infomap::InfomapWrapper::InfomapWrapper(std::string const &,infomap::Network &)\n");
-  return 0;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapWrapper_getInitialPartitionLayerIds(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapWrapper *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  std::vector< unsigned int,std::allocator< unsigned int > > result;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getInitialPartitionLayerIds" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
-  {
-    try {
-      result = ((infomap::InfomapWrapper const *)arg1)->getInitialPartitionLayerIds();
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = swig::from(static_cast< std::vector< unsigned int,std::allocator< unsigned int > > >(result));
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapWrapper_getInitialPartitionNodeIds(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapWrapper *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  std::vector< unsigned int,std::allocator< unsigned int > > result;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getInitialPartitionNodeIds" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
-  {
-    try {
-      result = ((infomap::InfomapWrapper const *)arg1)->getInitialPartitionNodeIds();
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = swig::from(static_cast< std::vector< unsigned int,std::allocator< unsigned int > > >(result));
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapWrapper_getInitialPartitionModuleIds(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapWrapper *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  std::vector< unsigned int,std::allocator< unsigned int > > result;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getInitialPartitionModuleIds" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
-  {
-    try {
-      result = ((infomap::InfomapWrapper const *)arg1)->getInitialPartitionModuleIds();
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = swig::from(static_cast< std::vector< unsigned int,std::allocator< unsigned int > > >(result));
-  return resultobj;
-fail:
   return NULL;
 }
 
@@ -11619,7 +11531,7 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_InfomapWrapper_flowModelIsSet(PyObject *self, PyObject *args) {
+SWIGINTERN PyObject *_wrap_InfomapWrapper_haveNetworkOfRun(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::InfomapWrapper *arg1 = 0 ;
   void *argp1 = 0 ;
@@ -11632,57 +11544,12 @@ SWIGINTERN PyObject *_wrap_InfomapWrapper_flowModelIsSet(PyObject *self, PyObjec
   swig_obj[0] = args;
   res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
   if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_flowModelIsSet" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_haveNetworkOfRun" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
   }
   arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
   {
     try {
-      result = (bool)infomap_InfomapWrapper_flowModelIsSet(arg1);
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_From_bool(static_cast< bool >(result));
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapWrapper_haveLinksThatAreLeftOutBy(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapWrapper *arg1 = 0 ;
-  double arg2 ;
-  bool arg3 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  double val2 ;
-  int ecode2 = 0 ;
-  bool val3 ;
-  int ecode3 = 0 ;
-  PyObject *swig_obj[3] ;
-  bool result;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "InfomapWrapper_haveLinksThatAreLeftOutBy", 3, 3, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_haveLinksThatAreLeftOutBy" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
-  ecode2 = SWIG_AsVal_double(swig_obj[1], &val2);
-  if (!SWIG_IsOK(ecode2)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfomapWrapper_haveLinksThatAreLeftOutBy" "', argument " "2"" of type '" "double""'");
-  } 
-  arg2 = static_cast< double >(val2);
-  ecode3 = SWIG_AsVal_bool(swig_obj[2], &val3);
-  if (!SWIG_IsOK(ecode3)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode3), "in method '" "InfomapWrapper_haveLinksThatAreLeftOutBy" "', argument " "3"" of type '" "bool""'");
-  } 
-  arg3 = static_cast< bool >(val3);
-  {
-    try {
-      result = (bool)infomap_InfomapWrapper_haveLinksThatAreLeftOutBy(arg1,arg2,arg3);
+      result = (bool)infomap_InfomapWrapper_haveNetworkOfRun(arg1);
     } catch (const std::exception& e) {
       SWIG_exception(SWIG_RuntimeError, e.what());
     }
@@ -11864,6 +11731,8 @@ static PyMethodDef SwigMethods[] = {
 	 { "Network_numLinks", _wrap_Network_numLinks, METH_O, NULL},
 	 { "Network_bipartiteStartId", _wrap_Network_bipartiteStartId, METH_O, NULL},
 	 { "new_Network", _wrap_new_Network, METH_O, NULL},
+	 { "Network_haveLinksThatAreLeftOutBy", _wrap_Network_haveLinksThatAreLeftOutBy, METH_VARARGS, NULL},
+	 { "Network_flowModelIsSet", _wrap_Network_flowModelIsSet, METH_O, NULL},
 	 { "Network_readInputData", _wrap_Network_readInputData, METH_VARARGS, NULL},
 	 { "Network_addMetaData", _wrap_Network_addMetaData, METH_VARARGS, NULL},
 	 { "Network_setBipartiteStartId", _wrap_Network_setBipartiteStartId, METH_VARARGS, NULL},
@@ -11980,9 +11849,6 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfomapWrapper_writeStateNetwork", _wrap_InfomapWrapper_writeStateNetwork, METH_VARARGS, NULL},
 	 { "InfomapWrapper_writePajekNetwork", _wrap_InfomapWrapper_writePajekNetwork, METH_VARARGS, NULL},
 	 { "new_InfomapWrapper", _wrap_new_InfomapWrapper, METH_VARARGS, NULL},
-	 { "InfomapWrapper_getInitialPartitionLayerIds", _wrap_InfomapWrapper_getInitialPartitionLayerIds, METH_O, NULL},
-	 { "InfomapWrapper_getInitialPartitionNodeIds", _wrap_InfomapWrapper_getInitialPartitionNodeIds, METH_O, NULL},
-	 { "InfomapWrapper_getInitialPartitionModuleIds", _wrap_InfomapWrapper_getInitialPartitionModuleIds, METH_O, NULL},
 	 { "InfomapWrapper_haveModules", _wrap_InfomapWrapper_haveModules, METH_O, NULL},
 	 { "InfomapWrapper_getMetaCodelength", _wrap_InfomapWrapper_getMetaCodelength, METH_VARARGS, NULL},
 	 { "InfomapWrapper_getEffectiveNumModules", _wrap_InfomapWrapper_getEffectiveNumModules, METH_VARARGS, NULL},
@@ -11998,8 +11864,7 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfomapWrapper_haveStateInput", _wrap_InfomapWrapper_haveStateInput, METH_O, NULL},
 	 { "InfomapWrapper_haveMultilayerInput", _wrap_InfomapWrapper_haveMultilayerInput, METH_O, NULL},
 	 { "InfomapWrapper_isMultilayerNetwork", _wrap_InfomapWrapper_isMultilayerNetwork, METH_O, NULL},
-	 { "InfomapWrapper_flowModelIsSet", _wrap_InfomapWrapper_flowModelIsSet, METH_O, NULL},
-	 { "InfomapWrapper_haveLinksThatAreLeftOutBy", _wrap_InfomapWrapper_haveLinksThatAreLeftOutBy, METH_VARARGS, NULL},
+	 { "InfomapWrapper_haveNetworkOfRun", _wrap_InfomapWrapper_haveNetworkOfRun, METH_O, NULL},
 	 { "InfomapWrapper__setClusterDataIsHard", _wrap_InfomapWrapper__setClusterDataIsHard, METH_VARARGS, NULL},
 	 { "InfomapWrapper_nodeColumns", _wrap_InfomapWrapper_nodeColumns, METH_VARARGS, NULL},
 	 { "InfomapWrapper_linkColumns", _wrap_InfomapWrapper_linkColumns, METH_VARARGS, NULL},

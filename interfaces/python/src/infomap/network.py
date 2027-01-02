@@ -3,43 +3,32 @@
 :class:`Network` unifies the two former internal builders
 (``_NetworkBuilder`` + ``_MultilayerBuilder``) into one public class. It builds
 on the engine's network (:class:`infomap._core.NetworkInput`), without an engine
-around it until it is run, and exposes the core building verbs:
+around it, and exposes the core building verbs:
 single-layer nodes/links, state nodes, names, the three multilayer link
 families, metadata, the bipartite start id, file reading, and node/link counts.
 
-:class:`infomap.Infomap` composes a :class:`Network` over its own
-options-configured ``Core`` (shared instance) and delegates its building verbs
-to it, so ``im.add_link(...)`` keeps working unchanged.
+Every run makes an engine of its own, which the :class:`~infomap.Result` then
+has. :class:`infomap.Infomap` is a :class:`Network` with options, and runs it.
 
 Mutators return ``self`` for fluent chaining. Bulk inputs route straight to the
 C++ bulk constructors (list -> ``addLinks``, numpy ->
 ``addLinksFromNumpy2D``, and the multilayer equivalents) -- no per-element Python
 loop is introduced.
-
-A :class:`Network` can be run directly via :func:`infomap.run` (or
-:meth:`Network.run`): it then makes a ``Core`` for its network, and provides the minimal
-engine contract a :class:`infomap.result.Result` needs -- a mutable
-``_generation`` token bumped on every run, its ``_core`` handle, and a weak
-reference to the latest ``Result`` -- so the same
-:class:`~infomap.result.Result` construction works for a ``Network`` as for an
-:class:`Infomap`.
 """
 
 from __future__ import annotations
 
 import os
-import warnings
 from typing import TYPE_CHECKING, Any
 
 from ._core import (
-    SILENT_ARGS,
     Core,
     NetworkInput,
     _args_after_input_defaults,
     apply_initial_partition,
 )
+from ._logging import apply_engine_log_overrides as _apply_engine_log_overrides
 from ._logging import engine_log_routing as _engine_log_routing
-from ._logging import is_routed as _is_log_routed
 from ._network_input import LINKS as _LINKS
 from ._network_input import MULTILAYER_INTER_LINKS as _MULTILAYER_INTER_LINKS
 from ._network_input import MULTILAYER_INTRA_LINKS as _MULTILAYER_INTRA_LINKS
@@ -56,7 +45,7 @@ from .errors import NetworkParseError, _translate_engine_errors
 from .io.writers import _NetworkWritersMixin
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     import igraph  # pyright: ignore[reportMissingImports]  # optional dep, no stubs
     import networkx
@@ -111,14 +100,6 @@ class Network(_NetworkWritersMixin):
     >>> result = run(net)
     >>> result.num_top_modules
     2
-
-    Parameters
-    ----------
-    core : optional
-        Internal engine handle to build onto. If ``None``, the ``Network`` has
-        a network of its own, and a default silent, no-file-output ``Core`` for
-        it from the first run. When composed by :class:`infomap.Infomap`, the
-        shared, options-configured ``Core`` is passed in.
     """
 
     #: ``{internal_id: label}`` mapping populated by the graph-library
@@ -127,39 +108,71 @@ class Network(_NetworkWritersMixin):
     #: mirroring :class:`~infomap.Infomap`, so the attribute is always present.
     node_id_to_label: dict[int, Any]
 
-    def __init__(self, core: Core | None = None) -> None:
-        self._engine = core
-        self._input = NetworkInput(core)
+    def __init__(self) -> None:
+        args = "--no-file-output"
+        self._set_up(NetworkInput(f"--silent {args}"), lambda: args)
+
+    @classmethod
+    def _with_input(
+        cls, network_input: NetworkInput, engine_args: Callable[[], str]
+    ) -> Network:
+        """A network whose engines are made with ``engine_args()``."""
+        net = cls.__new__(cls)
+        net._set_up(network_input, engine_args)
+        return net
+
+    def _set_up(
+        self, network_input: NetworkInput, engine_args: Callable[[], str]
+    ) -> None:
+        self._input = network_input
+        # What every engine on this network is made with, before the options of
+        # the run. A call, because logging can be configured between two runs.
+        self._engine_args = engine_args
         # Always present so attribute access never raises; the graph-library
         # constructors replace it with the id->label mapping they build.
         self.node_id_to_label = {}
-        # Run-generation token: incremented on every run(). A Result stamps the
-        # generation it was created in; a walk over the live engine from a
-        # stale Result (engine re-ran since) raises instead of reading freed
-        # memory. With the weak reference to the latest Result, which
-        # build_result sets, this is the minimal engine contract Result needs,
-        # mirroring Infomap.
-        self._generation = 0
-        self._result_ref = None
-        # Warn at most once per Network that its engine is silent for its whole
-        # lifetime (routed logging / silent=False cannot re-enable it). A run
-        # loop -- e.g. a markov_time sweep over a bundled dataset under
-        # enable_log() -- would otherwise repeat the advisory on every call and
-        # train the user to ignore it, matching the Infomap path's guard.
-        self._warned_silent_advisory = False
         # Option values that the constructed input stands for, used where a run
         # leaves the option at the engine's default.
         self._run_defaults: dict[str, Any] = {}
+        # The engine and the Result of the latest run
+        self._latest_core: Core | None = None
+        self._result: Result | None = None
 
     @property
     def _core(self) -> Core:
-        """The engine, which a network that nobody has run does not have yet."""
-        if self._engine is None:
-            self._engine = Core(SILENT_ARGS, self._input)
-        return self._engine
+        """The engine of the latest run, or one that has not run."""
+        if self._latest_core is None:
+            self._latest_core = Core(self._engine_args(), self._input)
+        return self._latest_core
 
     def _writer_core(self) -> Core:
         return self._core
+
+    def _run(
+        self, options: Options, args: str | None, initial_partition, labels
+    ) -> Result:
+        """One run, on an engine of its own. For :class:`Infomap` too."""
+        from ._facade import _package_construct_args
+        from ._run import _warn_links_not_left_out
+        from .result import Result
+
+        _warn_links_not_left_out(options, self._input)
+        args = _args_after_input_defaults(self._input, args, **self._run_defaults)
+        args = _package_construct_args()(
+            args, **_apply_engine_log_overrides(options.to_kwargs())
+        )
+        # Frees the previous tree first, unless the caller still has its Result
+        self._result = self._latest_core = None
+        core = Core(self._engine_args(), self._input)
+        if initial_partition:
+            apply_initial_partition(core, initial_partition)
+        # classify=True: the engine reads auxiliary input (cluster_data,
+        # meta_data) at run time, so input failures surfacing here become
+        # NetworkParseError; everything else is InfomapError.
+        with _engine_log_routing(), _translate_engine_errors(classify=True):
+            core.run(args)
+        self._result, self._latest_core = Result(core, labels), core
+        return self._result
 
     def __repr__(self) -> str:
         return f"Network(num_nodes={self.num_nodes}, num_links={self.num_links})"
@@ -584,23 +597,14 @@ class Network(_NetworkWritersMixin):
         Returns
         -------
         Result
-            An immutable snapshot of the run, bound to this ``Network``.
-
-        Notes
-        -----
-        A ``Network`` engine is silent for its whole lifetime; ``silent=False``
-        cannot re-enable the engine log here and warns instead. For the log,
-        run through the stateful :class:`~infomap.Infomap` (constructed with
-        ``silent=False``) or pass the input directly to :func:`infomap.run`.
+            An immutable snapshot of the run.
         """
         from ._options import (
             Options,
-            _construct_args,
             _internal_construction,
             _warn_removed_overrides,
         )
-        from ._run import _warn_inert_output_options, _warn_links_not_left_out
-        from .result import build_result, retire_previous_result
+        from ._run import _warn_inert_output_options
 
         if options is None:
             resolved = Options()
@@ -637,65 +641,10 @@ class Network(_NetworkWritersMixin):
             with _internal_construction():
                 resolved = resolved.replace(**{**common, **overrides})
 
-        # Warn once per Network (see _warned_silent_advisory): the engine is
-        # silent for its whole lifetime, so both routed logging and an explicit
-        # silent=False are inert here. Repeating it every run would nag a sweep.
-        if not self._warned_silent_advisory:
-            if _is_log_routed():
-                # enable_log()/handlers on the "infomap" logger route the engine
-                # log, but a Network's Core is constructed --silent for its whole
-                # lifetime and that cannot be undone per run (the engine composes
-                # constructor + run args additively), so a routed run of a
-                # Network emits no records. Point the caller at a surface that
-                # can emit, mirroring the stale-silent advisory on the Infomap
-                # path.
-                self._warned_silent_advisory = True
-                warnings.warn(
-                    "the 'infomap' logger has handlers, but a Network engine is "
-                    "silent for its whole lifetime, so this run emits no log "
-                    "records. For the engine log, run through Infomap(...) or "
-                    "pass the input directly to infomap.run() (an edge list, "
-                    "graph, or file path) instead.",
-                    UserWarning,
-                    stacklevel=2,
-                )
-            elif resolved.silent is False:
-                self._warned_silent_advisory = True
-                warnings.warn(
-                    "A Network engine is silent for its whole lifetime; "
-                    "silent=False has no effect here. For the engine log, run "
-                    "through Infomap(silent=False) or pass the input directly "
-                    "to infomap.run().",
-                    UserWarning,
-                    stacklevel=2,
-                )
-
-        # engine_emits stays False: a Network's engine is --silent for its
-        # whole lifetime (see the advisory above), so verbosity_level can never
-        # take effect here and is correctly flagged inert.
-        _warn_inert_output_options(resolved, args, engine_emits=False)
-        _warn_links_not_left_out(resolved, self._core)
-
-        args = _args_after_input_defaults(self._input, args, **self._run_defaults)
-        rendered_args = _construct_args(args, **resolved.to_kwargs())
-        # The run rebuilds the C++ result tree, so the Result of the previous
-        # run copies its node tables first, if anybody still holds it, and
-        # stops walking the engine.
-        retire_previous_result(self)
-        # classify=True mirrors Infomap.run(): input failures surfacing at
-        # run time (cluster_data, meta_data) become NetworkParseError.
-        if initial_partition is None:
-            with _engine_log_routing(), _translate_engine_errors(classify=True):
-                self._core.run(rendered_args)
-        else:
-            apply_initial_partition(self._core, initial_partition)
-            try:
-                with _engine_log_routing(), _translate_engine_errors(classify=True):
-                    self._core.run(rendered_args)
-            finally:
-                # Applies to this run only, mirroring Infomap.run().
-                apply_initial_partition(self._core, {})
-        return build_result(self)
+        _warn_inert_output_options(
+            resolved, args, engine_emits=resolved.silent is False
+        )
+        return self._run(resolved, args, initial_partition, self.node_id_to_label)
 
     # ----------------------------------------
     # Input

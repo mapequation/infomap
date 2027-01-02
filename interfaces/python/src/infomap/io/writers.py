@@ -5,7 +5,7 @@ Three hosts share these mixins:
 - :class:`~infomap.Result` carries the *result-artifact* writers
   (``.tree``/``.ftree``/``.clu``/Newick/JSON/CSV): the artifacts are derived
   from the partition, so the immutable result is their natural home. Access
-  is generation-guarded like all node-level ``Result`` access.
+  is refused once the network has changed, as for ``Result.links``.
 - :class:`~infomap.Network` carries the *network-describing* writers
   (``write_pajek``, ``write_state_network``): they serialize the input, not
   the partition.
@@ -13,7 +13,7 @@ Three hosts share these mixins:
 
 Each host provides ``_writer_core()`` returning the engine core to write
 from: ``self._core`` for ``Infomap`` and ``Network``, and for ``Result`` the one
-of its run, with its stale-guard.
+of its run, as long as the network is the same.
 
 Filenames follow the package-wide file-path contract: ``str | os.PathLike``,
 decoded with ``os.fsdecode`` -- the same conversion the file readers use, so

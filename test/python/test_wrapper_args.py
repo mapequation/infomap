@@ -62,12 +62,11 @@ def test_construct_args_deduplicates_no_self_links():
 def test_run_forwards_variable_markov_options(monkeypatch):
     # Deliberately forwards advanced-tier engine kwargs through the stateful
     # run() to assert they reach the engine; the legacy-tier warning is expected.
-    captured = {}
+    captured = {"kwargs": []}
     im = infomap_module.Infomap(silent=True)
 
     def fake_construct_args(args=None, **kwargs):
-        captured["args"] = args
-        captured["kwargs"] = kwargs
+        captured["kwargs"].append(kwargs)
         return "--synthetic"
 
     def fake_run(self, args):
@@ -83,8 +82,11 @@ def test_run_forwards_variable_markov_options(monkeypatch):
     # engine's run().
     assert isinstance(result, infomap_module.Result)
     assert captured["rendered_args"] == "--synthetic"
-    assert captured["kwargs"]["variable_markov_time"] is True
-    assert captured["kwargs"]["variable_markov_damping"] == 0.25
+    # The options of the run, and those of the instance for its new engine
+    options, instance_options = captured["kwargs"]
+    assert options["variable_markov_time"] is True
+    assert options["variable_markov_damping"] == 0.25
+    assert instance_options["variable_markov_time"] is False
 
 
 def test_construct_args_renders_variable_markov_min_scale():

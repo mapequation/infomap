@@ -6,6 +6,7 @@ import weakref
 
 import pytest
 from infomap import Infomap, NetworkParseError, Result, __version__, datasets, run
+from infomap._bindings import InfomapWrapper
 from infomap._options import LEGACY_SURFACE_WARNING
 
 
@@ -32,18 +33,23 @@ def test_get_node_data_single_traversal_matches_get_modules():
 
 @pytest.mark.fast
 def test_finished_engine_is_freed_by_reference_counting():
-    # A worker running many short runs grew by a network per run while the
-    # engine and its Result referred to each other strongly: only a full
-    # cyclic collection freed them (#1465). The Result owns the engine; nothing else
-    # may keep it alive.
+    # A worker running many short runs grows by a network per run if only a full
+    # cyclic collection can free them.
     gc.disable()
     try:
         im = _two_triangles()
         result = im.run()
-        engine = weakref.ref(im)
+        instance, engine = weakref.ref(im), weakref.ref(result._core)
         del im
+        assert instance() is None
         assert engine() is not None, "the Result reads the engine's result tree"
         del result
+        assert engine() is None
+
+        # The next run frees an earlier one that nobody holds
+        im = _two_triangles()
+        engine = weakref.ref(im.run()._core)
+        im.run()
         assert engine() is None
 
         result = run([(0, 1), (1, 2), (2, 0), (2, 3)], silent=True)
@@ -94,13 +100,13 @@ def test_effective_num_modules_is_computed_lazily(monkeypatch, example_network_p
     calls: list[int] = []
     im = Infomap(silent=True, seed=1, num_trials=2)
     im.read_file(str(example_network_path("ninetriangles.net")))
-    original = im._core.getEffectiveNumModules
+    original = InfomapWrapper.getEffectiveNumModules
 
-    def counting(level):
+    def counting(engine, level):
         calls.append(level)
-        return original(level)
+        return original(engine, level)
 
-    monkeypatch.setattr(im._core, "getEffectiveNumModules", counting, raising=False)
+    monkeypatch.setattr(InfomapWrapper, "getEffectiveNumModules", counting)
 
     result = im.run()
 
@@ -287,15 +293,13 @@ def test_state_name_falls_back_to_physical_name_for_first_order(example_network_
 
 
 @pytest.mark.fast
-def test_stale_result_keeps_its_partition_but_stops_walking_the_engine():
+def test_result_of_an_earlier_run_still_answers():
     pytest.importorskip("pandas")
     im = _two_triangles()
     first = im.run()
     first_codelength = first.codelength
     first_modules = im.get_modules()
 
-    # Re-run: the C++ tree is rebuilt. The first Result kept its own node
-    # tables, so its partition still answers ...
     second = im.run()
     assert second is not first
 
@@ -305,36 +309,12 @@ def test_stale_result_keeps_its_partition_but_stops_walking_the_engine():
         first_modules
     )
 
-    # ... while a walk over the engine must raise instead of reading the
-    # rebuilt tree.
-    with pytest.raises(RuntimeError, match="stale Result"):
-        list(first.tree())
-    with pytest.raises(RuntimeError, match="stale Result"):
-        list(first.leaf_modules())
-
-    # Eager scalars captured at run() time stay valid on the stale Result.
+    assert len(list(first.tree())) == len(list(second.tree()))
+    assert len(list(first.leaf_modules())) == first.num_leaf_modules
     assert first.codelength == first_codelength
 
     # The current Result still works.
     assert second.modules() == im.get_modules()
-
-
-@pytest.mark.fast
-def test_stale_result_raises_when_iterator_acquired_before_rerun():
-    # tree()/leaf_modules() hand back live engine iterators. Acquiring one and
-    # *then* re-running must raise on consumption -- the guard fires before each
-    # step, not only at call time -- rather than walking a rebuilt C++ tree.
-    im = _two_triangles()
-    first = im.run()
-    tree_it = first.tree()
-    leaf_it = first.leaf_modules()
-
-    im.run()  # rebuilds the C++ tree
-
-    with pytest.raises(RuntimeError, match="stale Result"):
-        list(tree_it)
-    with pytest.raises(RuntimeError, match="stale Result"):
-        list(leaf_it)
 
 
 @pytest.mark.fast
@@ -361,25 +341,16 @@ def test_result_node_data_is_cached_per_level_states():
 
 
 @pytest.mark.fast
-def test_stale_result_raises_on_links_acquired_before_rerun():
-    im = _two_triangles()
-    first = im.run()
-    links = first.links(data="flow")  # acquire before rerun
-    im.run()
-    with pytest.raises(RuntimeError, match="stale Result"):
-        list(links)
-
-
-@pytest.mark.fast
-def test_directed_is_an_eager_snapshot_and_export_guards():
+def test_export_refuses_a_network_that_has_changed():
     pytest.importorskip("networkx")
     import infomap
 
     im = _two_triangles()
     first = im.run()
     assert isinstance(first._summary["directed"], bool)  # captured eagerly in __init__
-    assert infomap.to_networkx(first).number_of_nodes() > 0
-    im.run()  # rerun -> export of the stale Result must raise, not read the engine
+    im.run()
+    assert infomap.to_networkx(first).number_of_edges() == first.num_links
+    im.add_link(1, 7)
     with pytest.raises(RuntimeError, match="stale Result"):
         infomap.to_networkx(first)
 
@@ -600,21 +571,10 @@ def test_infomap_backed_result_renders_html_card():
 
 
 @pytest.mark.fast
-def test_network_backed_result_html_declines_without_crashing():
-    # datasets return a Network, so this Result is Network-backed; the rich card
-    # is engine-specific, so _repr_html_ declines (None) and the notebook falls
-    # back to the text repr instead of raising 'Network has no attribute summary'.
+def test_network_backed_result_has_the_html_card():
     result = run(datasets.two_triangles(), seed=1)
-    assert result._repr_html_() is None
+    assert "Top-module flow" in result._repr_html_()
     assert repr(result).startswith("Result(")
-
-
-@pytest.mark.fast
-def test_stale_result_html_declines():
-    im = _two_triangles()
-    first = im.run()
-    im.run()  # re-run makes `first` stale
-    assert first._repr_html_() is None
 
 
 def test_result_provenance_records_seed_config_and_input(example_network_path):

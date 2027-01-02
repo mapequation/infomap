@@ -71,12 +71,7 @@ The Python API is quiet by default. Call `infomap.enable_log()` once to route th
 engine log through the standard `logging` module
 (`infomap.enable_log(logging.DEBUG)` for more detail), and `infomap.disable_log()`
 to stop. Prefer this over the legacy `silent` keyword, which is deprecated
-and leaves the API in 3.0. One caveat: `enable_log()` covers the `Infomap` class
-and `infomap.run(...)` on an edge list, graph, or file path. But a pre-built
-`Network` (including the bundled {mod}`infomap.datasets`) runs silently for its
-whole lifetime, so `enable_log()` does not capture its run (a `UserWarning` says
-as much). For those, run through `Infomap(...)` or pass the raw input to
-`infomap.run`. See
+and leaves the API in 3.0. See
 {doc}`Running Infomap and tuning options <working-with-infomap/running-and-options>`.
 
 ### What does `infomap.find_communities` return, and how does it differ from `infomap.run`?
@@ -104,14 +99,13 @@ with ProcessPoolExecutor() as pool:
     results = list(pool.map(cluster, range(1, 9)))
 ```
 
-A `Result` also keeps its partition when the network it came from runs again, so
-a sweep can reuse one `Network` and compare the results afterwards.
+The partition is all there: the scalars, `modules()`, `multilevel_modules()`,
+`nodes()`, and `to_dataframe()`. The engine is not, so `tree()`, `links()`, the
+file writers, and the graph exports raise `StaleResultError`. Call those in the
+process that ran it.
 
-In both cases the partition is all there: the scalars, `modules()`,
-`multilevel_modules()`, `nodes()`, and `to_dataframe()`. The engine is not, so
-`tree()`, `links()`, the file writers, and the graph exports raise
-`StaleResultError`. Call those on the `Result` of the latest run, in the process
-that ran it. Processes are the way to run in parallel: threads take turns,
+In one process, a sweep can reuse one `Network` and compare the results
+afterwards: each `Result` stays as it was when the network runs again. Processes are the way to run in parallel: threads take turns,
 because a run holds the interpreter lock.
 
 ## Results and determinism

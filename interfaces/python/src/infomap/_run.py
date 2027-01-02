@@ -206,7 +206,7 @@ def _warn_inert_output_options(
         )
 
 
-def _warn_links_not_left_out(options: Any, core: Any) -> None:
+def _warn_links_not_left_out(options: Any, network: Any) -> None:
     """Warn when the run asks to leave out links that the network already has.
 
     ``weight_threshold`` and ``no_self_links`` act as a link is added. Given to
@@ -217,7 +217,7 @@ def _warn_links_not_left_out(options: Any, core: Any) -> None:
         ("weight_threshold", options.weight_threshold or 0.0, False),
         ("no_self_links", 0.0, bool(options.no_self_links)),
     ):
-        if (threshold or no_self_links) and core.haveLinksThatAreLeftOutBy(
+        if (threshold or no_self_links) and network.haveLinksThatAreLeftOutBy(
             threshold, no_self_links
         ):
             warnings.warn(
@@ -869,7 +869,7 @@ def run(
         # A flow model from options or raw args states the direction already;
         # without one the adapter warns that it reads the edges as directed.
         im._add_edge_index_impl(
-            input, directed=True if im._core.flowModelIsSet() else None
+            input, directed=True if im._input.flowModelIsSet() else None
         )
         return run_built(im)
 

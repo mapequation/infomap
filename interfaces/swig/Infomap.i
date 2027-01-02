@@ -68,7 +68,9 @@ namespace infomap {
 
 class InfomapWrapper {
 public:
+#ifdef SWIGR
   InfomapWrapper(const std::string& flags);
+#endif
 
   Network& network();
 
@@ -109,10 +111,6 @@ public:
   // Runs on a network that the caller keeps alive
   InfomapWrapper(const std::string& flags, Network& network);
 
-  std::vector<unsigned int> getInitialPartitionLayerIds() const;
-  std::vector<unsigned int> getInitialPartitionNodeIds() const;
-  std::vector<unsigned int> getInitialPartitionModuleIds() const;
-
   bool haveModules() const;
   double getMetaCodelength(bool unweighted = false) const;
   double getEffectiveNumModules(int level);
@@ -132,9 +130,8 @@ public:
     bool haveStateInput() { return $self->getConfig().stateInput; }
     bool haveMultilayerInput() { return $self->getConfig().multilayerInput; }
     bool isMultilayerNetwork() { return $self->getConfig().isMultilayerNetwork(); }
-    bool flowModelIsSet() { return $self->getConfig().flowModelIsSet; }
-
-    bool haveLinksThatAreLeftOutBy(double weightThreshold, bool noSelfLinks) { return $self->network().haveLinksThatAreLeftOutBy(weightThreshold, noSelfLinks); }
+    // Whether the network is as it was in the run
+    bool haveNetworkOfRun() { return $self->flow().isOf($self->network()); }
 
     // For the tests: no option sets it
     void _setClusterDataIsHard(bool value) { $self->getConfig().clusterDataIsHard = value; }
