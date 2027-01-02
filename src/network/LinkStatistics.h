@@ -14,7 +14,7 @@
 
 namespace infomap {
 
-class StateNetwork;
+class Network;
 
 // Of the links of each node, by node index, except the one to itself
 struct LinkStatistics {
@@ -23,7 +23,7 @@ struct LinkStatistics {
   std::vector<double> entropy; // Of the weights, of the links in both directions if undirected
 };
 
-LinkStatistics calcLinkStatistics(const StateNetwork& network, bool isUndirected);
+LinkStatistics calcLinkStatistics(const Network& network, bool isUndirected);
 
 } // namespace infomap
 

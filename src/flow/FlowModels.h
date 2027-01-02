@@ -13,7 +13,7 @@
 namespace infomap {
 
 struct Config;
-class StateNetwork;
+class Network;
 
 namespace flow {
 
@@ -25,25 +25,25 @@ namespace flow {
   void calcUndirectedFlow(FlowWorkspace&);
   void calcDirdirFlow(FlowWorkspace&, const Config&);
   void calcRawdirFlow(FlowWorkspace&);
-  void usePrecomputedFlow(FlowWorkspace&, const StateNetwork&);
+  void usePrecomputedFlow(FlowWorkspace&, const Network&);
 
-  void calcDirectedFlow(FlowWorkspace&, const StateNetwork&, const Config&);
+  void calcDirectedFlow(FlowWorkspace&, const Network&, const Config&);
   // For links in factored form (ImplicitLinks), which are not listed
-  void calcDirectedImplicitFlow(FlowWorkspace&, const StateNetwork&, const Config&);
+  void calcDirectedImplicitFlow(FlowWorkspace&, const Network&, const Config&);
 
-  void calcDirectedRegularizedFlow(FlowWorkspace&, const StateNetwork&, const Config&);
-  void calcUndirectedRegularizedFlow(FlowWorkspace&, const StateNetwork&, const Config&);
-  void calcDirectedRegularizedMemoryFlow(FlowWorkspace&, const StateNetwork&, const Config&);
+  void calcDirectedRegularizedFlow(FlowWorkspace&, const Network&, const Config&);
+  void calcUndirectedRegularizedFlow(FlowWorkspace&, const Network&, const Config&);
+  void calcDirectedRegularizedMemoryFlow(FlowWorkspace&, const Network&, const Config&);
   // Throws if this build is without the feature
-  void calcDirectedRegularizedMultilayerFlow(FlowWorkspace&, const StateNetwork&, const Config&);
+  void calcDirectedRegularizedMultilayerFlow(FlowWorkspace&, const Network&, const Config&);
 
   // The walk of --multilayer-relax-to-self
-  void calcDirectedRelaxToSelfFlow(FlowWorkspace&, const StateNetwork&, const Config&);
+  void calcDirectedRelaxToSelfFlow(FlowWorkspace&, const Network&, const Config&);
   // Then puts the flow that crosses to another layer on the links that it goes on along there
-  void relayInterLayerFlow(FlowWorkspace&, const StateNetwork&);
+  void relayInterLayerFlow(FlowWorkspace&, const Network&);
 
   // The walk of --bipartite-teleportation
-  void calcDirectedBipartiteFlow(FlowWorkspace&, const StateNetwork&, const Config&);
+  void calcDirectedBipartiteFlow(FlowWorkspace&, const Network&, const Config&);
   // After any model on a bipartite network: moves the flow of the feature nodes to the ordinary
   // nodes. False if they keep it.
   bool adjustBipartiteFlow(FlowWorkspace&, const Config&);

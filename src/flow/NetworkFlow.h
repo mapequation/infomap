@@ -12,7 +12,7 @@
 
 #include "../network/ImplicitLinks.h"
 #include "../network/MemoryTeleportation.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -58,7 +58,7 @@ struct NetworkFlow {
 
   // By node index. Empty if there is no flow.
   std::vector<Node> nodes;
-  // In the order of StateNetwork::forEachLink(). Empty if the links are in factored form.
+  // In the order of Network::forEachLink(). Empty if the links are in factored form.
   std::vector<double> links;
   // For links in factored form. The search reads it also when the rest of the flow is gone.
   std::shared_ptr<const ImplicitLinks::FlowScales> factoredLinks;
@@ -78,18 +78,18 @@ struct NetworkFlow {
 
   FlowConvergence convergence;
 
-  // See StateNetwork::revision()
-  const StateNetwork* network = nullptr;
+  // See Network::revision()
+  const Network* network = nullptr;
   unsigned long networkRevision = 0;
 
   // False if the network has been edited since, so that the values are not of its nodes and links
-  bool isOf(const StateNetwork& other) const { return network == &other && networkRevision == other.revision(); }
+  bool isOf(const Network& other) const { return network == &other && networkRevision == other.revision(); }
 
   Node node(std::size_t index) const { return nodes.empty() ? Node() : nodes[index]; }
 
-  // fn(srcIndex, targetIndex, weight, flow), in the order of StateNetwork::forEachLink()
+  // fn(srcIndex, targetIndex, weight, flow), in the order of Network::forEachLink()
   template <typename Fn>
-  void forEachLink(const StateNetwork& of, Fn&& fn) const
+  void forEachLink(const Network& of, Fn&& fn) const
   {
     if (factoredLinks) {
       const ImplicitLinks& factored = of.implicitLinks();
@@ -107,7 +107,7 @@ struct NetworkFlow {
 
   // fn(srcIndex, targetIndex, flow) in the same order, also when the weights are released
   template <typename Fn>
-  void forEachLinkFlow(const StateNetwork& of, Fn&& fn) const
+  void forEachLinkFlow(const Network& of, Fn&& fn) const
   {
     if (factoredLinks) {
       forEachLink(of, [&](unsigned int s, unsigned int t, double, double flow) { fn(s, t, flow); });
@@ -132,7 +132,7 @@ struct NetworkFlow {
   }
   // fn(srcIndex, targetIndex, codedFlow), in the same order
   template <typename Fn>
-  void forEachCodedLink(const StateNetwork& of, Fn&& fn) const
+  void forEachCodedLink(const Network& of, Fn&& fn) const
   {
     forEachLinkFlow(of, [&](unsigned int source, unsigned int target, double flow) {
       fn(source, target, codedLinkFlow(source, target, flow));

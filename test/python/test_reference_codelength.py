@@ -69,7 +69,18 @@ HIGHER_ORDER = [
 ]
 
 
+# What the fixture adds to the options of every run
+ENGINE = {"columnar": False}
+
+
+@pytest.fixture(autouse=True, params=[False, True], ids=["tree-search", "columnar"])
+def _each_engine(request, monkeypatch):
+    """Run every test with the default search and with the columnar one."""
+    monkeypatch.setitem(ENGINE, "columnar", request.param)
+
+
 def _run(network, **options):
+    options.update(ENGINE)
     options.setdefault("silent", True)
     options.setdefault("num_trials", 3)
     options.setdefault("seed", 7)

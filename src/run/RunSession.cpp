@@ -31,6 +31,7 @@
 #include "../utils/OpenMpScopes.h"
 #include "../utils/Stopwatch.h"
 #include "../utils/convert.h"
+#include "../utils/format.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -78,11 +79,8 @@ namespace {
 #ifdef _OPENMP
   void logParallelTrials(unsigned int numWorkers, unsigned int numThreads)
   {
-    Console console;
-    Log() << "\n"
-          << console.dim() << "  Parallel trials: " << numWorkers << " workers from "
-          << numThreads << " OpenMP threads (memory scales with workers; inner parallelization off)"
-          << console.reset() << "\n";
+    const Console::Style style = Console::style();
+    Log::print(0, "\n{}  Parallel trials: {} workers from {} OpenMP threads (memory scales with workers; inner parallelization off){}\n", style.dim, numWorkers, numThreads, style.reset);
   }
 #endif
 
@@ -509,20 +507,12 @@ void RunSession::searchPartition(PartitionSearch& search, TrialSearch& trialSear
 
 void RunSession::logTrialStart(unsigned int trialIndex) const
 {
-  Console console;
-  Log() << "\n"
-        << console.cyan() << "Trial " << (trialIndex + 1) << "/" << m_config.numTrials << console.reset()
-        << console.dim() << " started " << Date() << console.reset() << "\n";
+  Console::started(fmt::format(FMT_STRING("Trial {}/{}"), trialIndex + 1, m_config.numTrials), Date());
 }
 
 void RunSession::logTrialResult(unsigned int trialIndex, double seconds) const
 {
-  Console console;
-  Log() << "\n"
-        << console.green() << "Done" << console.reset()
-        << " trial " << (trialIndex + 1) << "/" << m_config.numTrials
-        << " in " << seconds << "s"
-        << " | codelength " << text::toPrecision(m_search.tree().getHierarchicalCodelength()) << "\n";
+  Console::done(fmt::format(FMT_STRING("trial {}/{}"), trialIndex + 1, m_config.numTrials), seconds, m_search.tree().getHierarchicalCodelength());
 }
 
 void RunSession::restoreBestTrial(const RunResult& result)

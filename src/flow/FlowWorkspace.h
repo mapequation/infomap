@@ -14,7 +14,7 @@
 #include "FlowLinks.h"
 #include "NetworkFlow.h"
 #include "../network/ImplicitLinks.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include <limits>
 #include <memory>
 #include <string>
@@ -32,16 +32,16 @@ namespace flow {
    */
   struct FlowWorkspace {
     // Without links, which readLinks() adds. A network in factored form goes without them.
-    explicit FlowWorkspace(const StateNetwork&);
+    explicit FlowWorkspace(const Network&);
 
     // Orders the nodes, reads the links in that order and finds the dangling nodes
-    void readLinks(const StateNetwork&, const Config&);
+    void readLinks(const Network&, const Config&);
 
     // The physical node of each node, by position in the vectors below
-    std::vector<unsigned int> physicalIds(const StateNetwork&) const;
+    std::vector<unsigned int> physicalIds(const Network&) const;
 
     // Let the teleportation land on the nodes by their weight
-    void teleportToNodeWeights(const StateNetwork&);
+    void teleportToNodeWeights(const Network&);
     void describeTeleportation(const Config&);
 
     // Begin a step of a power iteration: make next the flow that teleports into each node, which is
@@ -102,9 +102,9 @@ namespace flow {
     FlowConvergence convergence;
 
   private:
-    void orderNodes(const StateNetwork&, const Config&);
-    void addLinks(const StateNetwork&, const Config&);
-    void findDanglingNodes(const StateNetwork&, const Config&);
+    void orderNodes(const Network&, const Config&);
+    void addLinks(const Network&, const Config&);
+    void findDanglingNodes(const Network&, const Config&);
   };
 
 } // namespace flow

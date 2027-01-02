@@ -28,7 +28,7 @@ namespace flow {
   namespace {
 
     // Without weights in the file, every node has the default weight
-    void requireNodeFlowInFile(const StateNetwork& network)
+    void requireNodeFlowInFile(const Network& network)
     {
       if (!network.haveFileInput())
         return;
@@ -39,11 +39,11 @@ namespace flow {
     }
 
     // Returns the sum
-    double readNodeFlow(FlowWorkspace& data, const StateNetwork& network)
+    double readNodeFlow(FlowWorkspace& data, const Network& network)
     {
       double sumFlow = 0.0;
       data.nodeFlow.assign(data.numNodes, 0.0);
-      data.forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
+      data.forEachNode(network.nodes(), [&](const StateNode& node, unsigned int nodeIndex) {
         data.nodeFlow[nodeIndex] = node.weight;
         sumFlow += node.weight;
       });
@@ -53,7 +53,7 @@ namespace flow {
     void warnAboutNodeFlowSum(double sumFlow, const FlowWorkspace& data)
     {
       const bool haveDefaultWeights = infomath::isEqual(sumFlow, data.numNodes) && infomath::isEqual(data.nodeFlow[0], 1);
-      Log() << "\n";
+      Log::write(0, "\n");
       if (haveDefaultWeights)
         Console::warn(0, "Node flow sums to the number of nodes; was node flow provided, or are default node weights being used? Normalizing.");
       else
@@ -114,7 +114,7 @@ namespace flow {
     }
   }
 
-  void usePrecomputedFlow(FlowWorkspace& data, const StateNetwork& network)
+  void usePrecomputedFlow(FlowWorkspace& data, const Network& network)
   {
     data.method = "precomputed directed flow";
     data.notes.push_back(fmt::format(FMT_STRING("Total link flow {:g}"), data.sumLinkWeight));

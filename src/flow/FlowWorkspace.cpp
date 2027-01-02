@@ -25,7 +25,7 @@ namespace flow {
 
     // Gives the dangling nodes the first positions, to optimize the calculation of the dangling
     // rank. Returns the number of them.
-    unsigned int orderDanglingFirst(const StateNetwork& network, std::vector<unsigned int>& nodeIndices)
+    unsigned int orderDanglingFirst(const Network& network, std::vector<unsigned int>& nodeIndices)
     {
       const auto numNodes = static_cast<unsigned int>(nodeIndices.size());
       unsigned int numDangling = 0;
@@ -41,7 +41,7 @@ namespace flow {
     }
 
     // Of a bipartite network
-    bool isFeature(const StateNetwork& network, unsigned int node)
+    bool isFeature(const Network& network, unsigned int node)
     {
       return network.nodeId(node) >= network.bipartiteStartId();
     }
@@ -49,13 +49,13 @@ namespace flow {
     // The nodes are in id order, so the index of the first feature is the number of nodes with a
     // smaller id. Looking the start id up instead gave index 0 when no node has that
     // exact id, which made every node a feature node.
-    unsigned int firstFeatureIndex(const StateNetwork& network)
+    unsigned int firstFeatureIndex(const Network& network)
     {
       const auto& nodes = network.nodes();
       return static_cast<unsigned int>(std::distance(nodes.begin(), nodes.lower_bound(network.bipartiteStartId())));
     }
 
-    unsigned int countLinksFromPrimaryNodes(const StateNetwork& network)
+    unsigned int countLinksFromPrimaryNodes(const Network& network)
     {
       unsigned int numLinks = 0;
       for (unsigned int node = 0; node < network.numNodes(); ++node) {
@@ -68,7 +68,7 @@ namespace flow {
     // The parser checks this for the *Bipartite section only, so links from a *Links
     // section or the API are unchecked. A link inside one side breaks the flow
     // models, which take every link to cross.
-    [[noreturn]] void refuseLinkWithinSide(const StateNetwork& network, unsigned int source, unsigned int target)
+    [[noreturn]] void refuseLinkWithinSide(const Network& network, unsigned int source, unsigned int target)
     {
       throw InfomapError(ExitCode::InputError,
                          fmt::format(FMT_STRING("Link {} -> {} does not cross bipartite start id {}. In a bipartite network every "
@@ -80,7 +80,7 @@ namespace flow {
 
   } // namespace
 
-  FlowWorkspace::FlowWorkspace(const StateNetwork& network)
+  FlowWorkspace::FlowWorkspace(const Network& network)
       : numNodes(network.numNodes()),
         nodeFlow(numNodes, 0.0),
         nodeTeleportWeights(numNodes, 0.0),
@@ -89,14 +89,14 @@ namespace flow {
   {
   }
 
-  void FlowWorkspace::readLinks(const StateNetwork& network, const Config& config)
+  void FlowWorkspace::readLinks(const Network& network, const Config& config)
   {
     orderNodes(network, config);
     addLinks(network, config);
     findDanglingNodes(network, config);
   }
 
-  void FlowWorkspace::orderNodes(const StateNetwork& network, const Config& config)
+  void FlowWorkspace::orderNodes(const Network& network, const Config& config)
   {
     nodeIndices.resize(numNodes);
     if (config.flowModel == FlowModel::directed && !network.isBipartite())
@@ -108,7 +108,7 @@ namespace flow {
       bipartiteStartIndex = firstFeatureIndex(network);
   }
 
-  void FlowWorkspace::addLinks(const StateNetwork& network, const Config& config)
+  void FlowWorkspace::addLinks(const Network& network, const Config& config)
   {
     const bool isBipartite = network.isBipartite();
     if (isBipartite)
@@ -154,7 +154,7 @@ namespace flow {
     normalize(nodeFlow, sumWeightedDegree);
   }
 
-  void FlowWorkspace::findDanglingNodes(const StateNetwork& network, const Config& config)
+  void FlowWorkspace::findDanglingNodes(const Network& network, const Config& config)
   {
     // The directed model normally finds the dangling nodes as a prefix of nodeFlow,
     // having ordered them first above. Bipartite input keeps the network's node order,
@@ -170,18 +170,18 @@ namespace flow {
     }
   }
 
-  std::vector<unsigned int> FlowWorkspace::physicalIds(const StateNetwork& network) const
+  std::vector<unsigned int> FlowWorkspace::physicalIds(const Network& network) const
   {
     std::vector<unsigned int> physId(numNodes, 0);
-    forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) { physId[nodeIndex] = node.physicalId; });
+    forEachNode(network.nodes(), [&](const StateNode& node, unsigned int nodeIndex) { physId[nodeIndex] = node.physicalId; });
     return physId;
   }
 
-  void FlowWorkspace::teleportToNodeWeights(const StateNetwork& network)
+  void FlowWorkspace::teleportToNodeWeights(const Network& network)
   {
     double sumNodeWeights = 0.0;
 
-    forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
+    forEachNode(network.nodes(), [&](const StateNode& node, unsigned int nodeIndex) {
       nodeTeleportWeights[nodeIndex] = node.weight;
       sumNodeWeights += node.weight;
     });

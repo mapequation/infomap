@@ -14,7 +14,7 @@
 #include "../ModuleTree.h"
 #include "../../config/Config.h"
 #include "../../flow/NetworkFlow.h"
-#include "../../network/StateNetwork.h"
+#include "../../network/Network.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -62,7 +62,7 @@ namespace {
 
   // With regularized multilayer flow the walker teleports within its layer. Then every node gets
   // its layer, also one that does not teleport: its module is still charged for teleporting to it.
-  void addLayerTeleportation(ColumnarLevel& leaves, const StateNetwork& network, const NetworkFlow& flow)
+  void addLayerTeleportation(ColumnarLevel& leaves, const Network& network, const NetworkFlow& flow)
   {
     const auto& nodes = network.nodes();
     const bool teleports = std::any_of(flow.nodes.begin(), flow.nodes.end(), [](const auto& node) { return node.teleportFlow > 0; });
@@ -82,7 +82,7 @@ namespace {
     }
   }
 
-  void addLinks(ColumnarLevel& leaves, const StateNetwork& network, const NetworkFlow& flow)
+  void addLinks(ColumnarLevel& leaves, const Network& network, const NetworkFlow& flow)
   {
     const std::size_t numNodes = network.numNodes();
     leaves.outStart.assign(numNodes + 1, 0);
@@ -161,7 +161,7 @@ namespace {
 
 } // namespace
 
-ColumnarLevel makeColumnarLeafLevel(const StateNetwork& network, const NetworkFlow& flow, const Config& config)
+ColumnarLevel makeColumnarLeafLevel(const Network& network, const NetworkFlow& flow, const Config& config)
 {
   ColumnarLevel leaves;
   leaves.n = static_cast<int>(network.numNodes());

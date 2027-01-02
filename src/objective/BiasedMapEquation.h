@@ -20,7 +20,7 @@ namespace infomap {
 
 struct Config;
 class InfoNode;
-class StateNetwork;
+class Network;
 
 // The map equation with a cost for missing a preferred number of modules, and a correction
 // for the entropy bias of a small sample. Both are off by default, which leaves the plain one.
@@ -97,7 +97,7 @@ public:
 
   void setSampleSize(double size) override { m_totalDegree = size; }
 
-  void setNetworkProperties(const StateNetwork& network) override;
+  void setNetworkProperties(const Network& network) override;
 
   // A module codebook has a free parameter per node it holds, so the modules of a sub- or
   // super-network hold only its own nodes. With the count of the whole network, such a search

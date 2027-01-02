@@ -11,6 +11,10 @@
 #' `num_top_modules`, ...) or use [as.data.frame()] for a tidy
 #' node-level frame.
 #'
+#' An `Infomap` object works only in the R process that created it. After
+#' `saveRDS()` and `readRDS()`, or in a parallel worker, its methods stop with
+#' an error. Save the results instead, such as `as.data.frame(im)`.
+#'
 #' Returned objects have R6 class `"Infomap"`; the underlying
 #' R6ClassGenerator is also exported as `InfomapClass` for advanced use
 #' (subclassing, method introspection).

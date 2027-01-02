@@ -63,11 +63,7 @@ SuperModules searchSuperModules(PartitionSearch& search, bool onlyLinkedModules,
   if (leaveOutUnlinked && std::count_if(tree.root().begin(), tree.root().end(), isLinked) < 2)
     return eachModuleAlone(tree);
 
-  const bool shouldMuteNestedMainRun = search.isMainSearch() && !Log::isThreadMuted();
-  // Unmutes again if the search throws InterruptionError.
-  Log::ScopedSilentRestore restoreSilent(shouldMuteNestedMainRun);
-  if (shouldMuteNestedMainRun)
-    Log::setSilent(true);
+  const Log::ScopedMute mute;
   const auto superSearch = search.makeSuperSearch(tuneIterationLimit);
   superSearch->initSuperNetwork(tree, leaveOutUnlinked);
   superSearch->run();

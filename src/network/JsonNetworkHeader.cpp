@@ -191,7 +191,7 @@ namespace input {
     return findField(fields, name);
   }
 
-  void JsonNetworkHeader::validate(const NetworkInputOptions& options)
+  void JsonNetworkHeader::validate(bool undirectedLinks)
   {
     if (format != "infomap-network")
       throw std::runtime_error(fmt::format(FMT_STRING("Not an infomap-network document (format = '{}')"), format));
@@ -209,9 +209,9 @@ namespace input {
     // 'directed' is advisory (like *Edges/*Arcs in the text format): the run
     // flag governs the flow model. Multilayer flow handles direction itself.
     if (hasDirected && networkType != JsonNetworkType::Multilayer) {
-      const bool runDirected = !options.undirectedLinks;
+      const bool runDirected = !undirectedLinks;
       if (directed != runDirected) {
-        Log() << "\n";
+        Log::write(0, "\n");
         Console::note(0, "JSON 'directed': {} but links parsed as {}.", directed ? "true" : "false", runDirected ? "directed" : "undirected");
       }
     }

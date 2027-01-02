@@ -1,15 +1,14 @@
 # {fmt} (vendored, header-only subset)
 
-Vendored subset of [{fmt}](https://github.com/fmtlib/fmt) **11.2.0**.
+Vendored subset of [{fmt}](https://github.com/fmtlib/fmt) **12.2.1**.
 
 Only the header-only formatting core is bundled:
 
 - `include/fmt/base.h` — lightweight core (typed-argument machinery,
   `format_string`, `make_format_args`, `formatter`). This is the header
   `src/utils/format_core.h` exposes to widely-included headers like
-  `utils/Log.h`. **Note:** since {fmt} 11, the old `fmt/core.h` is only a
-  compatibility shim that includes the full `fmt/format.h`, so it is *not*
-  vendored — `format_core.h` includes `fmt/base.h` directly to stay lightweight.
+  `utils/Log.h`. `fmt/core.h` is only a compatibility header that includes
+  `fmt/base.h`, so it is *not* vendored.
 - `include/fmt/format.h` — the `fmt::format` renderer.
 - `include/fmt/format-inl.h` — header-only definitions.
 
@@ -34,12 +33,11 @@ strings; never `fmt::print` (it writes to `stdout`, bypassing the
 Re-fetch the three headers and `LICENSE` from the pinned tag:
 
 ```sh
-TAG=11.2.0
+TAG=12.2.1
 base="https://raw.githubusercontent.com/fmtlib/fmt/$TAG/include/fmt"
 for f in base.h format.h format-inl.h; do curl -fsSL "$base/$f" -o include/fmt/$f; done
 curl -fsSL "https://raw.githubusercontent.com/fmtlib/fmt/$TAG/LICENSE" -o LICENSE
 ```
 
-When upgrading, re-verify the subset is iostream-free and check whether
-`fmt/core.h` is still a shim (drop it if so; point `format_core.h` at whatever
-the current lightweight core header is).
+When upgrading, re-verify that the subset is iostream-free and that
+`fmt/base.h` is still the lightweight core header.

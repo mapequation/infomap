@@ -10,9 +10,11 @@
 #ifndef JSON_NETWORK_INPUT_PARSER_H_
 #define JSON_NETWORK_INPUT_PARSER_H_
 
-#include "NetworkInputParser.h"
-
 namespace infomap {
+
+class InputFile;
+class Network;
+
 namespace input {
 
   // Whether the first character that is not blank is '{'
@@ -22,10 +24,10 @@ namespace input {
    * Read a network in the format infomap-network 1.0.
    *
    * The keys of a JSON object can come in any order, so the file is read twice: first the fields at
-   * the root, which tell the type of the network, and then the nodes, states and edges. These go to
-   * the sink one at a time, and the document is never held in memory.
+   * the root, which tell the type of the network, and then the nodes, states and edges. These are
+   * added to the network one at a time, and the document is never held in memory.
    */
-  void parseJsonNetworkInput(InputFile& file, NetworkSink& sink, const NetworkInputOptions& options);
+  void parseJsonNetworkInput(InputFile& file, Network& network);
 
 } // namespace input
 } // namespace infomap

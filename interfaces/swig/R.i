@@ -48,6 +48,21 @@ bool flagsSetFlowModel(const std::string& flags) { return Config(flags).flowMode
 }
 %}
 
+// R writes no external pointer to a file or to another process, and reads it
+// back as null, along with the tag that SWIG_ConvertPtr looks the type up in.
+// So an Infomap object from readRDS() has no engine, and each method says so
+// before the conversion.
+%typemap(in, noblock=1) SWIGTYPE *self (void *argp = 0, int res = 0) {
+  if (!R_ExternalPtrAddr($input)) {
+    SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+  }
+  res = SWIG_ConvertPtr($input, &argp,$descriptor, $disown | %convertptr_flags);
+  if (!SWIG_IsOK(res)) {
+    %argument_fail(res, "$type", $symname, $argnum);
+  }
+  $1 = %reinterpret_cast(argp, $ltype);
+}
+
 // Route Infomap log output through Rprintf/REprintf so the
 // optimizer's progress text appears in the R console (and obeys R's
 // output buffering / sink redirection) instead of going to a null sink.

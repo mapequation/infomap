@@ -14,7 +14,7 @@ namespace infomap {
 
 struct Config;
 struct NetworkFlow;
-class StateNetwork;
+class Network;
 
 namespace flow {
 
@@ -22,7 +22,7 @@ namespace flow {
 
   // Gives the flow in the order of the nodes and links of the network, with what enters and exits
   // each node, and tells the user how it was worked out
-  NetworkFlow makeNetworkFlow(const FlowWorkspace&, const StateNetwork&, const Config&);
+  NetworkFlow makeNetworkFlow(const FlowWorkspace&, const Network&, const Config&);
 
 } // namespace flow
 } // namespace infomap

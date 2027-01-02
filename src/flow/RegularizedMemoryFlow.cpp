@@ -14,7 +14,7 @@
 #include "LinkWeightPerNode.h"
 #include "../config/Config.h"
 #include "../network/MemoryTeleportation.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 
 #include <algorithm>
 #include <cmath>
@@ -44,7 +44,7 @@ namespace flow {
      */
     class MemoryPrior {
     public:
-      MemoryPrior(const FlowWorkspace& data, const StateNetwork& network, const Config& config)
+      MemoryPrior(const FlowWorkspace& data, const Network& network, const Config& config)
           : m_physicalNode(data.numNodes)
       {
         std::map<unsigned int, unsigned int> indexOf;
@@ -53,7 +53,7 @@ namespace flow {
         for (auto& index : indexOf)
           index.second = m_numPhysicalNodes++;
         m_numStates.assign(m_numPhysicalNodes, 0);
-        data.forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int state) {
+        data.forEachNode(network.nodes(), [&](const StateNode& node, unsigned int state) {
           m_physicalNode[state] = indexOf.at(node.physicalId);
           ++m_numStates[m_physicalNode[state]];
         });
@@ -252,7 +252,7 @@ namespace flow {
 
   } // namespace
 
-  void calcDirectedRegularizedMemoryFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
+  void calcDirectedRegularizedMemoryFlow(FlowWorkspace& data, const Network& network, const Config& config)
   {
     data.method = "directed regularized flow with memory";
     data.teleportation = "recorded, Bayesian prior to the states that remember the last node";
