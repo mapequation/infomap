@@ -12,7 +12,7 @@
 
 #include "CsrLinks.h"
 #include "LayerNodes.h"
-#include "StateNetwork.h"
+#include "StateNode.h"
 
 #include <string>
 
@@ -34,7 +34,7 @@ namespace input {
   // --- What the rows of a file mean for the network, in the text formats and in JSON ---
 
   // Of several rows for a state node, the first one counts
-  void addStateNode(Network& network, const StateNetwork::StateNode& node, bool hasWeight);
+  void addStateNode(Network& network, const StateNode& node, bool hasWeight);
 
   // `row` is for the error if the link does not go between the two kinds of nodes
   void addBipartiteLink(Network& network, const LinkTriple& link, const std::string& row);

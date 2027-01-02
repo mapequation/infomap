@@ -16,7 +16,7 @@
 
 namespace infomap {
 
-class StateNetwork;
+class Network;
 
 // The terms that an option adds to the map equation, in bits. Both engines have them: the objectives
 // that the optimizer moves nodes with, and the corrections of the columnar search. A partition has to
@@ -31,7 +31,7 @@ inline double preferredModulesCost(int numTopModules, int preferredNumModules)
 
 // --entropy-corrected: the sample size of the network. It is the weighted total degree, but at least
 // the unweighted one, as the correction is derived from discrete counts.
-double entropyBiasSampleSize(const StateNetwork& network);
+double entropyBiasSampleSize(const Network& network);
 
 /**
  * --entropy-corrected: the cost of a free parameter, of which a codebook has one less than it has

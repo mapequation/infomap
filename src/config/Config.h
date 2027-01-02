@@ -152,7 +152,7 @@ struct Config {
   static constexpr unsigned int convergeDefaultMaxTrials = 50; // cap used when --converge is set without an explicit -N (~3.5x headroom over worst observed)
   // Largest --matchable-multilayer-ids value whose state id still fits 32 bits: the
   // id is `physId << (ceil(log2(N)) + 1) | layerId`, so N above 2^30 makes the shift
-  // count 32 or more, which is undefined behaviour. Shared with StateNetwork, which
+  // count 32 or more, which is undefined behaviour. Shared with Network, which
   // reports the same bound when it rejects the shift.
   static constexpr unsigned int maxMatchableMultilayerIds = 1u << 30;
   double minimumCodelengthImprovement = 1e-10;

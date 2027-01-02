@@ -14,7 +14,7 @@
 #include "../utils/Console.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../config/Config.h"
 
 #include <cstddef>
@@ -25,7 +25,7 @@ namespace flow {
 
   namespace {
 
-    void addLinkFlow(NetworkFlow& flow, const FlowWorkspace& data, const StateNetwork& network)
+    void addLinkFlow(NetworkFlow& flow, const FlowWorkspace& data, const Network& network)
     {
       if (data.factoredLinkFlow) {
         const ImplicitLinks& links = network.implicitLinks();
@@ -83,7 +83,7 @@ namespace flow {
 
     // What enters and exits each node as a module of its own: the flow on its links, but the one to
     // itself, and the teleportation from and to other nodes
-    void addEnterExitFlow(NetworkFlow& flow, const FlowWorkspace& data, const StateNetwork& network, const Config& config)
+    void addEnterExitFlow(NetworkFlow& flow, const FlowWorkspace& data, const Network& network, const Config& config)
     {
       addTeleportationAcrossNodes(flow, data, config);
 
@@ -124,7 +124,7 @@ namespace flow {
 
   } // namespace
 
-  NetworkFlow makeNetworkFlow(const FlowWorkspace& data, const StateNetwork& network, const Config& config)
+  NetworkFlow makeNetworkFlow(const FlowWorkspace& data, const Network& network, const Config& config)
   {
     NetworkFlow flow;
     flow.network = &network;

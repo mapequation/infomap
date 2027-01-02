@@ -11,7 +11,7 @@
 #include "OutputPlan.h"
 #include "RunMetadata.h"
 #include "../config/Config.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
 #include "../version.h"

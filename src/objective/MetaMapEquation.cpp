@@ -11,7 +11,7 @@
 #include "../config/Config.h"
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../utils/InfomapError.h"
 #include "../utils/convert.h"
 #include "../utils/infomath.h"
@@ -54,7 +54,7 @@ void MetaMapEquation::checkSupported(const Config& config) const
     throw InfomapError(ExitCode::InvalidArguments, "--regularized with multilayer input does not support meta data");
 }
 
-void MetaMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network, const NetworkFlow& /*flow*/)
+void MetaMapEquation::initLeafNodes(InfoNode& root, const Network& network, const NetworkFlow& /*flow*/)
 {
   for (InfoNode& node : root) {
     const auto meta = network.metaData().find(tree().leafIds().stateId(node.number));

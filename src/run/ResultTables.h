@@ -17,7 +17,7 @@
 
 namespace infomap {
 
-class StateNetwork;
+class Network;
 struct NetworkFlow;
 struct PartitionResult;
 
@@ -135,19 +135,19 @@ std::map<unsigned int, unsigned int> modulesByNode(const PartitionResult& result
 std::map<unsigned int, std::vector<unsigned int>> multilevelModulesByNode(const PartitionResult& result, bool states);
 
 // The weight of each link
-std::map<std::pair<unsigned int, unsigned int>, double> linkValues(const StateNetwork& network);
+std::map<std::pair<unsigned int, unsigned int>, double> linkValues(const Network& network);
 
 // The flow of each link
-std::map<std::pair<unsigned int, unsigned int>, double> linkFlows(const StateNetwork& network, const NetworkFlow& flow);
+std::map<std::pair<unsigned int, unsigned int>, double> linkFlows(const Network& network, const NetworkFlow& flow);
 
 // The same as columns, in the same order: by the ids of the source and the target
-LinkColumns linkValueColumns(const StateNetwork& network);
-LinkColumns linkFlowColumns(const StateNetwork& network, const NetworkFlow& flow);
+LinkColumns linkValueColumns(const Network& network);
+LinkColumns linkFlowColumns(const Network& network, const NetworkFlow& flow);
 
-std::vector<LinkResult> linkTable(const StateNetwork& network, const NetworkFlow& flow);
+std::vector<LinkResult> linkTable(const Network& network, const NetworkFlow& flow);
 
 // The state nodes that have a name of their own. The others go by that of their physical node.
-std::map<unsigned int, std::string> stateNodeNames(const StateNetwork& network);
+std::map<unsigned int, std::string> stateNodeNames(const Network& network);
 
 } // namespace infomap
 

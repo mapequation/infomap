@@ -20,7 +20,7 @@
 #include "RunMetadataJson.h"
 #include "../config/Config.h"
 #include "../config/OutputFormats.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../utils/convert.h"
 #include "../version.h"
 
