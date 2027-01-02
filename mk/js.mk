@@ -26,10 +26,7 @@ PRE_WORKER_MODULE := interfaces/js/pre-worker-module.js
 PRE_NODE_MODULE := interfaces/js/pre-node-module.js
 JS_METADATA_DIR := interfaces/js/generated
 JS_PARAMETERS_JSON := $(JS_METADATA_DIR)/parameters.json
-JS_OUTPUT_FORMATS_JSON := $(JS_METADATA_DIR)/output-formats.json
 JS_METADATA_FILES := $(JS_PARAMETERS_JSON)
-JS_WORKER_OUTPUT_FORMATS := build/js/output-formats-worker.js
-PRE_WORKER_MODULES := $(JS_WORKER_OUTPUT_FORMATS) $(PRE_WORKER_MODULE)
 NPM_STAGE_DIR := dist/npm/package
 NPM_UNPACK_DIR := dist/npm/unpacked
 NPM_PACK_JSON := dist/npm/npm-pack.json
@@ -55,9 +52,6 @@ test-js-metadata: build-native ## Regenerate JS metadata in a temp dir and verif
 	rm -rf "$$tmpdir"; \
 	exit $$status
 
-$(JS_WORKER_OUTPUT_FORMATS): $(JS_OUTPUT_FORMATS_JSON) interfaces/js/scripts/write-worker-output-formats.mjs
-	$(NPM) run build:worker-output-formats -- $@
-
 # The three artifacts differ only in how they are linked, so they share the objects.
 $(JS_OBJECT_DIR)/%.o: src/%.cpp $(MK_FILES) Makefile
 	@mkdir -p $(dir $@)
@@ -67,9 +61,9 @@ ifeq ($(filter clean clean-js,$(MAKECMDGOALS)),)
 -include $(JS_OBJECTS:.o=.d)
 endif
 
-$(JS_WORKER_TARGET): $(JS_OBJECTS) $(PRE_WORKER_MODULES)
+$(JS_WORKER_TARGET): $(JS_OBJECTS) $(PRE_WORKER_MODULE)
 	@echo "Linking Infomap to run in a worker in the browser..."
-	$(EMXX) $(EMXX_LINK_FLAGS) -s ENVIRONMENT=worker $(foreach file,$(PRE_WORKER_MODULES),--pre-js $(file)) -o $@ $(JS_OBJECTS)
+	$(EMXX) $(EMXX_LINK_FLAGS) -s ENVIRONMENT=worker --pre-js $(PRE_WORKER_MODULE) -o $@ $(JS_OBJECTS)
 
 test-js: build-js build-native ## Run JS lint/typecheck/unit/browser/package verification for the built npm package.
 	$(RM) -r $(NPM_UNPACK_DIR) $(NPM_STAGE_DIR)/*.tgz $(NPM_PACK_JSON)
