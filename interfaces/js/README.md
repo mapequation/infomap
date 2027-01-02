@@ -3,13 +3,20 @@
 
 # @mapequation/infomap
 
-`@mapequation/infomap` packages Infomap, compiled to WebAssembly with
-Emscripten. It ships a browser web worker, a Node.js module
-(`@mapequation/infomap/node`), and an `infomap` command line tool.
+[Infomap](https://www.mapequation.org/infomap/) finds communities in networks with
+the [map equation](https://www.mapequation.org/publications.html#Rosvall-Axelsson-Bergstrom-2009-Map-equation).
+This package has the C++ program compiled to WebAssembly.
 
-Infomap is a network clustering algorithm based on the
-[Map equation](https://www.mapequation.org/publications.html#Rosvall-Axelsson-Bergstrom-2009-Map-equation).
-[Infomap Online](https://www.mapequation.org/infomap/) uses the package.
+| Import                        | For                                       |
+| ----------------------------- | ----------------------------------------- |
+| `@mapequation/infomap`        | browsers, in a web worker                 |
+| `@mapequation/infomap/react`  | the same as a React hook                  |
+| `@mapequation/infomap/node`   | Node.js                                   |
+| `@mapequation/infomap/result` | metadata and file downloads from a result |
+
+It also has the command line program, as `npx @mapequation/infomap`. For
+[graphology](https://graphology.github.io) graphs, see
+[`graphology-communities-infomap`](https://www.npmjs.com/package/graphology-communities-infomap).
 
 ## Install
 
@@ -20,7 +27,7 @@ npm install @mapequation/infomap
 The package needs WebAssembly exception handling: Chrome or Edge 95, Firefox 100,
 Safari 15.2, Node.js 17, or later.
 
-## Use with ES modules
+## Use in the browser
 
 ```js
 import Infomap from "@mapequation/infomap";
@@ -54,20 +61,24 @@ infomap.run({
 });
 ```
 
-React users can import the hook entrypoint directly from the main package:
+`args` is an object or a string of
+[Infomap options](https://www.mapequation.org/infomap/#Parameters). The names in the
+object are those of the options in camel case: `twoLevel` is `--two-level`.
+
+A network, file or options object is checked before the run. An id must be a
+non-negative integer, a weight a finite non-negative number, and a flag `true` or
+`false`. Text that holds a number, such as `"2"`, is read as that number. Anything
+else throws a `TypeError` that names the field, such as
+`links[3].weight must be a finite non-negative number, got "2,5"`.
+
+A value with a space is quoted for you in an object. In a string, quote it
+yourself, as in `--out-name "my run"`, and write a double quote inside it as `""`.
+
+### React
 
 ```js
 import { useInfomap } from "@mapequation/infomap/react";
-```
 
-The hook exposes `run`, `runAsync`, `running`, `progress`, `output`,
-`outputText`, `clearOutput`, and `on`. It keeps `running` set until the worker
-finishes, errors or is stopped with `infomap.terminate(id)` or
-`infomap.terminateAll()`, and it terminates active workers when the component
-unmounts. Stopping a run rejects its `runAsync` promise with
-`Error("Infomap run terminated")`. Console output collection is opt-in.
-
-```js
 const { outputText, run, running } = useInfomap(
   { silent: true },
   {
@@ -82,14 +93,18 @@ const { outputText, run, running } = useInfomap(
 run({ network, args: { clu: true, tree: true } });
 ```
 
-A network, file or options object is checked when it is written out for the
-engine. An id must be a non-negative integer, a weight a finite non-negative
-number, and a flag `true` or `false`. Text that holds a number, such as `"2"`, is
-read as that number. Anything else throws a `TypeError` that names the field, such
-as `links[3].weight must be a finite non-negative number, got "2,5"`.
+An option given to `run` replaces the one given to the hook, for that run.
 
-Result helpers are available from `@mapequation/infomap/result` for common UI
-tasks such as metadata display and file downloads:
+The hook returns `infomap`, `run`, `runAsync`, `running`, `progress`, `output`,
+`outputText`, `clearOutput` and `on`. The console output is collected only with
+`collectOutput`.
+
+`running` is set until the worker finishes, fails or is stopped with
+`infomap.terminate(id)` or `infomap.terminateAll()`. Stopping a run rejects its
+`runAsync` promise with `Error("Infomap run terminated")`. Workers that are running
+are stopped when the component unmounts.
+
+### Results
 
 ```js
 import { getResultFiles, getResultMetadata } from "@mapequation/infomap/result";
@@ -98,9 +113,9 @@ const metadata = getResultMetadata(result);
 const files = getResultFiles(result, "network");
 ```
 
-## Use from a CDN
+### From a CDN
 
-With JSDelivr, the package is available as `window.infomap.default`.
+With jsDelivr, the class is `window.infomap.default`.
 
 ```html
 <!doctype html>
@@ -131,11 +146,6 @@ With JSDelivr, the package is available as `window.infomap.default`.
 
 ## Use in Node.js
 
-The `@mapequation/infomap/node` entrypoint runs Infomap in Node.js. It exposes
-an async `run(network, options)` that resolves to the output files, keyed by
-format. (The default `@mapequation/infomap` entrypoint targets the browser and
-relies on worker APIs that are unavailable in Node.)
-
 ```js
 import { run } from "@mapequation/infomap/node";
 
@@ -154,20 +164,18 @@ console.log(result.json.codelength);
 console.log(result.tree); // .tree file contents as a string
 ```
 
-`options.args` accepts a string or an array of Infomap CLI options, and the
-result contains only the formats Infomap produced. The entrypoint processes the
-network in memory and suppresses Infomap's console output. The same entrypoint
-works with CommonJS:
+`run(network, options)` resolves to the output files, keyed by format. It has only
+the formats Infomap wrote, which is `tree` when you do not ask for others. Nothing is
+written to disk or to the console. `args` is a
+string or an array of options.
 
-> **Values with a space.** If you pass an object, a value that holds a space
-> is quoted for you: `argumentsToString({ outName: "my run" })` gives
-> `--out-name "my run"`, which the engine reads as one value. A raw `args`
-> string is split at blanks outside double quotes, so quote such a value there
-> yourself. Inside quotes, a double quote is written `""`.
+With CommonJS:
 
 ```js
 const { run } = require("@mapequation/infomap/node");
 ```
+
+### Input files
 
 Options that read another input file, such as `--meta-data` and
 `--cluster-data`, find it in `options.files`, keyed by the name used in `args`.
@@ -181,12 +189,14 @@ const result = await run(network, {
 });
 ```
 
-An initial partition, where the optimizer starts or, with `--no-infomap`, the
-partition to score, can be given in memory as `initialPartition`, in both
-`run(network, options)` and the browser worker's `infomap.run(options)`: module
-ids keyed by node id, as an object or a `Map`, or rows of `{ id, moduleId }`.
-On a multilayer network, give a `layerId` on every row to key it by physical
-node. Use it instead of `--cluster-data`, not with it:
+### Initial partition
+
+`initialPartition` is where the search starts or, with `--no-infomap`, the partition
+to calculate the codelength of. Give module ids keyed by node id, as an object or a
+`Map`, or rows of `{ id, moduleId }`. On a multilayer network, give a `layerId` on
+every row to key it by physical node. Not together with `--cluster-data`.
+
+The browser worker takes it too, as `infomap.run({ network, initialPartition })`.
 
 ```js
 const result = await run(network, {
@@ -197,20 +207,13 @@ const result = await run(network, {
 
 ## Command line
 
-Installing the package provides an `infomap` command that behaves like the
-native binary, reading and writing real files (`network_file out_directory
-[options]`):
+The command `infomap` reads and writes files as the native program does. The
+arguments are `network_file out_directory [options]`.
 
 ```bash
 npx @mapequation/infomap network.net . --tree --clu
 npx @mapequation/infomap --help
 ```
-
-## Package notes
-
-- `@mapequation/infomap/react` is the supported React entrypoint.
-- `@mapequation/infomap/node` is the Node.js entrypoint; the default
-  `@mapequation/infomap` entrypoint is browser-only.
 
 ## More information
 

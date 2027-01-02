@@ -14,9 +14,12 @@
 #include "PartitionResult.h"
 #include "../utils/SafeFile.h"
 
+#include <ios>
 #include <string>
 
 namespace infomap {
+
+struct Config;
 
 // `filename`, or if it is empty the default one from the output directory and the name of the run
 std::string outputFilename(const Config& config, const std::string& filename, OutputKind kind, bool states);

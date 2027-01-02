@@ -1,7 +1,10 @@
 #include "vendor/doctest.h"
 
+#include "config/CommandLineOption.h"
 #include "config/ProgramInterface.h"
 
+#include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 

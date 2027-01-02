@@ -11,7 +11,10 @@
 #define OPTIMIZER_START_H_
 
 #include "OptimizerFor.h"
+#include "../../core/EdgeScratch.h"
+#include "../../core/FlowData.h"
 #include "../../objective/MapEquation.h"
+#include "../../objective/MapEquationBase.h"
 #include "../../utils/HugePages.h"
 #include "../../utils/Log.h"
 #if INFOMAP_CHECK_INVARIANTS
@@ -22,7 +25,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <stdexcept>
 #include <vector>
 

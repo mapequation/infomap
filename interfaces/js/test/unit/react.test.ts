@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import argumentsToString, { type Arguments } from "../../src/arguments";
 import { mergeInfomapArgs } from "../../src/react-args";
 
 describe("mergeInfomapArgs", () => {
@@ -36,5 +37,29 @@ describe("mergeInfomapArgs", () => {
     expect(mergeInfomapArgs([{ args: "--two-level" }], undefined)).toEqual([
       { args: "--two-level" },
     ]);
+  });
+
+  // --directed wins over --flow-model in the engine, so a run that gives one of
+  // them has to take the other one of the hook away.
+  test.each<[Arguments, string | Arguments, string]>([
+    [
+      { directed: true },
+      { flowModel: "undirected" },
+      "--flow-model undirected",
+    ],
+    [{ directed: true }, "--flow-model undirected", "--flow-model undirected"],
+    [{ directed: true }, "-f rawdir", "-f rawdir"],
+    [{ flowModel: "directed" }, { directed: false }, ""],
+    [{ flowModel: "directed" }, "--no-directed", "--no-directed"],
+    [{ flowModel: "rawdir" }, "-2d", "-2d"],
+    [{ directed: true }, { flowModel: undefined }, "--directed"],
+    [{ directed: true }, "-o flow", "--directed -o flow"],
+  ])("the flow model of %j and then %j is %j", (args, perRun, expected) => {
+    const [merged] = mergeInfomapArgs([{ args: perRun }], args);
+    const text =
+      typeof merged.args === "string"
+        ? merged.args
+        : argumentsToString(merged.args ?? {});
+    expect(text.trim()).toBe(expected);
   });
 });

@@ -5,29 +5,6 @@ This page shows the smallest useful calls: run Infomap on a graph and read the
 result. For worked examples with plotting, dataframe inspection, and export,
 see :doc:`working-with-infomap/index`.
 
-Cheat sheet
------------
-
-The whole surface at a glance (the sections below expand each line):
-
-.. code-block:: python
-
-    import infomap
-    from infomap import Options
-
-    # input: a networkx/igraph graph, SciPy sparse matrix, (2, E) edge index,
-    # file path, iterable of (u, v[, w]) links, or a prebuilt Network
-    result = infomap.run(graph, seed=123, num_trials=20)
-
-    result.codelength              # metrics are properties (read without parentheses)
-    result.num_top_modules
-    result.modules()               # call a method to slice -> {node_id: module_id}
-    result.to_dataframe()          # per-node table: node_id, module_id, flow, path, name
-    result.write_clu("out.clu")    # write .clu/.tree/.ftree from the Result
-
-    # advanced engine options: Options is the reusable, validated carrier
-    infomap.run(graph, options=Options(regularized=True, flow_model="directed"))
-
 Run on a graph
 --------------
 
@@ -46,14 +23,12 @@ Run on a graph
     print(result.codelength)        # e.g. ~4.09 bits per step
     print(result.modules())         # {node_id: module_id}
 
-The same call accepts a NetworkX or igraph graph, a SciPy sparse matrix, or a
-``(2, E)`` edge index. It also accepts a network file path or an iterable of
-``(u, v[, w])`` links. Five common options are direct keyword arguments —
-``seed``, ``num_trials``, ``two_level``, ``directed`` (a directed flow model), and
-``markov_time``. You can pass any other engine option (``regularized``,
-``flow_model``, ``teleportation_probability``, …) as a keyword too. For a
-reusable or validated configuration, prefer :class:`~infomap.Options`, as shown
-under `Reusable configuration`_ below.
+The input can be a NetworkX or igraph graph, a SciPy sparse matrix, a ``(2, E)``
+edge index, a network file path, an iterable of ``(u, v[, w])`` links, or a
+:class:`~infomap.Network`. The common options ``seed``, ``num_trials``,
+``two_level``, ``directed``, and ``markov_time`` are keyword arguments. Every
+other engine option works as a keyword too, or in an :class:`~infomap.Options`
+(see `Reusable configuration`_).
 
 Without any graph library installed, the bundled example networks in
 :mod:`infomap.datasets` work directly:
@@ -65,10 +40,7 @@ Without any graph library installed, the bundled example networks in
 Build a network step by step
 -----------------------------
 
-When you assemble a network incrementally rather than from an existing graph,
-use :class:`~infomap.Network`. Its ``add_*`` verbs mirror the link and node
-input of the algorithm, and :func:`infomap.run` takes the built network
-directly:
+To add nodes and links yourself, use a :class:`~infomap.Network`:
 
 .. code-block:: python
 
@@ -95,22 +67,21 @@ does not, such as a different edge-weight attribute or explicit directedness:
 Reusable configuration
 ----------------------
 
-Capture a configuration once as an :class:`~infomap.Options` and reuse it across
-runs. Keyword arguments on :func:`infomap.run` take precedence over the bound
-options:
+Keep a configuration in an :class:`~infomap.Options` and use it in many runs. A
+keyword argument replaces the value in the options:
 
 .. code-block:: python
 
     from infomap import Options, run
 
-    options = Options(num_trials=20, seed=123)
-    result = run(graph, options=options)
+    options = Options(num_trials=20, regularized=True)
+    result = run(graph, options=options, seed=123)
 
 Read the result
 ---------------
 
-A :class:`~infomap.Result` reports scalar metrics as properties and collections
-as methods with defaults:
+The numbers of a :class:`~infomap.Result` are properties, and what slices or
+converts the partition is a method:
 
 .. code-block:: python
 
@@ -124,11 +95,10 @@ as methods with defaults:
         node.node_id, node.module_id, node.flow
 
     result.to_dataframe(["node_id", "module_id", "flow"])
+    result.write_clu("out.clu")  # or write_tree, write_flow_tree, ...
 
-``to_dataframe`` and ``to_series`` need pandas, an optional dependency: install
-it with ``pip install "infomap[pandas]"`` (a missing install raises an
-``ImportError`` that says exactly this). ``result.modules()`` and
-``result.nodes()`` need no extra dependency.
+``to_dataframe`` and ``to_series`` need pandas:
+``pip install "infomap[pandas]"``.
 
 Explore interactively
 ---------------------
@@ -139,37 +109,23 @@ ready; see :doc:`installation` for details.
 The stateful Infomap class
 --------------------------
 
-Existing code that builds an :class:`infomap.Infomap` instance, calls ``add_*``,
-and then ``run()`` keeps working unchanged: ``run()`` now returns the same
-:class:`~infomap.Result`. For when to choose each entry point and the full
-migration guide, see :doc:`the-infomap-class`.
+Code that builds an :class:`infomap.Infomap`, calls ``add_*``, and then ``run()``
+keeps working. :doc:`the-infomap-class` says when to use it, and how to move to
+the functions above.
 
 Good to know
 ------------
 
-A few conventions that trip people up; the :doc:`FAQ <faq>` expands on each:
+The :doc:`FAQ <faq>` has more on each:
 
-- **Metrics are properties; slicing or converting are methods.**
-  ``result.codelength`` (no ``()``) but ``result.modules()`` (with ``()``). The
-  label and per-trial tables (``result.names`` / ``state_names`` /
-  ``codelengths``) are intrinsic results, so they read as properties too.
-- **Five common options are direct keywords; the rest ride ``Options``.** The
-  five appear above; any other engine option also works as a bare keyword
-  (it forwards to :class:`~infomap.Options`). ``options`` and
-  ``initial_partition`` are *structural* arguments to ``run``, not engine
-  options and not part of "the five".
-- **Output options are inert on the library surface.** ``Options(tree=True)``
-  writes nothing; write from the ``Result`` (``write_tree`` / ``write_clu``) or
-  the ``Network`` (``write_pajek``).
+- **Output options write nothing.** ``Options(tree=True)`` has no effect in
+  Python. Write from the ``Result``, or from the ``Network`` (``write_pajek``).
 - **A matrix or edge index is not a graph.** ``infomap.run(A, directed=True)``
   raises; build it with ``Network.from_scipy_sparse_matrix(A, directed=True)``.
-  (A *dense* adjacency matrix is not a supported input either -- convert it with
-  ``scipy.sparse.csr_matrix(A)``.)
-- **Result keys are node ids, not graph labels.** For a graph whose labels are
-  not node ids (strings, tuples, floats), ``result.modules()`` keys are the ids
-  Infomap assigned. Ask for your own labels with
-  ``result.modules(labels=True)``, read the mapping from ``result.labels``, or
-  use ``infomap.find_communities`` (keyed by labels).
+  Convert a dense matrix with ``scipy.sparse.csr_matrix(A)`` first.
+- **Result keys are node ids, not graph labels.** When the labels are strings,
+  tuples, or floats, Infomap gives the nodes ids of its own. Ask for your labels
+  with ``result.modules(labels=True)``.
 
 Next steps
 ----------

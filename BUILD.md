@@ -1,45 +1,26 @@
 # Building
 
-This file covers the local build and verification paths that maintainers use
-most often. Release policy lives in [RELEASING.md](RELEASING.md). Ownership
-and source-of-truth rules live in [ARCHITECTURE.md](ARCHITECTURE.md).
+How to build and test each part on your own machine. [AGENTS.md](AGENTS.md) has the
+setup of a clean clone, which checks to run for a change, and what CI runs.
+[ARCHITECTURE.md](ARCHITECTURE.md) says what each part is, and
+[RELEASING.md](RELEASING.md) how a release is made.
 
-## General notes
-
-- Use `make help` to see the maintained target surface.
-- Use `make doctor` to inspect tool availability and active build flags.
-- `MODE=release|debug` is the source of truth for Infomap optimization and
-  debug-symbol flags across the native CLI, Python extension, and CMake-based
-  native tests.
-- `OPENMP=0|1` controls whether the shared build policy adds OpenMP flags.
-- Builds use all detected logical cores by default; add `JOBS=1` when you want
-  a serial build.
-- The repository uses
-  [Conventional Commits](https://www.conventionalcommits.org).
-
-Examples:
-
-- `fix: correct output formatting`
-- `fix(python): restore iterator behavior`
-- `docs: refresh build instructions`
+- `make help` lists the targets. `make doctor` shows which tools it finds, and the
+  compile and link flags for the current settings.
+- `MODE=release|debug` sets the optimization and debug flags of the command line
+  program, the Python extension and the C++ tests. `debug` is `-O0 -g` with Clang and
+  GCC.
+- `OPENMP=0` builds without OpenMP.
+- `CPPFLAGS`, `CXXFLAGS` and `LDFLAGS` add flags of your own.
+- Builds use all cores. `JOBS=1` gives a serial build.
 
 ## Native CLI
-
-Build policy summary:
-
-- `MODE=release` adds the maintained release optimization flags.
-- `MODE=debug` adds the maintained debug flags (`-O0 -g` on Clang/GCC-style
-  toolchains).
-- `make doctor` prints the resolved compile and link flags for the current
-  settings.
-
-Build the C++ binary from the repository root:
 
 ```bash
 make build-native
 ```
 
-The build writes the compiled binary to `./Infomap`. It needs Python 3 for
+This writes the program to `./Infomap`. It needs Python 3 for
 `scripts/build_config.py`, which decides the compile and link flags.
 
 On macOS, OpenMP comes from Homebrew (`brew install libomp`). The build asks
@@ -48,6 +29,8 @@ On macOS, OpenMP comes from Homebrew (`brew install libomp`). The build asks
 `make build-lib` builds the static library `lib/libInfomap.a` and copies the
 public headers to `include/`. `make test-cpp-examples` compiles the programs in
 `examples/cpp/minimal/` against these and runs them.
+[examples/cpp/README.md](examples/cpp/README.md) describes them, and how to use the
+library in a program of your own.
 
 ## C++ development
 
@@ -130,11 +113,10 @@ FEATURES=regularized-multilayer make dev-python-install
 
 `scripts/build_config.py` defines the feature names.
 
-For the maintained CMake-based native test target, pass feature names through
-`TEST_CMAKE_ARGS`:
+The C++ tests take the same variable:
 
 ```bash
-make test-native TEST_CMAKE_ARGS='-DINFOMAP_FEATURES=feature-x'
+FEATURES=regularized-multilayer make test-native
 ```
 
 To add a new feature flag:
@@ -147,13 +129,9 @@ To add a new feature flag:
 Feature flags are compile-time build inputs, not runtime API options.
 `--version` and Python `infomap.build_info()` report enabled features from
 build-config metadata. `scripts/build_config.py` is the source of truth for
-feature names, compile definitions, dependencies, and conflicts.
+feature names and compile definitions.
 
 ## Python package
-
-`make build-python` uses the same shared `MODE`/`OPENMP` policy as
-`make build-native`. Native and Python builds stay aligned unless you pass
-extra flags explicitly with `CPPFLAGS`, `CXXFLAGS`, or `LDFLAGS`.
 
 The build uses the SWIG wrapper files tracked in the repository. You need SWIG
 4.5.1 (`brew install swig` on macOS) only to refresh them after a change to
@@ -173,24 +151,16 @@ make dev-python-install
 make test-python
 ```
 
-`make build-python` builds a wheel.
+`make build-python` builds a wheel, and `make release-python-dist` the source and
+wheel distributions of a release.
 
 Run `make dev-python-install` again after you change C++ extension sources,
 SWIG interfaces, or tracked SWIG outputs. Local tests import the installed
 editable package; if you do not reinstall, they can load an older `_infomap`
 extension that does not match the current Python wrapper.
 
-More targeted checks are available when you only need one slice:
-
-- `make test-python-unit`
-- `make test-python-doctest`
-- `make test-python-examples`
-
-CI uses two Python coverage tiers. Pull requests run the quick tier: Python
-3.14 on Ubuntu with unit tests, plus a Windows smoke test. The full tier keeps
-the broader Python version matrix, doctests, examples, and release smoke checks
-for `master`, release, prerelease, and manual workflow runs. Release and
-prerelease workflows still build the Python sdist and platform wheels.
+`make test-python-unit`, `make test-python-doctest` and `make test-python-examples` run
+one part of the tests.
 
 The extension builds against the limited API of the lowest supported Python,
 the floor in `requires-python`, so it is an abi3 extension: one wheel per
@@ -202,18 +172,6 @@ version-tagged `_infomap` beside the abi3 one it produces. Free-threaded
 CPython cannot load abi3 extensions and gets an extension built for its own
 version.
 
-To build the Python extension in debug mode, pass the same mode override:
-
-```bash
-make build-python MODE=debug
-```
-
-Build source and wheel distributions locally when needed:
-
-```bash
-make release-python-dist
-```
-
 The macOS wheels that CI builds use `MACOSX_DEPLOYMENT_TARGET=15.0`. If you need
 broader compatibility than the published wheel provides, verify that policy
 before you change the release pipeline.
@@ -224,16 +182,12 @@ before you change the release pipeline.
 under `interfaces/R/infomap/`. The package wraps the same C++ core via
 SWIG-generated R bindings tracked in `interfaces/R/generated/`.
 
-Building the R package requires R, Python 3 (for the staging script),
-and a C++ toolchain. You need SWIG 4.5.1 only when you refresh the
-tracked SWIG outputs.
+It needs R, Python 3 (for the staging script) and a C++ toolchain.
 
 On macOS with Homebrew:
 
 ```bash
 brew install r libomp
-# Optional, only if regenerating SWIG outputs:
-brew install swig
 ```
 
 Local maintainer flow:
@@ -252,7 +206,7 @@ make build-r                # writes dist/R/infomap_X.Y.Z.tar.gz
 make build-r-binary         # writes dist/R/infomap_X.Y.Z.tgz (or .zip on Windows)
 ```
 
-Refresh tracked SWIG outputs (only when the SWIG interface changes):
+After a change to `interfaces/swig/`, refresh the tracked SWIG outputs with SWIG 4.5.1:
 
 ```bash
 make build-r-swig
@@ -303,50 +257,39 @@ make test-js-metadata
 make test-js
 ```
 
-Keep local maintainer builds on the same emsdk version that CI uses: `5.0.5`.
+CI uses the same emsdk version.
 
 What each target does:
 
 - `make build-js-metadata` refreshes the tracked metadata under
-  `interfaces/js/generated/`
+  `interfaces/js/generated/`, and the option APIs that are generated with it
 - `make build-js` builds the worker and stages the public npm package in
   `dist/npm/package/`
 - `make test-js-metadata` verifies that the tracked metadata is fresh
 - `make test-js` packs the npm package and smoke-tests the packaged example
 
-`interfaces/js/README.md` is the source README for the public npm package.
-The main package exports `@mapequation/infomap/react`.
-
 ## Documentation
 
-The Python docs source lives under `interfaces/python/source/`.
-`README.rst` provides the landing-page content reused in the generated docs.
-
-After the Python setup above, which installs Sphinx, build the site with:
+The source of the Python docs is in `interfaces/python/source/`. `make dev-bootstrap`
+installs what the build needs.
 
 ```bash
 make build-docs
 ```
 
-The build writes the output to `docs/` as untracked build artefacts; do not
-commit them. CI runs `make build-docs` on PRs that touch docs-relevant
-files (see the `docs` job in `.github/workflows/ci.yml`), and the release
-workflow builds and deploys the site to GitHub Pages.
+This writes the site to `docs/`, which is not tracked. [RELEASING.md](RELEASING.md)
+says how the site is published.
 
 ## Native tests and benchmarks
-
-`make test-native` and `make bench-native` pass `MODE` through to the shared
-build policy used by CMake. `CMAKE_BUILD_TYPE` is still forwarded for generator
-and output-directory behavior, but it does not override Infomap's own
-optimization/debug policy.
-
-Examples:
 
 ```bash
 make test-native
 make test-native MODE=debug
-make bench-native MODE=debug CMAKE_BUILD_TYPE=Debug
+make bench-native
 ```
+
+`MODE` decides the optimization here too. `CMAKE_BUILD_TYPE` only changes where CMake
+puts the output.
 
 ### Fuzzing
 
@@ -391,10 +334,11 @@ its corpus is `build/fuzz/corpus-cluster`. Its open bugs are listed in its own
 `test/cpp/test_partition.cpp`.
 
 A nightly non-blocking `.github/workflows/fuzz.yml` runs all three targets on
-Linux for 30 minutes each, and `.github/workflows/fuzz-pr.yml` runs each target for 60 s on PRs
-that touch the code it covers, also non-blocking. The fuzzer writes findings under `build/fuzz/` as `crash-*` /
-`timeout-*` / `leak-*` (`run-crash-*` and `cluster-crash-*` and so on for the
-other targets); reproduce one with:
+Linux for 30 minutes each, and `.github/workflows/fuzz-pr.yml` runs each target
+for 60 s on PRs that touch the code it covers, also non-blocking. The fuzzer
+writes findings under `build/fuzz/` as `crash-*` / `timeout-*` / `leak-*`
+(`run-crash-*` and `cluster-crash-*` and so on for the other targets); reproduce
+one with:
 
 ```bash
 build/fuzz/fuzz_intake build/fuzz/crash-<hash>
@@ -436,19 +380,7 @@ make coverage COVERAGE_PYTHON=1           # needs setuptools and the test extras
 
 ## Docker
 
-Docker is supported, but it is a smaller maintainer surface than the native,
-Python, and JavaScript build paths.
-
-Supported images:
-
-- CLI image: `docker/infomap.Dockerfile`
-- Notebook image: `docker/notebook.Dockerfile`
-
-Internal-supported images:
-
-- Python build/test image: `docker/python.Dockerfile`
-- Ubuntu compatibility image: `docker/ubuntu.Dockerfile`
-
+[ARCHITECTURE.md](ARCHITECTURE.md) lists the images.
 Use Docker Compose v2 commands with the local compose file, for example:
 
 ```bash

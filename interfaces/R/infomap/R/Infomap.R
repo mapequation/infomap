@@ -1,9 +1,8 @@
 #' Infomap network clustering
 #'
 #' @description
-#' Constructor for an Infomap network clustering instance. Mirrors the
-#' Python `Infomap` class in shape, with named arguments for every CLI
-#' flag and active bindings for read-only properties.
+#' A network and a configuration that can be run many times. To run Infomap
+#' once, use [cluster_infomap()].
 #'
 #' @details
 #' Build a network by calling `add_node()` / `add_link()` (or pass an
@@ -62,8 +61,8 @@ InfomapClass <- R6::R6Class(
     #' @param opts Optional options list from [infomap_options()].
     #' @param ... Named option overrides forwarded to [infomap_options()].
     initialize = function(args = NULL, opts = NULL, ...) {
-      opts <- .resolve_options(opts, list(...))
-      private$.cli <- construct_args(args, opts)
+      private$.given <- .given_options(opts, list(...))
+      private$.cli <- .join_args(args, .render_args(private$.given))
       private$.swig <- InfomapWrapper(private$.cli)
       private$.network <- .network_of(private$.swig)
       invisible(self)
@@ -242,20 +241,16 @@ InfomapClass <- R6::R6Class(
             call. = FALSE
           )
         }
-        id_columns <- .network_input_columns(links, c(1L, 2L))
-        .network_input_require_numeric(
-          id_columns,
-          "`links` source/target columns must be numeric/integer."
-        )
-        sources <- .as_ids(id_columns[[1L]], "node id")
-        targets <- .as_ids(id_columns[[2L]], "node id")
-        for (i in seq_along(sources)) {
-          self$remove_link(sources[[i]], targets[[i]])
-        }
-        return(invisible(self))
+        ids <- .network_input_columns(links, 1:2)
+        .require_numeric_ids(ids, c("source", "target"))
+        sources <- .as_ids(ids[[1L]], "node id")
+        targets <- .as_ids(ids[[2L]], "node id")
+      } else {
+        sources <- lapply(links, `[[`, 1L)
+        targets <- lapply(links, `[[`, 2L)
       }
-      for (entry in links) {
-        self$remove_link(entry[[1L]], entry[[2L]])
+      for (i in seq_along(sources)) {
+        self$remove_link(sources[[i]], targets[[i]])
       }
       invisible(self)
     },
@@ -378,8 +373,11 @@ InfomapClass <- R6::R6Class(
 
     #' @description Run Infomap.
     #' @param args Optional raw CLI argument string for this run only.
-    #' @param opts Optional [infomap_options()] result for this run only.
-    #' @param ... Named option overrides for this run only.
+    #' @param opts Optional [infomap_options()] result for this run only. What is
+    #'   at its default there leaves the option of the instance as it is.
+    #' @param ... Named options for this run only. They replace those the instance
+    #'   was made with, also by a default, as in `num_trials = 1L`. `NULL` leaves
+    #'   the option as it is.
     #' @param initial_partition Optional partition for this run: where the
     #'   optimizer starts, or, with `no_infomap = TRUE`, the partition whose
     #'   codelength is calculated. Give a named integer vector of module ids
@@ -394,8 +392,9 @@ InfomapClass <- R6::R6Class(
     #'   the run starts. [cluster_infomap()] also takes igraph membership
     #'   vectors, keyed by vertex name.
     run = function(args = NULL, opts = NULL, ..., initial_partition = NULL) {
-      opts <- .resolve_options(opts, list(...))
-      cli <- construct_args(args, opts)
+      given <- .given_options(opts, list(...))
+      # The engine puts these after the arguments of the constructor.
+      cli <- .join_args(args, .render_args(given, replaced = private$.given))
       # As in Python: a directed graph from add_igraph() makes the run
       # directed, unless a flow model is set at construction or here.
       if (
@@ -442,26 +441,17 @@ InfomapClass <- R6::R6Class(
 
     #' @description Import an igraph graph.
     #' @details
-    #' Translated from `interfaces/python/src/infomap/_networkx.py`.
+    #' The vertex ids of igraph, which start at 1, become the node ids. In a
+    #' graph with `phys_id` they become the state ids, and `phys_id` has the
+    #' node ids. Labels that are not numbers are numbered.
     #'
-    #' **Node id convention.** Infomap result accessors report the numeric
-    #' node ids used to build the network. For links added directly with
-    #' `add_link()` or `add_links()`, those user-supplied ids are preserved.
-    #' `add_igraph()` uses R igraph's 1-indexed vertex ids as state ids.
-    #' Plain graph results therefore use those ids directly. State and
-    #' multilayer graphs may use separate physical ids from `phys_id`; if
-    #' those ids are labels, they are mapped to stable internal integers and
-    #' returned as `attr(mapping, "phys_id")`. If the original igraph had
-    #' vertex names (`V(g)$name`), the returned mapping recovers them.
-    #'
-    #' If the graph is directed, `run()` will inject `--directed`
-    #' unless the user has already chosen a flow model via `opts` or
-    #' raw args.
+    #' A directed graph runs as directed unless another flow model is given.
     #'
     #' @param g An igraph graph.
     #' @param weight Edge attribute to use as link weight. Use `NULL` (the
     #'   default) to use `"weight"` when present, or `FALSE` to ignore edge
-    #'   weights. A named attribute that the graph lacks is an error.
+    #'   weights. A named attribute that the graph lacks is an error. A numeric
+    #'   vector gives the weight of each edge.
     #' @param phys_id Vertex attribute holding physical node ids
     #'   (state-node case).
     #' @param layer_id Vertex attribute holding layer ids
@@ -470,12 +460,10 @@ InfomapClass <- R6::R6Class(
     #'   format is used; diagonal links (different layer AND different
     #'   physical node) trigger an error. Set to `FALSE` to allow
     #'   `add_multilayer_link()` for arbitrary (layer, node) pairs.
-    #' @return Invisibly returns a named character vector mapping igraph
-    #'   vertex ids to the original igraph vertex names (or stringified
-    #'   vertex ids when `V(g)$name` is absent). For state or multilayer
-    #'   networks with non-numeric `phys_id` labels, the returned vector has
-    #'   a `"phys_id"` attribute mapping internal physical ids to original
-    #'   labels. Useful for joining Infomap results back to the original graph.
+    #' @return Invisibly, the vertex names (or the vertex ids as strings when
+    #'   the graph has no names) as a character vector named by vertex id. When
+    #'   the labels in `phys_id` were numbered, its attribute `"phys_id"` has the
+    #'   label of each node id.
     add_igraph = function(
       g,
       weight = NULL,
@@ -1001,6 +989,7 @@ InfomapClass <- R6::R6Class(
   private = list(
     .swig = NULL,
     .network = NULL,
+    .given = NULL,
     .cli = NULL,
     .directed_from_igraph = FALSE,
     .igraph_vcount = NULL,
@@ -1074,20 +1063,26 @@ InfomapClass <- R6::R6Class(
 }
 
 .igraph_edge_weights <- function(g, weight, num_edges) {
-  if (identical(weight, FALSE)) {
+  if (is.null(weight) && "weight" %in% igraph::edge_attr_names(g)) {
+    weight <- "weight"
+  }
+  if (is.null(weight) || identical(weight, FALSE)) {
     return(rep(1.0, num_edges))
   }
 
-  if (is.null(weight)) {
-    # The default: use a "weight" attribute when the graph has one.
-    if (!("weight" %in% igraph::edge_attr_names(g))) {
-      return(rep(1.0, num_edges))
+  if (is.numeric(weight)) {
+    if (length(weight) != num_edges) {
+      stop(
+        "A vector of edge weights must have one value per edge.",
+        call. = FALSE
+      )
     }
-    attr_name <- "weight"
+    weights <- weight
   } else {
     if (!is.character(weight) || length(weight) != 1L || is.na(weight)) {
       stop(
-        "`weight` must be NULL, FALSE, or a single igraph edge attribute name.",
+        "`weight` must be NULL, FALSE, a single igraph edge attribute name, ",
+        "or a numeric vector with one value per edge.",
         call. = FALSE
       )
     }
@@ -1102,18 +1097,13 @@ InfomapClass <- R6::R6Class(
         call. = FALSE
       )
     }
-    attr_name <- weight
-  }
-
-  weights <- igraph::edge_attr(g, attr_name)
-  if (!is.numeric(weights)) {
-    stop("`weight` edge attribute must be numeric.", call. = FALSE)
+    weights <- igraph::edge_attr(g, weight)
+    if (!is.numeric(weights)) {
+      stop("`weight` edge attribute must be numeric.", call. = FALSE)
+    }
   }
   if (anyNA(weights)) {
-    stop(
-      "`weight` edge attribute cannot contain missing values.",
-      call. = FALSE
-    )
+    stop("Edge weights cannot contain missing values.", call. = FALSE)
   }
   as.numeric(weights)
 }

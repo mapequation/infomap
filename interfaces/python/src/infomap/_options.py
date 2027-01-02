@@ -5,8 +5,6 @@ import os
 import sys
 import warnings
 from collections.abc import Mapping
-from contextlib import contextmanager
-from contextvars import ContextVar
 from dataclasses import dataclass, fields, replace
 from types import FrameType
 from typing import Any, Literal, NamedTuple, get_args
@@ -74,57 +72,15 @@ class _Unset:
 _UNSET: Any = _Unset()
 
 
-# Set while the package builds an Options on its own behalf: the run-context
-# base in _merge_options, keyword merging through dataclasses.replace(), the
-# rendered-args funnel in _construct_args, an adapter folding in its inferred
-# flow model. Those re-create fields the caller already typed -- or set
-# silent=False purely as a rendering device -- so the removed-field warning in
-# Options.__post_init__ would otherwise fire at the library, once per plumbing
-# step. A caller-frame gate cannot tell the two apart: Options is built through
-# _OptionsMeta.__call__, so the frame above the synthesized __init__ is always
-# this package. Hence an explicit marker, scoped by a context variable so a
-# construction on another thread is judged on its own (#915).
-_INTERNAL_CONSTRUCTION: ContextVar[bool] = ContextVar("_INTERNAL_CONSTRUCTION", default=False)
-
-
-@contextmanager
-def _internal_construction():
-    """Mark the Options constructions inside the block as the package's own.
-
-    Every internal funnel that builds or re-builds an Options from values the
-    caller already supplied has to run under this, or the caller hears about
-    the same removed field once per internal step -- and the package warns
-    about its own defaults.
-    """
-    token = _INTERNAL_CONSTRUCTION.set(True)
-    try:
-        yield
-    finally:
-        _INTERNAL_CONSTRUCTION.reset(token)
-
-
 _DATACLASSES_FILE = getattr(dataclasses, "__file__", None) or ""
 
 
 def _is_package_frame(frame: FrameType) -> bool:
     filename = frame.f_code.co_filename
-    # Two frames sit between this package and the caller when an Options is
-    # constructed, and neither is ours by filename: the __init__ that
-    # dataclasses synthesizes for Options is compiled from a string, and
-    # dataclasses.replace() lives in the standard library. A warning
-    # attributed to either is invisible even in __main__, since PEP 565's
-    # default filter matches on the module (#915). The string-compiled
-    # frame is ours only when it runs in this module's globals, which is
-    # what dataclasses gives the functions it builds; a "<string>" frame
-    # from python -c, exec() or compile() is the caller's own and must be
-    # the one the warning names.
-    return (
-        filename.startswith(_PACKAGE_PREFIX)
-        or (filename == "<string>" and frame.f_globals.get("__name__") == __name__)
-        or filename == _DATACLASSES_FILE
-    )
-
-
+    # dataclasses.replace() on an Options lies between this package and the caller.
+    # A warning attributed to it is invisible even in __main__, since PEP 565's
+    # default filter matches on the module.
+    return filename.startswith(_PACKAGE_PREFIX) or filename == _DATACLASSES_FILE
 def _external_stacklevel() -> int:
     # Compute a warnings.warn stacklevel that attributes the warning to
     # the first caller frame outside this package, whichever public entry
@@ -279,32 +235,22 @@ _OPTION_CHOICES = {
 
 _OPTION_PATHS = tuple(name for name, spec in _OPTION_TABLE.items() if spec.path)
 
-# Common-tier keywords: the five the Infomap()/run() signatures declare with
-# the _UNSET sentinel, so a passed value is distinguishable from silence even
-# when it equals the default (see _explicit_options).
-_COMMON_TIER_FIELDS = frozenset(
-    name for name, spec in _OPTION_TABLE.items() if spec.common
+# Keywords that the Infomap()/run() signatures declare with the _UNSET sentinel,
+# so that a value equal to the default is still seen as given: the common tier,
+# and silent, which run() can turn off or on for an instance.
+_UNSET_BY_DEFAULT = frozenset(
+    name
+    for name, spec in _OPTION_TABLE.items()
+    if spec.common or name == "silent"
 )
 
-# Advanced-tier keywords on the Infomap()/run() signatures:
-# the init/run 'unset' defaults plus the policy action/replacement that
-# shape the deprecation warning. Infomap.run() re-renders keywords on
-# top of the constructed state and a rendered flag can only switch on, so a
-# truthy-by-default flag (silent) keeps the no-op False default in run
-# context.
+# The other keywords of those signatures, which leave them in 3.0
 _ADVANCED_TIER_KWARGS = {
-    name: (
-        spec.default,
-        False if spec.render == "flag" else spec.default,
-        spec.action,
-        spec.replacement,
-    )
-    for name, spec in _OPTION_TABLE.items()
-    if not spec.common
+    name: spec for name, spec in _OPTION_TABLE.items() if not spec.common
 }
 
 
-def _warn_advanced_tier_kwargs(passed, context):
+def _warn_advanced_tier_kwargs(passed):
     # Advanced-tier keywords are docs-only deprecated on the Infomap()/run()
     # signatures and move off them in 3.0. Emit a LEGACY_SURFACE_WARNING --
     # visible in __main__ under PEP 565, see its definition for the tier -- when
@@ -316,16 +262,14 @@ def _warn_advanced_tier_kwargs(passed, context):
     caller = sys._getframe(2)
     if caller.f_code.co_filename.startswith(_PACKAGE_PREFIX):
         return
-    baseline = 1 if context == "run" else 0
     for name, spec in _ADVANCED_TIER_KWARGS.items():
-        default = spec[baseline]
-        if passed.get(name, default) != default:
-            action, replacement = spec[2], spec[3]
+        if passed.get(name, spec.default) not in (spec.default, _UNSET):
+            action, replacement = spec.action, spec.replacement
             # A keyword classified `remove` leaves the Python surface altogether
             # -- its replacement is another option, the logging module or the CLI
             # binary, never Options -- so the signature lead below would name a
             # refuge that does not exist. Those are announced by the option merge
-            # instead (_warn_removed_overrides), which every route reaches,
+            # instead (_merge_options), which every route reaches,
             # including the in-package adapters this frame gate skips (#915).
             if action == "remove":
                 continue
@@ -363,13 +307,11 @@ def _removed_field_message(name, spec):
     return f"'{name}' leaves the Python surface in 3.0. " + (spec.replacement or "")
 
 
-def _warn_removed_fields(options):
-    # Announce a removed field set to a non-default value on Options itself,
-    # as visibly as the same keyword on the Infomap() signature: the migration
-    # points every advanced keyword at Options, and for these four that is not
-    # where they survive.
+def _warn_removed_fields(values):
+    # Announce the removed fields that a caller set to something else than the
+    # default, on Options or as a keyword of any entry point.
     for name, spec in _REMOVED_FIELDS.items():
-        if options[name] != spec.default:
+        if values.get(name, spec.default) != spec.default:
             warnings.warn(
                 _removed_field_message(name, spec),
                 LEGACY_SURFACE_WARNING,
@@ -457,6 +399,13 @@ def _validate_option_choices(options):
                 f"num_threads={num_threads!r} is not valid: use 'auto' or a "
                 "positive integer."
             )
+    fast_hierarchical = options.get("fast_hierarchical_solution")
+    if fast_hierarchical not in (None, 1, 2, 3):
+        raise ValueError(
+            f"fast_hierarchical_solution={fast_hierarchical!r} is not valid: use "
+            "1 (find top modules fast), 2 (keep all fast levels), "
+            "or 3 (skip the recursive part), or None to disable."
+        )
 
 
 def _normalize_option_paths(options):
@@ -493,12 +442,57 @@ def _quote_arg(value):
     return '"' + text.replace('"', '""') + '"'
 
 
-def _join_args(base_args, parts):
-    if not parts:
-        return "" if base_args is None else base_args
-    if not base_args:
-        return f" {' '.join(parts)}"
-    return f"{base_args} {' '.join(parts)}"
+def _join_args(*parts):
+    return " ".join(part for part in parts if part)
+
+
+def _render_args(values):
+    """Write option values as engine arguments, those at their default too.
+
+    The last value of an option applies in the engine, and ``--no-<flag>`` takes
+    back a flag. So an option rendered here replaces what earlier arguments say.
+    """
+    rendered = []
+    for name, spec in _OPTION_TABLE.items():
+        value = values.get(name)
+        if name == "no_self_links" and values.get("include_self_links") is False:
+            # The deprecated alias
+            rendered.append(spec.flag)
+        elif value is None:
+            continue
+        elif spec.render in ("flag", "no_self_links"):
+            rendered.append(spec.flag if value else f"--no-{spec.flag[2:]}")
+        elif spec.render == "verbosity":
+            if value > 1:
+                rendered.append(f"-{'v' * value}")
+        elif spec.render == "comma_list":
+            rendered.append(f"{spec.flag} {','.join(value)}")
+        elif spec.render == "directed":
+            rendered.append(
+                "--directed" if value else "--no-directed --flow-model undirected"
+            )
+        elif spec.render == "fast_hierarchical":
+            rendered.append(f"-{'F' * value}")
+        else:
+            rendered.append(f"{spec.flag} {_quote_arg(value)}")
+    return " ".join(rendered)
+
+
+def _reject_unknown_names(names):
+    unknown = [name for name in names if name not in _OPTION_FIELD_NAMES]
+    if not unknown:
+        return
+    import difflib
+
+    rendered = []
+    for name in unknown:
+        near = difflib.get_close_matches(name, _OPTION_FIELD_NAMES, n=1)
+        rendered.append(f"{name!r}" + (f" (did you mean {near[0]!r}?)" if near else ""))
+    raise TypeError(
+        "Options() got unknown option(s): "
+        + ", ".join(rendered)
+        + ". See inspect.getdoc(infomap.Options) for the full list of option names."
+    )
 
 
 class _OptionsMeta(type):
@@ -506,24 +500,12 @@ class _OptionsMeta(type):
     # actionable 'did you mean' guidance as infomap.run(), instead of
     # the bare dataclass 'unexpected keyword argument' TypeError.
     def __call__(cls, *args, **kwargs):
-        unknown = [key for key in kwargs if key not in _OPTION_FIELD_NAMES]
-        if unknown:
-            import difflib
-
-            rendered = []
-            for key in unknown:
-                near = difflib.get_close_matches(key, _OPTION_FIELD_NAMES, n=1)
-                rendered.append(
-                    f"{key!r}"
-                    + (f" (did you mean {near[0]!r}?)" if near else "")
-                )
-            raise TypeError(
-                "Options() got unknown option(s): "
-                + ", ".join(rendered)
-                + ". See inspect.getdoc(infomap.Options) for the full "
-                "list of option names."
-            )
-        return super().__call__(*args, **kwargs)
+        _reject_unknown_names(kwargs)
+        options = super().__call__(*args, **kwargs)
+        # Not in _merge_options, which makes an Options of values that the caller
+        # has given already
+        _warn_removed_fields(options.to_kwargs())
+        return options
 
     # inspect.signature() reads a class's signature off its metaclass
     # __call__ when it has one, and that is (*args, **kwargs) here. Hand
@@ -566,7 +548,8 @@ class Options(metaclass=_OptionsMeta):
     the raw ``args`` escape hatch; on the normal library surface it writes
     nothing. Write results from the ``Result`` (``result.write_tree`` /
     ``write_clu`` / ...) or the ``Network`` (``write_pajek`` /
-    ``write_state_network``) instead.
+    ``write_state_network``) instead. In 3.0 these fields leave
+    ``Options`` and are reachable only through ``args``.
 
     Parameters
     ----------
@@ -607,56 +590,42 @@ class Options(metaclass=_OptionsMeta):
         Base name for output files, for example [out_directory]/[out-name].tree.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     no_file_output : bool, optional
         Do not write output files.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     tree : bool, optional
         Write the modular hierarchy to a tree file. Enabled by default when no other
         output format is selected.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     ftree : bool, optional
         Write the modular hierarchy and aggregated links between nested modules to an
         ftree file. Used by Network Navigator.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     clu : bool, optional
         Write top-level module ids for each node to a clu file.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     clu_level : int, optional
         With --clu or --output clu, write module ids at this depth from the root. Use -1
         for bottom-level modules. Valid range: >= -1. Engine default: 1.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     output : sequence of str, optional
         Write selected output formats as a comma-separated list without spaces, e.g. -o
         clu,tree,ftree. Options: clu, tree, ftree, newick, json, csv, network, states,
         flow.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     hide_bipartite_nodes : bool, optional
         Hide bipartite nodes in output by projecting the solution to primary nodes.
 
@@ -672,17 +641,13 @@ class Options(metaclass=_OptionsMeta):
         greater than 1.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     no_overwrite : bool, optional
         Fail with an output error if any target output file already exists. By default
         existing files are replaced.
 
         .. deprecated:: 2.15
-           Args-only in library mode (see the note above). The guidance above applies
-           through 2.x; in 3.0 the field leaves ``Options`` and is reachable only
-           through the raw ``args`` escape hatch.
+           Args-only in library mode (see the note above).
     print_config_fingerprint : bool, optional
         Print the canonical configuration fingerprint and exit.
 
@@ -855,6 +820,8 @@ class Options(metaclass=_OptionsMeta):
         which codebook a step is coded in. Cannot be combined with the lossy
         (rate-distortion) objective, whose noise credit is derived against the standard
         map equation.
+
+        .. versionadded:: 2.17
     seed : int, optional
         Set the random number generator seed for reproducible results. Valid range: >=
         0. Default: 123.
@@ -888,6 +855,8 @@ class Options(metaclass=_OptionsMeta):
         network recursively. Works with every objective except --bipartite-map-equation,
         and with --two-level, and writes the same kinds of output files. The number of
         tuning sweeps follows --tune-iteration-limit (0 = until convergence).
+
+        .. versionadded:: 2.17
     inner_parallelization : bool, optional
         Experimental: use several threads for the node moves inside a trial. May produce
         a different partition than serial optimization. With --columnar it applies to
@@ -1026,9 +995,7 @@ class Options(metaclass=_OptionsMeta):
         # Normalize the path-typed options (os.PathLike -> str) before
         # validating, so validation, repr, equality and rendering all
         # see plain strings. Then validate at construction so a bad
-        # value fails where it is written, not later at the to_args()
-        # render funnel. to_args() revalidates the merged result, so
-        # overrides are covered too.
+        # value fails where it is written.
         options = self.to_kwargs()
         _normalize_option_paths(options)
         for name in _OPTION_PATHS:
@@ -1036,12 +1003,6 @@ class Options(metaclass=_OptionsMeta):
                 object.__setattr__(self, name, options[name])
         _validate_option_domains(options)
         _validate_option_choices(options)
-        # A field the 3.0 policy removes from the Python surface warns
-        # here, on the object the migration points everyone at -- unless
-        # this construction is the package's own plumbing, which only
-        # re-creates values the caller already typed (#915).
-        if not _INTERNAL_CONSTRUCTION.get():
-            _warn_removed_fields(options)
 
     def __repr__(self) -> str:
         # Show only the fields set away from their defaults; the full
@@ -1078,13 +1039,6 @@ class Options(metaclass=_OptionsMeta):
         """
         return replace(self, **changes)
 
-    @classmethod
-    def _from_locals(cls, mapping):
-        # Internal: build from a locals() dict, dropping the non-field
-        # entries (self/args/cls). Public construction is the dataclass
-        # constructor, Options(**mapping), which rejects unknown keys.
-        return cls(**{name: mapping[name] for name in _OPTION_FIELD_NAMES if name in mapping})
-
     def to_kwargs(self):
         """Return the options as a keyword-argument dict.
 
@@ -1112,69 +1066,9 @@ class Options(metaclass=_OptionsMeta):
             The rendered argument string, prefixed by ``base_args`` if
             given.
         """
-        options = self.to_kwargs()
-        _normalize_option_paths(options)
-        _validate_option_domains(options)
-        _validate_option_choices(options)
-        if self.directed is not None and self.flow_model is not None:
-            # Only warn on a genuine conflict. directed=True is shorthand for
-            # flow_model="directed" (False -> "undirected"), so pairing it with
-            # the matching flow_model is redundant but consistent -- warning
-            # there second-guesses valid input. Warn only when the two disagree,
-            # where 'directed' silently wins and the flow_model is really lost.
-            implied_flow_model = "directed" if self.directed else "undirected"
-            if self.flow_model != implied_flow_model:
-                warnings.warn(
-                    f"both 'directed' and 'flow_model' are set and disagree; "
-                    f"'directed' takes precedence and flow_model="
-                    f"{self.flow_model!r} is ignored by the engine. Set only "
-                    "one (directed=True is shorthand for flow_model='directed').",
-                    UserWarning,
-                    stacklevel=_external_stacklevel(),
-                )
-        rendered_args = []
-
-        if self.include_self_links is not None:
-            warnings.warn(
-                "include_self_links is deprecated, use no_self_links to exclude self-links",
-                TYPED_PARAMETER_WARNING,
-                stacklevel=_external_stacklevel(),
-            )
-
-        for name, spec in _OPTION_TABLE.items():
-            value = options[name]
-            if spec.render == "flag":
-                if value:
-                    rendered_args.append(spec.flag)
-            elif spec.render == "value":
-                if value != spec.default:
-                    rendered_args.append(f"{spec.flag} {_quote_arg(value)}")
-            elif spec.render == "no_self_links":
-                # Both a first-class flag and the rendering of the
-                # deprecated include_self_links=False alias; at most once.
-                if (self.include_self_links is not None and not self.include_self_links) or value:
-                    rendered_args.append(spec.flag)
-            elif spec.render == "verbosity":
-                if value > 1:
-                    rendered_args.append(f"-{'v' * value}")
-            elif spec.render == "comma_list":
-                if value is not None:
-                    rendered_args.append(f"{spec.flag} {','.join(value)}")
-            elif spec.render == "directed":
-                if value is not None:
-                    rendered_args.append("--directed" if value else "--flow-model undirected")
-            else:  # "fast_hierarchical"
-                if value is not None:
-                    if value not in (1, 2, 3):
-                        raise ValueError(
-                            "fast_hierarchical_solution="
-                            f"{value!r} is not valid: use "
-                            "1 (find top modules fast), 2 (keep all fast levels), "
-                            "or 3 (skip the recursive part), or None to disable."
-                        )
-                    rendered_args.append(f"-{'F' * value}")
-
-        return _join_args(base_args, rendered_args)
+        _warn_misused_options(self)
+        given = {"silent": self.silent, **_given_by(self)}
+        return _join_args(base_args, _render_args(given))
 
 
 _OPTION_FIELD_NAMES = tuple(field.name for field in fields(Options))
@@ -1185,122 +1079,102 @@ InfomapOptions = Options
 
 
 _OPTION_DEFAULTS = Options()
-# Facade keywords whose Infomap.run() default differs from Infomap.__init__():
-# the flags that default to on at construction (silent). run() re-renders its
-# keywords on top of the constructed state and a rendered flag can only switch
-# on, so the run signature keeps the no-op False default. A keyword left at
-# its run-context default must defer to the options= carrier rather than
-# spuriously override it.
-_RUN_DEFAULT_OVERRIDES = {
-    name: False
-    for name, spec in _OPTION_TABLE.items()
-    if spec.render == "flag" and spec.default
-}
 
 
-def _context_default(name, context):
-    if context == "run" and name in _RUN_DEFAULT_OVERRIDES:
-        return _RUN_DEFAULT_OVERRIDES[name]
-    return getattr(_OPTION_DEFAULTS, name)
+def _given_by(options):
+    """The values of an Options that are not at their default."""
+    return {
+        name: value
+        for name, value in options.to_kwargs().items()
+        if value != getattr(_OPTION_DEFAULTS, name)
+    }
 
 
-def _warn_removed_overrides(overrides, context):
-    """Announce the removed fields among keyword ``overrides`` the caller typed.
-
-    The counterpart of the construction-time check in ``Options.__post_init__``
-    for values that never build an Options of their own: bare keywords on
-    ``Infomap()`` / ``Infomap.run()`` / ``Network.run()`` / ``infomap.run()``
-    and on the in-package adapters (``find_communities`` and friends), which
-    are merged into an existing carrier under ``_internal_construction()``.
-    Measured against the context default, so ``run(silent=True)`` on an
-    instance -- a real choice in the run context, where the no-op default
-    is False -- is announced and ``run(silent=False)`` is not.
-    """
-    for name, spec in _REMOVED_FIELDS.items():
-        if name in overrides and overrides[name] != _context_default(name, context):
-            warnings.warn(
-                _removed_field_message(name, spec),
-                LEGACY_SURFACE_WARNING,
-                stacklevel=_external_stacklevel(),
-            )
-
-
-# The starting point when no options= carrier is supplied: the dataclass
-# defaults, with the run context's no-op flag defaults applied on top (see
-# _RUN_DEFAULT_OVERRIDES). Built once, as an Options cannot change. That base
-# sets silent=False as a rendering device (a rendered flag can only switch
-# on); it is the package's own construction, not a caller typing the removed
-# field.
-with _internal_construction():
-    _RUN_CONTEXT_BASE = replace(_OPTION_DEFAULTS, **_RUN_DEFAULT_OVERRIDES)
-
-
-def _explicit_options(passed, context):
-    """Return the facade keywords the caller actually supplied.
-
-    ``passed`` is the facade method's ``locals()``. Provenance differs by
-    tier, and both halves are honest about what they can know:
-
-    * common tier -- the signature default is :data:`_UNSET`, so the
-      keyword's presence is authoritative. This is what lets an explicit
-      value that happens to equal the default (``seed=123``, the default
-      seed, or ``two_level=False``) still count as an override.
-    * advanced tier -- the signature still declares the real default (it
-      documents the option, and these keywords move off the signature
-      entirely in 3.0), so the only signal available is a value that
-      differs from the context default. An advanced keyword passed at
-      exactly its default therefore still defers to the carrier.
-    """
-    explicit = {}
-    for name in _OPTION_FIELD_NAMES:
-        if name not in passed:
-            continue
-        value = passed[name]
-        if name in _COMMON_TIER_FIELDS:
-            if value is not _UNSET:
-                explicit[name] = value
-        elif value != _context_default(name, context):
-            explicit[name] = value
-    return explicit
-
-
-def _merge_options(base, keyword_overrides, context):
-    """Merge the ``options=`` carrier with the facade keyword options.
-
-    ``base`` is the ``options=`` argument to ``Infomap()`` / ``Infomap.run()``
-    (an :class:`Options`, a mapping, or ``None``); ``keyword_overrides`` is the
-    mapping of keywords the caller supplied, from :func:`_explicit_options`.
-    A keyword the caller did not pass defers to ``base``; one they did pass
-    wins -- mirroring the "overrides win over options" rule of
-    :func:`infomap.run`, whose own common-tier parameters use the same
-    sentinel.
-    """
-    if base is None:
-        base = _RUN_CONTEXT_BASE if context == "run" else _OPTION_DEFAULTS
-    elif isinstance(base, Mapping):
-        # A caller's mapping: a removed field in it is theirs to hear about,
-        # attributed to their Infomap()/run() line.
-        base = Options(**base)
-    elif not isinstance(base, Options):
-        raise TypeError(
-            "options must be an Options instance, a mapping, or None"
+def _warn_misused_options(options):
+    """Warn about the values that are deprecated or contradict each other."""
+    if options.include_self_links is not None:
+        warnings.warn(
+            "include_self_links is deprecated, use no_self_links to exclude self-links",
+            TYPED_PARAMETER_WARNING,
+            stacklevel=_external_stacklevel(),
         )
-    if not keyword_overrides:
-        return base
-    # The keyword overrides are the caller's typing whichever frame reached
-    # the constructor -- a direct call, or an in-package adapter such as
-    # find_communities() forwarding its caller's kwargs -- so their removed
-    # fields are announced here, once. Merging them is then plumbing.
-    _warn_removed_overrides(keyword_overrides, context)
-    with _internal_construction():
-        return replace(base, **keyword_overrides)
+    if options.directed is None or options.flow_model is None:
+        return
+    # directed=True is shorthand for flow_model="directed" (False ->
+    # "undirected"), so the two together are fine when they agree.
+    if options.flow_model != ("directed" if options.directed else "undirected"):
+        warnings.warn(
+            f"both 'directed' and 'flow_model' are set and disagree; "
+            f"'directed' takes precedence and flow_model="
+            f"{options.flow_model!r} is ignored by the engine. Set only "
+            "one (directed=True is shorthand for flow_model='directed').",
+            UserWarning,
+            stacklevel=_external_stacklevel(),
+        )
 
 
-def _construct_args(args=None, **options):
-    # Internal rendered-args funnel behind Infomap()/run()/Network.run().
-    # Unknown option names raise through the Options constructor, with
-    # the same 'did you mean' guidance as direct construction. The kwargs
-    # come from an Options the caller already built (plus the routed-log
-    # override), so this re-construction is the package's own.
-    with _internal_construction():
-        return Options(**options).to_args(base_args=args)
+def _typed_keywords(passed):
+    """Return the keywords of ``Infomap()`` / ``Infomap.run()`` that were given.
+
+    ``passed`` is the method's ``locals()``. A keyword with the :data:`_UNSET`
+    sentinel as its default counts as soon as it is given, also at the default
+    of the option (``seed=123``). The others declare that default in the
+    signature, so they count when the value is another.
+    """
+    given = {}
+    for name in _OPTION_FIELD_NAMES:
+        value = passed[name]
+        unset = (
+            _UNSET if name in _UNSET_BY_DEFAULT else getattr(_OPTION_DEFAULTS, name)
+        )
+        if value is not unset and value != unset:
+            given[name] = value
+    return given
+
+
+def _given_in(mapping):
+    """The values of a mapping that say something.
+
+    A mapping with every option is what :meth:`Options.to_kwargs` returns, so it
+    says what that ``Options`` does.
+    """
+    is_complete = all(name in mapping for name in _OPTION_FIELD_NAMES)
+    return {
+        name: value
+        for name, value in mapping.items()
+        if not (is_complete and value == getattr(_OPTION_DEFAULTS, name, None))
+    }
+
+
+def _merge_options(carrier, keywords):
+    """Merge the ``options=`` carrier with ``keywords``, which win.
+
+    Shared by every entry point. Returns the :class:`Options` and the values
+    that were given, by name. A value at its default counts in ``keywords`` and
+    in a mapping, but an ``Options`` can not tell that it was given.
+    """
+    if not isinstance(carrier, (Options, Mapping, type(None))):
+        raise TypeError("options must be an Options instance, a mapping, or None")
+    if isinstance(carrier, Options):
+        given = {**_given_by(carrier), **_given_in(keywords)}
+        # It warned about its own when it was made
+        typed = keywords
+    else:
+        typed = {**(carrier or {}), **keywords}
+        given = {**_given_in(carrier or {}), **_given_in(keywords)}
+    _reject_unknown_names(typed)
+    _warn_removed_fields(typed)
+    options = type.__call__(Options, **given)
+    _warn_misused_options(options)
+    # Checked, and with paths as strings. None says nothing to the engine.
+    given = {name: getattr(options, name) for name in given}
+    return options, {name: value for name, value in given.items() if value is not None}
+
+
+def _not_replaced(given, later):
+    """Return the values of ``given`` that ``later`` leaves as they are."""
+    replaced = set(later)
+    if replaced & {"directed", "flow_model"}:
+        # Two names of one setting
+        replaced |= {"directed", "flow_model"}
+    return {name: value for name, value in given.items() if name not in replaced}

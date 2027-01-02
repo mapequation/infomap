@@ -8,12 +8,13 @@
  ******************************************************************************/
 
 #include "BipartiteMapEquation.h"
+#include "../config/Config.h"
 #include "../core/InfoNode.h"
 #include "../network/StateNetwork.h"
 #include "../utils/InfomapError.h"
+#include "../utils/infomath.h"
 
 #include <algorithm>
-#include <memory>
 #include <numeric>
 #include <utility>
 #include <vector>

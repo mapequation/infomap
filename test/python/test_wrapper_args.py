@@ -8,15 +8,13 @@ import time
 
 import infomap as infomap_module
 import pytest
-from infomap._bindings import InfomapWrapper
 from infomap._options import TYPED_PARAMETER_WARNING
 
 pytestmark = pytest.mark.fast
 
 
-def test_construct_args_renders_expected_cli_flags():
-    args = infomap_module._construct_args(
-        args="--existing",
+def test_options_renders_expected_cli_flags():
+    args = infomap_module.Options(
         no_infomap=True,
         no_file_output=True,
         output=["json", "tree"],
@@ -24,7 +22,7 @@ def test_construct_args_renders_expected_cli_flags():
         variable_markov_time=True,
         variable_markov_damping=0.42,
         verbosity_level=3,
-    )
+    ).to_args(base_args="--existing")
 
     assert shlex.split(args) == [
         "--existing",
@@ -41,7 +39,7 @@ def test_construct_args_renders_expected_cli_flags():
     ]
 
 
-def test_construct_args_deduplicates_no_self_links():
+def test_options_deduplicates_no_self_links():
     # pytest.deprecated_call would pass too -- pytest 9.1 accepts FutureWarning
     # alongside the two Deprecation categories -- but it matches any of the three,
     # so it cannot tell the tiers apart. Naming the tier is the point here (#915).
@@ -49,46 +47,30 @@ def test_construct_args_deduplicates_no_self_links():
         TYPED_PARAMETER_WARNING,
         match="include_self_links is deprecated, use no_self_links to exclude self-links",
     ):
-        args = infomap_module._construct_args(
+        args = infomap_module.Options(
             include_self_links=False,
             no_self_links=True,
-        )
+        ).to_args()
 
     tokens = shlex.split(args)
     assert tokens.count("--no-self-links") == 1
 
 
 @pytest.mark.filterwarnings("ignore::infomap._options.LEGACY_SURFACE_WARNING")
-def test_run_forwards_variable_markov_options(monkeypatch):
-    # Deliberately forwards advanced-tier engine kwargs through the stateful
-    # run() to assert they reach the engine; the legacy-tier warning is expected.
-    captured = {}
+def test_run_forwards_variable_markov_options():
+    # Advanced-tier keywords through the stateful run(); the warning is expected.
     im = infomap_module.Infomap(silent=True)
-
-    def fake_construct_args(args=None, **kwargs):
-        captured["args"] = args
-        captured["kwargs"] = kwargs
-        return "--synthetic"
-
-    def fake_run(self, args):
-        captured["rendered_args"] = args
-        return args
-
-    monkeypatch.setattr(infomap_module, "_construct_args", fake_construct_args)
-    monkeypatch.setattr(InfomapWrapper, "run", fake_run)
+    im.add_link(1, 2)
 
     result = im.run(variable_markov_time=True, variable_markov_damping=0.25)
 
-    # run() now returns a Result; the rendered args are still forwarded to the
-    # engine's run().
-    assert isinstance(result, infomap_module.Result)
-    assert captured["rendered_args"] == "--synthetic"
-    assert captured["kwargs"]["variable_markov_time"] is True
-    assert captured["kwargs"]["variable_markov_damping"] == 0.25
+    args = shlex.split(result.provenance()["args"])
+    assert "--variable-markov-time" in args
+    assert args[args.index("--variable-markov-damping") + 1] == "0.25"
 
 
-def test_construct_args_renders_variable_markov_min_scale():
-    args = infomap_module._construct_args(variable_markov_min_scale=0.5)
+def test_options_renders_variable_markov_min_scale():
+    args = infomap_module.Options(variable_markov_min_scale=0.5).to_args()
 
     assert shlex.split(args) == ["--silent", "--variable-markov-min-scale", "0.5"]
 
@@ -233,7 +215,7 @@ def test_cli_completion_invalid_shell_exits_without_traceback():
 def test_pretty_warns_when_passed_explicitly():
     # Named rather than pytest.deprecated_call, which accepts FutureWarning too on
     # pytest 9.1 and so cannot tell the tiers apart -- the same reason as the note
-    # on test_construct_args_deduplicates_no_self_links above (#915).
+    # on test_options_deduplicates_no_self_links above (#915).
     with pytest.warns(
         TYPED_PARAMETER_WARNING, match="pretty is deprecated and has no effect"
     ):

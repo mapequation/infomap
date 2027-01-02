@@ -260,6 +260,13 @@ for (const { label, run } of [
     fs.rmSync(nativeDir, { recursive: true, force: true });
   }
 
+  // A file can be in a directory.
+  const nested = await nodeModule.run(network, {
+    args: ["--cluster-data", "data/init.clu", "--no-infomap", "-o", "clu"],
+    files: { "data/init.clu": files["init.clu"] },
+  });
+  assert.equal(body(nested.clu).split("\n").length, 6);
+
   // A file inside the directory that holds the network and the outputs could
   // overwrite the network or be read back as output (#903), so it is refused.
   for (const name of [

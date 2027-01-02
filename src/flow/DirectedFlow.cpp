@@ -7,13 +7,17 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
+#include "FlowIteration.h"
 #include "FlowWorkspace.h"
 #include "FlowModels.h"
 #include "FlowLinks.h"
+#include "../network/ImplicitLinks.h"
 #include "../network/StateNetwork.h"
 #include "../config/Config.h"
+#include <iterator>
 #include <memory>
 #include <numeric>
+#include <vector>
 
 namespace infomap {
 namespace flow {

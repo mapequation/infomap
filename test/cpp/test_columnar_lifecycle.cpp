@@ -2,6 +2,8 @@
 
 #include "Infomap.h"
 #include "TestUtils.h"
+#include "core/EdgeScratch.h"
+#include "core/LeafIds.h"
 
 #include <algorithm>
 #include <cstddef>

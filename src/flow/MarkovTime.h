@@ -16,6 +16,7 @@
 
 namespace infomap {
 
+class StateNetwork;
 struct Config;
 
 namespace flow {

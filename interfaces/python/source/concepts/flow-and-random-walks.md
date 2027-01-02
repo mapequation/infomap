@@ -186,13 +186,8 @@ $\tau = 0.15$ restores ergodicity so every node stays reachable.
 
 ## API pointers
 
-{func}`infomap.run` is the entry point — pass `directed=True` for the directed
-flow model with unrecorded teleportation — and returns a
-{class}`~infomap.Result`; build non-default or programmatic input with
-{meth}`~infomap.Network.from_networkx` and {meth}`~infomap.Network.add_link`.
-The result's flow-bearing accessors ({meth}`~infomap.Result.nodes`,
-{meth}`~infomap.Result.to_dataframe`, {attr}`~infomap.Result.codelength`) are
-covered in {doc}`/working-with-infomap/results-and-iteration`.
+{func}`infomap.run`, {meth}`infomap.Network.from_networkx`,
+{meth}`infomap.Result.nodes`, and {meth}`infomap.Result.to_dataframe`.
 
 ## Going deeper
 

@@ -10,10 +10,12 @@
 #include "HierarchyRepair.h"
 #include "ColumnarProblem.h"
 #include "HierarchyTuner.h"
+#include "LeafPartition.h"
 #include "ModulePieces.h"
 #include "ModuleSplit.h"
 #include "PieceMover.h"
 #include "StackScorer.h"
+#include "../../core/IdVector.h"
 
 #include <algorithm>
 

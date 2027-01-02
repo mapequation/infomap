@@ -40,18 +40,6 @@ set(CMAKE_CXX_FLAGS_MINSIZEREL "" CACHE STRING "" FORCE)
 include(CTest)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
-if(INFOMAP_USE_OPENMP)
-    set(INFOMAP_OPENMP_ARG 1)
-else()
-    set(INFOMAP_OPENMP_ARG 0)
-endif()
-
-if(INFOMAP_NATIVE_ARCH)
-    set(INFOMAP_NATIVE_ARCH_ARG 1)
-else()
-    set(INFOMAP_NATIVE_ARCH_ARG 0)
-endif()
-
 execute_process(
     COMMAND
         "${CMAKE_COMMAND}" -E env
@@ -61,8 +49,8 @@ execute_process(
         "MACOSX_DEPLOYMENT_TARGET=$ENV{MACOSX_DEPLOYMENT_TARGET}"
         "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/build_config.py" json
         --mode "${INFOMAP_MODE}"
-        --openmp "${INFOMAP_OPENMP_ARG}"
-        --native-arch "${INFOMAP_NATIVE_ARCH_ARG}"
+        --openmp "${INFOMAP_USE_OPENMP}"
+        --native-arch "${INFOMAP_NATIVE_ARCH}"
         --features "${INFOMAP_FEATURES}"
         --compiler "${CMAKE_CXX_COMPILER}"
         --platform "${CMAKE_SYSTEM_NAME}"
@@ -147,7 +135,7 @@ if("/utf-8" IN_LIST INFOMAP_COMPILE_FLAGS)
     target_compile_options(infomap_core PUBLIC /utf-8)
 endif()
 target_compile_definitions(infomap_core PUBLIC ${INFOMAP_ENABLED_FEATURE_DEFINES})
-# PUBLIC: InfomapBase.h declares checkInvariants differently with and without it, so every
+# PUBLIC: SearchInvariants.h declares checkInvariants differently with and without it, so every
 # consumer of the headers has to see the same value. Never set for release builds.
 if(INFOMAP_CHECK_INVARIANTS OR INFOMAP_ENABLE_SANITIZERS OR INFOMAP_BUILD_FUZZERS OR INFOMAP_MODE STREQUAL "debug")
     target_compile_definitions(infomap_core PUBLIC INFOMAP_CHECK_INVARIANTS=1)

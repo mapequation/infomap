@@ -8,7 +8,8 @@
  ******************************************************************************/
 
 #include "LeafLevelEdges.h"
-#include "ColumnarLevel.h"
+#include "IdVector.h"
+#include "columnar/ColumnarLevel.h"
 
 #include <cstddef>
 #include <vector>

@@ -11,6 +11,8 @@
 
 #include "RunReports.h"
 #include "RunResult.h"
+#include "../config/OutputFormats.h"
+#include "../flow/NetworkFlow.h"
 #include "../output/JsonText.h"
 #include "../output/Output.h"
 #include "../output/OutputPlan.h"
@@ -18,7 +20,6 @@
 #include "../output/RunMetadata.h"
 #include "../utils/FileSystem.h"
 #include "../utils/SafeFile.h"
-#include "../network/StateNetwork.h"
 #include "../utils/Log.h"
 #include "../utils/MemoryUsage.h"
 #include "../utils/ThreadConfig.h"
