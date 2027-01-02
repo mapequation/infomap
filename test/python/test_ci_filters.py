@@ -212,22 +212,43 @@ def test_the_build_flags_trigger_every_lane_that_compiles_with_them(filters, lan
     assert not _uncovered(["scripts/build_config.py"], filters[lane])
 
 
-@pytest.mark.parametrize("lane", ["native", "python-core", "javascript", "r"])
+@pytest.mark.parametrize("lane", ["native", "python-core"])
 def test_a_core_change_triggers_the_lanes_that_test_it(filters, lane):
     assert not _uncovered(["src/version.h", "vendor/fmt/format.h"], filters[lane])
 
 
-@pytest.mark.parametrize("lane", ["docs", "docker", "notebooks", "r-package"])
+@pytest.mark.parametrize("lane", ["javascript", "r"])
+def test_a_vendored_header_triggers_the_lanes_that_compile_it(filters, lane):
+    assert not _uncovered(["vendor/fmt/format.h"], filters[lane])
+
+
+@pytest.mark.parametrize("lane", ["docs", "docker", "notebooks", "javascript", "r"])
 def test_a_core_change_leaves_the_slow_lanes_to_the_full_tier(filters, lane):
     """Open pull requests wait for the runners these lanes hold, so a core change
     gets them on master, in the full tier."""
     assert _uncovered(["src/version.h"], filters[lane])
 
 
-def test_r_on_windows_runs_only_where_the_r_lane_runs(filters):
-    """`r-package` picks the platforms of the `r` job, so a pattern that is only in
-    `r-package` would start nothing."""
-    assert set(filters["r-package"]) <= set(filters["r"])
+@pytest.mark.parametrize(
+    "lane, macro", [("javascript", "__EMSCRIPTEN__"), ("r", "INFOMAP_R")]
+)
+def test_code_that_only_one_package_compiles_triggers_its_lane(filters, lane, macro):
+    """No other lane would compile it in the pull request."""
+    files = sorted(
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in (REPO_ROOT / "src").rglob("*")
+        if path.suffix in {".h", ".cpp"}
+        and re.search(rf"\b{macro}\b", path.read_text(encoding="utf-8"))
+    )
+    assert files, f"no file in src/ tests {macro}"
+    assert not _uncovered(files, filters[lane])
+
+
+def test_the_option_catalog_triggers_the_gate_on_what_is_generated_from_it(filters):
+    """`make test-binding-options-freshness` runs only in the javascript lane."""
+    catalog = "src/config/ParameterCatalog.cpp"
+    assert (REPO_ROOT / catalog).is_file()
+    assert not _uncovered([catalog], filters["javascript"])
 
 
 @pytest.mark.parametrize("lane", ["python-swig", "python-core", "r"])
