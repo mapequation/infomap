@@ -23,7 +23,6 @@ from __future__ import annotations
 from importlib.resources import as_file as _as_file
 from importlib.resources import files as _files
 
-from .._core import NetworkInput as _NetworkInput
 from ..network import Network as _Network  # public return type of every loader below
 
 __all__ = [
@@ -41,7 +40,7 @@ __all__ = [
 
 def _load(filename: str, *, extra_args: str = "") -> _Network:
     args = f"--no-file-output {extra_args}"
-    net = _Network._with_input(_NetworkInput(f"--silent {args}"), lambda: args)
+    net = _Network._with_options(args, {})
     with _as_file(_files(__name__) / "data" / filename) as path:
         net.read_file(path)
     return net

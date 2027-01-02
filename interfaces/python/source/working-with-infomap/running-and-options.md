@@ -397,6 +397,10 @@ for name, graph in [("ring of cliques", G_ring), ("karate club", G_karate)]:
 and {meth}`infomap.Network.run` both take `options=`. On the stateful
 {class}`infomap.Infomap` the advanced keywords stay accepted but are
 deprecated and leave the signature in 3.0 ({doc}`/api/deprecations`).
+What you give to {meth}`infomap.Infomap.run` replaces, for that run, what you gave
+to {class}`infomap.Infomap`, so `Infomap(num_trials=10).run(num_trials=1)` runs one
+trial. An `Options` replaces only with the fields that are not at their default,
+and an option always wins over the same one in `args`.
 After a run, metrics and partition accessors live on the returned
 {class}`~infomap.Result` ({doc}`results-and-iteration`).
 

@@ -6,7 +6,6 @@ import infomap as infomap_module
 import infomap._summary as summary_module
 import networkx as nx
 import pytest
-from infomap._bindings import InfomapWrapper
 
 pytestmark = pytest.mark.fast
 
@@ -378,60 +377,15 @@ def test_py_typed_marker_is_packaged():
     assert importlib.resources.files("infomap").joinpath("py.typed").is_file()
 
 
-def test_infomap_options_to_args_matches_construct_args():
-    options = infomap_module.InfomapOptions(
-        no_infomap=True,
-        no_file_output=True,
-        output=["json", "tree"],
-        recorded_teleportation=True,
-        variable_markov_time=True,
-        variable_markov_damping=0.42,
-        verbosity_level=3,
-    )
+def test_from_options_gives_the_engine_the_arguments_and_the_options():
+    options = infomap_module.InfomapOptions(num_trials=7, two_level=True)
 
-    rendered = options.to_args(base_args="--existing")
-    expected = infomap_module._construct_args(
-        args="--existing",
-        no_infomap=True,
-        no_file_output=True,
-        output=["json", "tree"],
-        recorded_teleportation=True,
-        variable_markov_time=True,
-        variable_markov_damping=0.42,
-        verbosity_level=3,
-    )
-
-    assert rendered == expected
-
-
-def test_from_options_uses_package_construct_args(monkeypatch):
-    captured = {}
-
-    def fake_construct_args(args=None, **kwargs):
-        captured["kwargs"] = kwargs
-        return " --two-level"
-
-    init = InfomapWrapper.__init__
-
-    def fake_init(self, args, network):
-        captured["rendered_args"] = args
-        init(self, args, network)
-
-    monkeypatch.setattr(infomap_module, "_construct_args", fake_construct_args)
-    monkeypatch.setattr(InfomapWrapper, "__init__", fake_init)
-
-    options = infomap_module.InfomapOptions(
-        silent=True,
-        no_file_output=True,
-        num_trials=7,
-    )
     im = infomap_module.Infomap.from_options(options, args="--directed")
 
     assert isinstance(im, infomap_module.Infomap)
-    im._core  # an engine of this instance
-    assert captured["rendered_args"] == "--directed --silent --two-level"
-    assert captured["kwargs"]["no_file_output"] is True
-    assert captured["kwargs"]["num_trials"] == 7
+    im.add_link(1, 2)
+    args = im.run().provenance()["args"]
+    assert args == "--directed --silent --two-level --num-trials 7"
 
 
 def test_run_with_options_forwards_to_run(monkeypatch):

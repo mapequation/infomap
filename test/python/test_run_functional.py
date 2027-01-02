@@ -140,6 +140,22 @@ def test_network_run_silent_false_prints_engine_log(capfd):
     assert _engine_log(capfd) != ""
 
 
+def test_run_can_turn_the_log_on_and_off(capfd):
+    quiet, loud = Infomap(), Infomap(options={"silent": False})
+    for im in (quiet, loud):
+        im.add_links(_LINKS)
+    _engine_log(capfd)
+
+    loud.run(silent=True)
+    quiet.run()
+    assert _engine_log(capfd) == ""
+
+    quiet.run(options=infomap.Options(silent=False))
+    assert _engine_log(capfd) != ""
+    loud.run(options=infomap.Options(seed=1))
+    assert _engine_log(capfd) != ""
+
+
 def test_run_networkx_matches_oo():
     graph = nx.karate_club_graph()
     result = infomap.run(graph, **_SETTINGS)

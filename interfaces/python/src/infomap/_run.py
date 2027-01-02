@@ -41,34 +41,12 @@ from ._network_input import (
 )
 from ._options import (
     _OPTION_FIELD_NAMES,
-    Options,
-    _internal_construction,
-    _warn_removed_overrides,
 )
 from ._options import _UNSET as _OPTIONS_UNSET
 
 if TYPE_CHECKING:
+    from ._options import Options
     from .result import Result
-
-
-def _resolve_options(options: Any, overrides: dict) -> dict:
-    """Merge an ``Options``/mapping with keyword overrides into a kwargs dict."""
-    if options is None:
-        resolved: dict = {}
-    elif isinstance(options, Mapping):
-        resolved = dict(options)
-    else:
-        # Options instance. ``to_kwargs`` is reached via a
-        # duck-typed getattr on an untyped object; ``callable()`` narrows it to a
-        # ``-> object`` callable, so type its kwargs-dict result as Any (it
-        # returns a kwargs dict by contract).
-        to_kwargs = getattr(options, "to_kwargs", None)
-        if not callable(to_kwargs):
-            raise TypeError("options must be an Options instance, a mapping, or None")
-        kwargs: Any = to_kwargs()
-        resolved = kwargs
-    resolved.update(overrides)
-    return resolved
 
 
 def _reject_unknown_options(resolved: dict) -> None:
@@ -146,7 +124,7 @@ def _warn_inert_output_options(
     inert = sorted(
         name
         for name, spec in _ADVANCED_TIER_KWARGS.items()
-        if spec[2] == "args-only"
+        if spec.action == "args-only"
         and name not in _WRITER_EFFECTIVE_ARGS_ONLY
         and getattr(options, name) != getattr(_OPTION_DEFAULTS, name)
     )
@@ -172,7 +150,7 @@ def _warn_inert_output_options(
     # verbosity_level is inert only while the engine stays silent. It becomes
     # effective whenever the engine actually emits: classic silent=False (stdout
     # output, where -v/-vv/-vvv sets the detail level) or a DEBUG-enabled routed
-    # logger (where apply_engine_log_overrides un-silences and keeps a
+    # logger (where engine_log_options un-silences and keeps a
     # user-chosen level). The caller passes engine_emits for the silent=False
     # case; is_routed()+DEBUG is checked here. Warning "no effect" in a mode
     # where it works -- and advising its removal -- would be the same mistake
@@ -186,7 +164,7 @@ def _warn_inert_output_options(
     if engine_emits or (is_routed() and _engine_logger.isEnabledFor(logging.DEBUG)):
         removable.remove("verbosity_level")
     inert_removed = [
-        (name, _ADVANCED_TIER_KWARGS[name][3])
+        (name, _ADVANCED_TIER_KWARGS[name].replacement)
         for name in removable
         if getattr(options, name) != getattr(_OPTION_DEFAULTS, name)
     ]
@@ -720,86 +698,34 @@ def run(
         if value is not _UNSET
     }
 
-    resolved = _resolve_options(options, {**overrides, **common})
-    _reject_unknown_options(resolved)
-    # One Options for the whole dispatch below, built once at this boundary
-    # (#915). A mapping or bare keywords are the caller's own typing, so a field
-    # the 3.0 policy removes warns here, attributed to their run() line; an
-    # Options instance already announced its fields where it was constructed,
-    # so folding the overrides into it is plumbing. Passing the instance on as
-    # options= keeps every downstream merge internal too, where **resolved used
-    # to re-create it from scratch. Only engine options go on it: ``pretty`` is
-    # a facade-only keyword the constructor announces itself, and the adapter
-    # kwargs (weight, edge_weight, ...) are rejected per input kind below with a
-    # message naming the right constructor, which has to win over Options'
-    # generic unknown-option error.
-    field_overrides = {
-        name: value
-        for name, value in {**overrides, **common}.items()
-        if name in _OPTION_FIELD_NAMES
-    }
-    facade_kwargs = {name: resolved[name] for name in ("pretty",) if name in resolved}
-    # Everything else that is neither an engine field nor ``pretty`` is an
-    # adapter kwarg; each branch below rejects it, its own kind's first with the
-    # targeted message, so nothing the caller typed is dropped on the floor.
-    leftover = sorted(
-        name
-        for name in resolved
-        if name not in _OPTION_FIELD_NAMES and name != "pretty"
-    )
-    # Bare keywords are announced against the context they land in, so this
-    # front door agrees with the method it forwards to: on an existing Infomap
-    # or Network they are Infomap.run()-style overrides, where the no-op default
-    # of a flag is False and run(im, silent=True) is the real choice; on a fresh
-    # instance they are Infomap()-style keywords, measured against the dataclass
-    # defaults.
-    on_instance = isinstance(input, (Network, Infomap))
-    context = "run" if on_instance else "init"
-    if isinstance(options, Options):
-        # The instance announced its own fields where it was constructed; the
-        # bare keywords next to it build no Options of their own and are
-        # announced here.
-        _warn_removed_overrides(field_overrides, context)
-        with _internal_construction():
-            resolved_options = (
-                options.replace(**field_overrides) if field_overrides else options
-            )
-    elif on_instance:
-        # Mirror Infomap.run(options=mapping, **kwargs): the mapping carrier is
-        # converted as a full Options, announcing its removed fields against the
-        # dataclass defaults where it is converted; the bare keywords are
-        # run-context overrides.
-        carrier = {
-            name: value
-            for name, value in (options or {}).items()
-            if name in _OPTION_FIELD_NAMES
-        }
-        base = Options(**carrier)
-        _warn_removed_overrides(field_overrides, "run")
-        with _internal_construction():
-            resolved_options = (
-                base.replace(**field_overrides) if field_overrides else base
-            )
-    else:
-        resolved_options = Options(
-            **{
-                name: value
-                for name, value in resolved.items()
-                if name in _OPTION_FIELD_NAMES
-            }
-        )
-    # Advanced engine options passed as bare keywords forward to Options (the
-    # canonical carrier) without a deprecation on this functional front door;
-    # only the giant explicit Infomap()/Infomap.run() signatures are slimmed in
-    # 3.0. Unknown keys are still rejected above with a suggestion.
-    # Keys the user actually supplied (kwargs + common-tier params + a mapping
-    # `options`), used to reject adapter-only arguments below. An Options
-    # *instance* is excluded on purpose: its to_kwargs() carries every field
-    # (e.g. directed=None) the user never set, which would false-positive the
-    # guard.
-    user_keys = set(overrides) | set(common)
+    # Infomap() and the run() methods merge options= with the keywords, and warn
+    # about what is deprecated. Here only the keys that are no engine options are
+    # picked out of both, each to be rejected with a message that fits its input.
     if isinstance(options, Mapping):
-        user_keys |= set(options)
+        mapping, options = (
+            options,
+            {
+                name: value
+                for name, value in options.items()
+                if name in _OPTION_FIELD_NAMES
+            },
+        )
+    else:
+        mapping = {}
+    keywords = {**overrides, **common}
+    given = {**mapping, **keywords}
+    _reject_unknown_options(given)
+    settings = {
+        name: value for name, value in keywords.items() if name in _OPTION_FIELD_NAMES
+    }
+    settings["options"] = options
+    if "pretty" in given:
+        # Infomap() and its run() say that it is deprecated
+        settings["pretty"] = given["pretty"]
+    leftover = sorted(
+        name for name in given if name not in _OPTION_FIELD_NAMES and name != "pretty"
+    )
+    user_keys = set(given)
 
     def run_built(im: Infomap) -> Result:
         """Run an engine filled from ``input``, whose labels key the partition."""
@@ -815,25 +741,23 @@ def run(
     if isinstance(input, Network):
         _reject_foreign_adapter_kwargs("an already built Network", leftover)
         return input.run(
-            options=resolved_options,
             args=args,
             initial_partition=initial_partition,
-            **facade_kwargs,
+            **settings,
         )
     if isinstance(input, Infomap):
         _reject_foreign_adapter_kwargs("an already built Infomap", leftover)
         return input.run(
-            options=resolved_options,
             args=args,
             initial_partition=initial_partition,
-            **facade_kwargs,
+            **settings,
         )
 
     # 2. A network file path.
     if isinstance(input, (str, os.PathLike)):
         _reject_adapter_kwargs("file", user_keys)
         _reject_foreign_adapter_kwargs("a network file", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
+        im = Infomap(args=args, **settings)
         im.read_file(input)
         return im.run(initial_partition=initial_partition)
 
@@ -841,7 +765,7 @@ def run(
     if _is_networkx_graph(input):
         _reject_adapter_kwargs("networkx", user_keys)
         _reject_foreign_adapter_kwargs("a networkx graph", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
+        im = Infomap(args=args, **settings)
         im._add_networkx_graph_impl(input)
         return run_built(im)
 
@@ -849,7 +773,7 @@ def run(
     if _is_igraph_graph(input):
         _reject_adapter_kwargs("igraph", user_keys)
         _reject_foreign_adapter_kwargs("an igraph graph", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
+        im = Infomap(args=args, **settings)
         im._add_igraph_graph_impl(input)
         return run_built(im)
 
@@ -857,7 +781,7 @@ def run(
     if _is_scipy_sparse(input):
         _reject_adapter_kwargs("scipy", user_keys)
         _reject_foreign_adapter_kwargs("a scipy sparse matrix", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
+        im = Infomap(args=args, **settings)
         im._add_scipy_sparse_matrix_impl(input)
         return run_built(im)
 
@@ -865,7 +789,7 @@ def run(
     if _is_edge_index(input):
         _reject_adapter_kwargs("edge_index", user_keys)
         _reject_foreign_adapter_kwargs("an edge index", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
+        im = Infomap(args=args, **settings)
         # A flow model from options or raw args states the direction already;
         # without one the adapter warns that it reads the edges as directed.
         im._add_edge_index_impl(
@@ -918,7 +842,7 @@ def run(
     if isinstance(input, Iterable):
         _reject_iterable_adapter_kwargs(user_keys)
         _reject_foreign_adapter_kwargs("a link iterable", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
+        im = Infomap(args=args, **settings)
         im.node_id_to_label = _add_link_iterable(im, input)
         return run_built(im)
 

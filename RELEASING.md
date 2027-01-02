@@ -259,15 +259,10 @@ also hide the warnings a test is there to catch.
   removal window reached nobody and the exit criterion it was supposed to
   satisfy was self-certifying.
 
-  The removed-field warning fires from `Options.__post_init__`, so every place
-  the package builds an `Options` on its own behalf (merging keyword overrides,
-  the run-context base, the rendered-args funnel, folding in an inferred flow
-  model) runs under `_internal_construction()` from `_options.py`. A new
-  internal funnel that constructs an `Options` from values the caller already
-  supplied must do the same, or the caller hears about one field once per
-  plumbing step and `test_no_self_warnings_on_import_construct_run_repr_summary`
-  fails. A caller's mapping or bare keywords are *not* internal: converting
-  them is where their removed fields get announced.
+  A removed field warns when the caller makes an `Options`, or gives it in a
+  mapping or as a keyword, which all go through `_merge_options()` in
+  `_options.py`. It makes its own `Options` without the warning, as the caller
+  has heard about those values by then.
 - **Docs-only, no runtime warning** — the `add_*` build-from-graph adapters
   (`add_networkx_graph`, `add_scipy_sparse_matrix`, `add_edge_index`,
   `add_igraph_graph`). The `.. deprecated::` note is the only signal.

@@ -56,8 +56,8 @@ public:
 
   explicit Infomap(const std::string& flags, bool isCli = false) : Infomap(Config(flags, isCli)) { setInitialParameters(flags); }
 
-  // Runs on a network that the caller made with these flags, and that has to outlive this
-  Infomap(const std::string& flags, Network& network) : m_search(network.config(), m_runControl), m_network(network) { setInitialParameters(flags); }
+  // Runs with these flags on a network that the caller made, and that has to outlive this
+  Infomap(const std::string& flags, Network& network) : m_search(Config(flags, false), m_runControl), m_network(network) { setInitialParameters(flags); }
 
   virtual ~Infomap() = default;
 
