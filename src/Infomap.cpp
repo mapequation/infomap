@@ -7,12 +7,12 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
-#include "InfomapBase.h"
-#include "ResultTables.h"
-#include "RunSession.h"
-#include "RunSummary.h"
-#include "RunWarnings.h"
-#include "../utils/format.h"
+#include "Infomap.h"
+#include "run/ResultTables.h"
+#include "run/RunSession.h"
+#include "run/RunSummary.h"
+#include "run/RunWarnings.h"
+#include "utils/format.h"
 
 #include <map>
 #include <ostream>
@@ -59,9 +59,9 @@ namespace {
 
 } // namespace
 
-InfomapBase& InfomapBase::setInitialPartitionRows(const std::vector<unsigned int>& layerIds,
-                                                  const std::vector<unsigned int>& nodeIds,
-                                                  const std::vector<unsigned int>& moduleIds)
+Infomap& Infomap::setInitialPartitionRows(const std::vector<unsigned int>& layerIds,
+                                          const std::vector<unsigned int>& nodeIds,
+                                          const std::vector<unsigned int>& moduleIds)
 {
   if (nodeIds.size() != moduleIds.size())
     throw std::invalid_argument("setInitialPartition: node/module arrays must have equal length");
@@ -71,7 +71,7 @@ InfomapBase& InfomapBase::setInitialPartitionRows(const std::vector<unsigned int
   return *this;
 }
 
-void InfomapBase::run(const std::string& parameters)
+void Infomap::run(const std::string& parameters)
 {
   m_run.elapsedTime = Stopwatch::started();
   m_run.startDate = Date();
@@ -92,7 +92,7 @@ void InfomapBase::run(const std::string& parameters)
 }
 
 // Those of this run come after those that the instance was made with
-void InfomapBase::setRunParameters(const std::string& parameters)
+void Infomap::setRunParameters(const std::string& parameters)
 {
   Config& config = getConfig();
   const std::string currentParameters = fmt::format(FMT_STRING("{}{}{}"), m_initialParameters, parameters.empty() ? "" : " ", parameters);
@@ -108,7 +108,7 @@ void InfomapBase::setRunParameters(const std::string& parameters)
 }
 
 // From the file in the settings, unless the network has been built already
-void InfomapBase::readNetwork()
+void Infomap::readNetwork()
 {
   m_network.postProcessInputData();
   if (m_network.numNodes() == 0)
@@ -117,7 +117,7 @@ void InfomapBase::readNetwork()
     warnAboutLinksNotLeftOut(getConfig(), m_network);
 }
 
-void InfomapBase::run(Network& network)
+void Infomap::run(Network& network)
 {
   Log::precision(getConfig().verboseNumberPrecision);
 
@@ -128,18 +128,18 @@ void InfomapBase::run(Network& network)
   RunSession(m_search, m_runControl, network, m_flow, m_initialPartition, m_run).run();
 }
 
-const NetworkFlow& InfomapBase::flow() const
+const NetworkFlow& Infomap::flow() const
 {
   static const NetworkFlow none;
   return m_flow.isOf(m_network) ? m_flow : none;
 }
 
-std::map<unsigned int, std::vector<unsigned int>> InfomapBase::getMultilevelModules(bool states)
+std::map<unsigned int, std::vector<unsigned int>> Infomap::getMultilevelModules(bool states)
 {
   return multilevelModulesByNode(result(), states);
 }
 
-std::ostream& operator<<(std::ostream& out, const InfomapBase& infomap)
+std::ostream& operator<<(std::ostream& out, const Infomap& infomap)
 {
   return infomap.toString(out);
 }

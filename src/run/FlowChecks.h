@@ -38,7 +38,7 @@ void checkFlow(double sumNodeFlow, const std::vector<InfoNode*>& leafNodes, cons
 
 /**
  * Check that no module has negative flow.
- * @param rateScale the scale of enter and exit flow, see InfomapBase::rateScale()
+ * @param rateScale the scale of enter and exit flow, see PartitionTree::rateScale()
  * @throws InfomapError if one has
  */
 void checkNoNegativeModuleFlow(InfoNode& root, double rateScale);
