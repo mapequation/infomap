@@ -85,7 +85,7 @@ namespace {
     std::vector<Slot> m_slots;
   };
 
-  // Between any nodes: what stays within a layer is kept apart, by layer
+  // Only what can land on any node: what stays within a layer or goes to the other side is kept apart, by layer
   std::vector<TeleportFlow> teleportFlowOf(const NetworkFlow& flow, unsigned int numNodes)
   {
     std::vector<TeleportFlow> teleportFlow;
@@ -93,7 +93,7 @@ namespace {
     for (unsigned int i = 0; i < numNodes; ++i) {
       const auto node = flow.node(i);
       TeleportFlow teleport;
-      teleport.teleportFlow = flow.teleportsWithinLayers ? 0.0 : node.teleportFlow;
+      teleport.teleportFlow = flow.canTeleportAnywhere() ? node.teleportFlow : 0.0;
       teleport.teleportWeight = node.teleportWeight;
       teleportFlow.push_back(teleport);
     }
@@ -112,9 +112,9 @@ namespace {
   // Whether the per-layer teleportation has any flow. Without it the nodes need no data for the
   // layers, which takes memory for each and a lookup in every move. It is all or nothing: a node
   // that does not teleport itself still pays for the flow that its module teleports away.
-  bool haveFlowWithinLayers(const NetworkFlow& flow)
+  bool haveFlowByLayer(const NetworkFlow& flow)
   {
-    return flow.teleportsWithinLayers && std::any_of(flow.nodes.begin(), flow.nodes.end(), [](const auto& node) { return node.teleportFlow > 0; });
+    return !flow.canTeleportAnywhere() && std::any_of(flow.nodes.begin(), flow.nodes.end(), [](const auto& node) { return node.teleportFlow > 0; });
   }
 
   // Whether the leaf nodes can get their edges when asked from the links of the network in
@@ -434,21 +434,24 @@ void PartitionTree::addTeleportFlow(const NetworkFlow& flow)
 void PartitionTree::addNodes(const Network& network, const NetworkFlow& flow)
 {
   m_tree.reserveLeafNodes(network.numNodes());
-  const bool haveLayerTeleportFlow = m_config.isRegularizedMultilayerFlow() && haveFlowWithinLayers(flow);
+  const bool haveLayerTeleportFlow = m_config.teleportsByLayer() && haveFlowByLayer(flow);
   double sumNodeFlow = 0.0;
   double sumTeleFlow = 0.0;
 
   std::size_t index = 0;
   for (const auto& networkNode : network.nodes()) {
-    const auto nodeFlow = flow.node(index++);
+    const auto nodeFlow = flow.node(index);
     InfoNode& node = m_tree.addLeafNode(NodeFlow(nodeFlow.flow));
     node.data.exitFlow = nodeFlow.exitFlow;
     node.data.enterFlow = nodeFlow.enterFlow;
-    if (haveLayerTeleportFlow)
-      m_tree.ensureExtras(node).layerTeleFlowData.emplace_back(networkNode.second.layerId, nodeFlow.teleportFlow, nodeFlow.teleportWeight);
+    if (haveLayerTeleportFlow) {
+      auto& layers = m_tree.ensureExtras(node).layerTeleFlowData;
+      flow.forEachTeleportLayer(network, networkNode.second, index, [&layers](unsigned int layer, double teleportFlow, double weight) { layers.emplace_back(layer, teleportFlow, weight); });
+    }
     sumNodeFlow += node.data.flow;
-    if (!flow.teleportsWithinLayers)
+    if (flow.canTeleportAnywhere())
       sumTeleFlow += nodeFlow.teleportFlow;
+    ++index;
   }
   root().data.flow = sumNodeFlow;
   root().ensureTeleport().teleportFlow = sumTeleFlow;

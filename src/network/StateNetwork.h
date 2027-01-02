@@ -287,6 +287,8 @@ public:
   bool higherOrderInputMethodCalled() const { return m_input.askedForHigherOrder; }
   // Bipartite
   bool isBipartite() const { return m_bipartiteStartId > 0; }
+  // Whether the node is on the feature side of a bipartite network
+  bool isFeature(const StateNode& node) const { return isBipartite() && node.id >= m_bipartiteStartId; }
   unsigned int bipartiteStartId() const { return m_bipartiteStartId; }
   void setBipartiteStartId(unsigned int value) { m_bipartiteStartId = value; }
   // Multilayer

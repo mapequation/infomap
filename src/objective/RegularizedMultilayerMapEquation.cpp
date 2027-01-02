@@ -128,6 +128,6 @@ void RegularizedMultilayerMapEquation<BaseEquation, Delta>::consolidateModules(c
 }
 
 template class RegularizedMultilayerMapEquation<MemMapEquation, MemDeltaFlow>;
-template class RegularizedMultilayerMapEquation<MapEquation<>, DeltaFlow>;
+template class RegularizedMultilayerMapEquation<BiasedMapEquation, DeltaFlow>;
 
 } // namespace infomap

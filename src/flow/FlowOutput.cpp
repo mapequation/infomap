@@ -17,6 +17,7 @@
 #include "../network/StateNetwork.h"
 #include "../config/Config.h"
 
+#include <array>
 #include <cstddef>
 #include <numeric>
 
@@ -50,6 +51,7 @@ namespace flow {
     void addNodeFlow(NetworkFlow& flow, const FlowWorkspace& data, const Config& config)
     {
       flow.teleportsWithinLayers = config.isRegularizedMultilayerFlow();
+      flow.teleportsToOtherSide = data.teleportsToOtherSide;
       flow.nodes.reserve(data.numNodes);
       for (const auto nodeIndex : data.nodeIndices) {
         NetworkFlow::Node node;
@@ -57,6 +59,20 @@ namespace flow {
         node.teleportWeight = data.nodeTeleportWeights[nodeIndex];
         node.teleportFlow = !data.nodeTeleportFlow.empty() ? data.nodeTeleportFlow[nodeIndex] : data.nodeFlow[nodeIndex] * (data.nodeOutDegree[nodeIndex] == 0 ? 1 : config.teleportationProbability);
         flow.nodes.push_back(node);
+      }
+    }
+
+    // All that teleports from a node leaves it, and all that lands on it comes from the other side
+    void addTeleportationToOtherSide(NetworkFlow& flow, const FlowWorkspace& data)
+    {
+      const auto sideOf = [&data](unsigned int nodeIndex) { return nodeIndex < data.bipartiteStartIndex ? 0U : 1U; };
+      std::array<double, 2> fromSide {};
+      for (std::size_t i = 0; i < flow.nodes.size(); ++i)
+        fromSide[sideOf(data.nodeIndices[i])] += flow.nodes[i].teleportFlow;
+      for (std::size_t i = 0; i < flow.nodes.size(); ++i) {
+        auto& node = flow.nodes[i];
+        node.exitFlow = node.teleportFlow;
+        node.enterFlow = fromSide[1 - sideOf(data.nodeIndices[i])] * node.teleportWeight;
       }
     }
 
@@ -69,6 +85,10 @@ namespace flow {
           flow.nodes[i].enterFlow = data.enterFlow[data.nodeIndices[i]];
           flow.nodes[i].exitFlow = data.exitFlow[data.nodeIndices[i]];
         }
+        return;
+      }
+      if (flow.teleportsToOtherSide) {
+        addTeleportationToOtherSide(flow, data);
         return;
       }
       if (!config.usesRegularizedFlow() && !config.recordsTeleportation())

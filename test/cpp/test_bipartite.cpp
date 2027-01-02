@@ -285,7 +285,7 @@ TEST_CASE("Bipartite: only --bipartite-map-equation changes the map equation [fa
   const auto standard = run("");
   const auto rateOnly = run("--node-type-flipping-rate 0.1");
   for (const auto* im : { standard.get(), rateOnly.get() })
-    CHECK(dynamic_cast<OptimizerFor<BiasedMapEquation>*>(im->m_search.m_optimizer.get()) != nullptr);
+    CHECK(dynamic_cast<OptimizerFor<NodeMapEquation>*>(im->m_search.m_optimizer.get()) != nullptr);
   CHECK(rateOnly->codelength() == standard->codelength());
 
   // Full memory unless the rate says otherwise

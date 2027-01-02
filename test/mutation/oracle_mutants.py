@@ -260,8 +260,8 @@ MUTANTS = [
     Mutant(
         "F11",
         FLOW_REGULARIZED,
-        "priorRate(network, config) / averageWeight, links.out.means()",
-        "priorRate(network, config), links.out.means()",
+        "priorRate(network, sides, config) / averageWeight, sides, links.out.means()",
+        "priorRate(network, sides, config), sides, links.out.means()",
         "regularized directed: a prior that depends on the unit of the weights",
     ),
     Mutant(
@@ -319,7 +319,7 @@ MUTANTS = [
     Mutant(
         "S3",
         OPTIMIZER,
-        "  if (config.isRegularizedMultilayerFlow())\n    return",
+        "  if (config.teleportsByLayer())\n    return",
         "  if (false)\n    return",
         "super modules: teleportation within layers as over the whole network",
     ),

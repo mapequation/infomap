@@ -27,6 +27,7 @@ from reference_codelength import (
     total_degree,
     tree_depth,
 )
+from teleportation_steps import teleport_to_other_side
 
 pytestmark = pytest.mark.fast
 
@@ -605,18 +606,28 @@ def test_regularized_with_foreign_node_flow(network, objective):
     _assert_matches(result, _with_reported_teleportation(result, partition))
 
 
-@pytest.mark.parametrize(
-    "options",
-    [
-        {"regularized": True},
-        {"directed": True, "recorded_teleportation": True, "to_nodes": True},
-    ],
-    ids=["regularized", "recorded-to-nodes"],
-)
+@pytest.mark.parametrize("strength", [1.0, 0.01])
 @pytest.mark.parametrize(
     "network", [EXAMPLES / "bipartite.net", NETWORKS / "bipartite_uneven.net"], ids=_id
 )
-def test_bipartite_recorded_teleportation(network, options):
+def test_bipartite_regularized(network, strength):
+    options = {"regularized": True, "regularization_strength": strength}
+    result = _run(network, **options)
+    leaves = {node.node_id: node.data for node in result.tree() if node.is_leaf}
+    features = {node for node in leaves if node >= 4}
+    # All that teleports from one side lands on the other
+    for side in (features, leaves.keys() - features):
+        weights = [leaves[node].teleport_weight for node in side]
+        assert sum(weights) == pytest.approx(1.0)
+    partition = teleport_to_other_side(result, _partition(result, options), features)
+    _assert_matches(result, partition)
+
+
+@pytest.mark.parametrize(
+    "network", [EXAMPLES / "bipartite.net", NETWORKS / "bipartite_uneven.net"], ids=_id
+)
+def test_bipartite_recorded_teleportation(network):
+    options = {"directed": True, "recorded_teleportation": True, "to_nodes": True}
     result = _run(network, **options)
     partition = _partition(result, options, recorded_teleportation=True)
     partition = _with_reported_teleportation(result, partition)

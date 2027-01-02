@@ -64,6 +64,8 @@ struct NetworkFlow {
   double sumLinkFlow = 0.0;
   // Whether the teleportation out of each node stays in its layer (regularized multilayer flow)
   bool teleportsWithinLayers = false;
+  // Whether it goes to the other side of a bipartite network (regularized flow)
+  bool teleportsToOtherSide = false;
 
   // The Markov time of each node, by index, or none when it is 1 for all. A link has that of its
   // source. Under undirected flow it has the smaller one of its two ends, so that it does not
@@ -81,6 +83,27 @@ struct NetworkFlow {
   bool isOf(const StateNetwork& other) const { return network == &other && networkRevision == other.revision(); }
 
   Node node(std::size_t index) const { return nodes.empty() ? Node() : nodes[index]; }
+
+  // Whether the walker can land on any node when it teleports, whichever node it is on
+  bool canTeleportAnywhere() const { return !teleportsWithinLayers && !teleportsToOtherSide; }
+
+  // Calls fn(layer, flow, weight) for each layer that the node with the index takes part in the
+  // teleportation of, with the flow that teleports from the node to somewhere in the layer, and the
+  // share of all that lands in the layer that lands on the node. The sides of a bipartite network
+  // are two layers, where a node teleports to the one that it is not in. Nothing if the walker can
+  // land anywhere.
+  template <typename Fn>
+  void forEachTeleportLayer(const StateNetwork& of, const StateNetwork::StateNode& stateNode, std::size_t index, Fn&& fn) const
+  {
+    const Node values = node(index);
+    if (teleportsWithinLayers) {
+      fn(stateNode.layerId, values.teleportFlow, values.teleportWeight);
+    } else if (teleportsToOtherSide) {
+      const unsigned int side = of.isFeature(stateNode) ? 1 : 0;
+      fn(1 - side, values.teleportFlow, 0.0);
+      fn(side, 0.0, values.teleportWeight);
+    }
+  }
 
   // fn(srcIndex, targetIndex, weight, flow), in the order of StateNetwork::forEachLink()
   template <typename Fn>

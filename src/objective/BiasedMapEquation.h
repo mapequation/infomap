@@ -24,7 +24,7 @@ class StateNetwork;
 
 // The map equation with a cost for missing a preferred number of modules, and a correction
 // for the entropy bias of a small sample. Both are off by default, which leaves the plain one.
-class BiasedMapEquation final : public MapEquation<> {
+class BiasedMapEquation : public MapEquation<> {
   using Base = MapEquation<>;
 
 public:
@@ -141,6 +141,9 @@ private:
   unsigned int m_numNodes = 0;
   bool m_networkCanBeLeft = false; // Only a sub-network can
 };
+
+// The one for a first-order network, final for OptimizerFor to call it without a lookup
+class NodeMapEquation final : public BiasedMapEquation {};
 
 } // namespace infomap
 

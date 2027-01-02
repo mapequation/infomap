@@ -820,7 +820,7 @@ TEST_CASE("The empty modules are listed after predefined moves [fast][core][mape
 
   im.m_search.setActiveNetworkFromLeafs();
   im.m_search.initActivePartition();
-  auto& optimizer = static_cast<OptimizerFor<BiasedMapEquation>&>(*im.m_search.m_optimizer);
+  auto& optimizer = static_cast<OptimizerFor<NodeMapEquation>&>(*im.m_search.m_optimizer);
   REQUIRE(im.activeNetwork().size() == 6);
 
   // Nodes 0 and 1 empty modules 0 and 1, in that order, before nodes 2 to 5 enter module 0

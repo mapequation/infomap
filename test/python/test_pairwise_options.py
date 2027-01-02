@@ -108,6 +108,7 @@ from infomap.errors import InfomapError, _translate_engine_errors
 from infomap.result import Result
 from reference_codelength import Leaf, Partition, codelength, total_degree
 from reference_flow import MODELS, bipartite_projection, flow
+from teleportation_steps import teleport_to_other_side
 
 pytestmark = pytest.mark.fast
 
@@ -693,7 +694,7 @@ def _partition(result, case: Case, exp: Expected) -> Partition:
         )
     undirected = exp.flow_model == "undirected"
     markov = row["markov_time"]
-    return Partition(
+    partition = Partition(
         leaves=leaves,
         links=list(result.links("flow")),
         undirected_links=undirected,
@@ -705,6 +706,9 @@ def _partition(result, case: Case, exp: Expected) -> Partition:
         entropy_correction_strength=1.0 if exp.biased and row["entropy"] else None,
         total_degree=total_degree(result.links("weight"), undirected=undirected),
     )
+    if exp.regularized and net.kind == "bipartite":
+        return teleport_to_other_side(result, partition, net.features)
+    return partition
 
 
 def _close(a: float, b: float) -> bool:

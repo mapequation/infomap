@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,--regularized on a bipartite network,--regularized,codelength partition levels flow,"The prior also linked nodes on the same side, and the teleportation to the features was left out of the code, so that most networks got more modules than without --regularized. The prior links the two sides only now (Smiljanić et al. 2021, eq. 11). At the default strength, 25 of 25 real networks come out as one module.",,1804

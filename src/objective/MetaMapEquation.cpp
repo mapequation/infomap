@@ -50,9 +50,9 @@ void MetaMapEquation::print(std::ostream& out) const
 
 void MetaMapEquation::checkSupported(const Config& config) const
 {
-  // It does not follow the teleportation within each layer
-  if (config.isRegularizedMultilayerFlow() && !config.columnarSearch)
-    throw InfomapError(ExitCode::InvalidArguments, "--regularized with multilayer input does not support meta data");
+  // It does not follow the teleportation within each layer, or to the other side
+  if (config.teleportsByLayer() && !config.columnarSearch)
+    throw InfomapError(ExitCode::InvalidArguments, "--regularized with multilayer or bipartite input does not support meta data without --columnar");
 }
 
 void MetaMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network, const NetworkFlow& /*flow*/)
