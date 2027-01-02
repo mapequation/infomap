@@ -3,11 +3,11 @@
 R bindings for the [Infomap](https://mapequation.org/infomap/) network
 clustering algorithm. Infomap decomposes a network into modules by
 optimally compressing a description of information flows on the network
-using the Map Equation.
+using the map equation.
 
 ## Installation
 
-Pre-built binaries (no compiler required) — the recommended path:
+Pre-built binaries, which need no compiler:
 
 ```r
 install.packages(
@@ -16,23 +16,16 @@ install.packages(
 )
 ```
 
-Source install from a release tarball — pick the version from the
-[GitHub releases page](https://github.com/mapequation/infomap/releases):
-
-```r
-# Replace VERSION with the desired tag, e.g. "2.13.0".
-install.packages(
-  paste0("https://github.com/mapequation/infomap/releases/download/v",
-         "VERSION", "/infomap_", "VERSION", ".tar.gz"),
-  repos = NULL
-)
-```
-
-Source install from a git checkout (requires Python 3 and a C++17 compiler):
+From source, with Python 3 and a C++17 compiler:
 
 ```r
 remotes::install_github("mapequation/infomap", subdir = "interfaces/R/infomap")
 ```
+
+To install one version from source, take the address of its
+`infomap_<version>.tar.gz` from the
+[releases](https://github.com/mapequation/infomap/releases) and give it to
+`install.packages()` with `repos = NULL`.
 
 ## Quick start
 
@@ -63,16 +56,6 @@ cluster_infomap(edges, initial_partition = merged, no_infomap = TRUE,
                 silent = TRUE)$codelength
 ```
 
-For an igraph graph, `result$modules` and `initial_partition` key vertices
-as `igraph::membership()` does, by vertex name when the graph has names, so
-`igraph::membership()` of any igraph clustering can be passed as
-`initial_partition` too.
-
-If `igraph` is also attached, use `infomap::cluster_infomap()` or
-`igraph::cluster_infomap()` to choose explicitly. `infomap` returns an
-`infomap_result`; use `as_communities(result, graph)` when you need an
-igraph `communities` object.
-
 For more control, use the low-level R6 API directly:
 
 ```r
@@ -88,9 +71,11 @@ im$modules                # named integer vector: node_id -> module_id
 as.data.frame(im)         # one row per node, with path / flow / name / module_id
 ```
 
-See `?cluster_infomap` for the one-call helper, `?Infomap` for the
-low-level constructor plus the `InfomapClass` method and active-binding
-reference, and `?infomap_options` for the complete list of named options.
+An option given to `run()` replaces the one given to `Infomap()`, for that run only:
+`im$run(num_trials = 20)`.
+
+`?cluster_infomap` describes the function, `?Infomap` the class with its methods
+and fields, and `?infomap_options` every option.
 
 ## Multilayer networks
 
@@ -113,54 +98,37 @@ result$nodes        # one row per state node, including a `layer_id` column
 result$modules      # named integer vector: state_id -> module_id
 ```
 
-For weighted inter-layer couplings that come from a different source than
-the intra-layer links, use the low-level R6 API with
-`im$add_multilayer_intra_link()` and `im$add_multilayer_inter_link()`. See
-`?cluster_infomap_multilayer` and `examples/R/example-multilayer.R` for a
-full walkthrough.
+When the links within layers and the links between them come from different
+tables, use `im$add_multilayer_intra_links()` and
+`im$add_multilayer_inter_links()`. See `?cluster_infomap_multilayer` and
+[`example-multilayer.R`](https://github.com/mapequation/infomap/blob/master/examples/R/example-multilayer.R).
 
 ## Working with igraph
 
-`igraph` is a `Suggests` dependency, not a hard requirement — install
-it separately if you want to import existing graphs:
+Install `igraph` to cluster its graphs. It also has a function
+`cluster_infomap()`, so write which one you mean:
 
 ```r
-install.packages("igraph")
+g <- igraph::make_graph("Zachary")
+result <- infomap::cluster_infomap(g, silent = TRUE, num_trials = 10)
 
-library(igraph)
-library(infomap)
-
-g <- make_graph("Zachary")
-
-im <- Infomap(silent = TRUE, two_level = TRUE)
-mapping <- im$add_igraph(g)   # invisibly returns id -> vertex name
-im$run()
-
-comm <- im$as_communities(g)  # igraph 'communities' object
+igraph::membership(as_communities(result, g))
 ```
 
-`add_igraph()` and `as_communities()` raise an informative error if
-`igraph` is not installed.
+- `result$modules` is keyed as `igraph::membership()`, by vertex name when the
+  graph has names. So the membership of any igraph clustering can be given as
+  `initial_partition`.
+- The edge attribute `weight` is used when the graph has it. Give another name as
+  `weight`, or `weight = FALSE` to leave the weights out.
+- The node ids in `result$nodes` are the vertex ids of igraph, which start at 1.
+- A graph with the vertex attribute `phys_id` is a state network, and with
+  `layer_id` too it is a multilayer network.
 
-`add_igraph()` uses an igraph edge attribute named `weight` by default.
-Use `weight = NULL` to use that attribute only when present, or
-`weight = FALSE` to ignore edge weights. Non-numeric or missing weight
-values raise an error.
-
-**Node id convention.** Infomap result accessors report the numeric node
-ids used to build the network. For links added directly with
-`add_link()` or `add_links()`, Infomap preserves those user-supplied ids.
-`add_igraph()` uses R igraph's 1-indexed vertex ids as state ids. Plain
-graph results use those ids directly. State and multilayer graphs can use
-separate physical ids from a `node_id` vertex attribute; the package maps
-non-numeric physical labels to stable internal integers. The `mapping`
-returned by `add_igraph()` recovers the original igraph vertex names (or
-stringified vertex ids) keyed by vertex id. When the package mapped
-labels this way, `attr(mapping, "node_id")` maps the internal physical
-ids back to the original physical labels.
+With the class, use `im$add_igraph(g)` and `im$as_communities(g)`. See
+`?Infomap`.
 
 ## Related packages
 
-`infomap` is also distributed as a Python package on PyPI and an npm
-package as `@mapequation/infomap`. The C++ core, SWIG interface, and
-documentation live in [the Infomap repository](https://github.com/mapequation/infomap).
+Infomap is also a [Python package](https://pypi.org/project/infomap/) and an
+[npm package](https://www.npmjs.com/package/@mapequation/infomap). They share the
+C++ code in [the Infomap repository](https://github.com/mapequation/infomap).

@@ -10,6 +10,7 @@
 #include "SearchInvariants.h"
 #include "PartitionTree.h"
 #include "SearchObserver.h"
+#include "../config/Config.h"
 #include "../core/InfoNode.h"
 #include "../utils/InfomapError.h"
 #include "../utils/format.h"

@@ -11,7 +11,10 @@
 #define REGULARIZED_MULTILAYER_MAPEQUATION_H_
 
 #include "MapEquation.h"
+#include "MapEquationBase.h"
 #include "MemMapEquation.h"
+#include "../core/FlowData.h"
+#include "../utils/VectorMap.h"
 
 #include <map>
 #include <vector>

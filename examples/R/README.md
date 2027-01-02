@@ -1,21 +1,8 @@
 # Infomap R examples
 
-Each script is a standalone runnable file that depends on the
-[`infomap`](../../interfaces/R/infomap/) R package.
-
-## Install the package
-
-The recommended way is to use a pre-built binary:
-
-```r
-install.packages(
-  "infomap",
-  repos = c("https://mapequation.r-universe.dev", "https://cloud.r-project.org")
-)
-```
-
-To build and install from the working tree (requires Python 3 and a C++17
-compiler; SWIG 4.5.1 only when you refresh tracked SWIG outputs):
+Each script runs on its own. Install the
+[`infomap`](../../interfaces/R/infomap/README.md#installation) package first, or
+install it from the working tree, with Python 3 and a C++17 compiler:
 
 ```sh
 make dev-r-install

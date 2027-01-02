@@ -24,7 +24,7 @@ _LINKS = [(1, 2), (1, 3), (2, 3), (3, 4), (4, 5), (4, 6), (5, 6)]
 
 
 def test_standalone_network_matches_infomap_delegated_build():
-    # Standalone Network: build onto its own default Core, then run that Core.
+    # Standalone Network: run its engine.
     net = Network()
     net.add_links(_LINKS)
     net._core.run(_RUN_ARGS)
@@ -116,26 +116,26 @@ def test_state_nodes_produce_higher_order_counts():
     assert net.num_nodes == 3
 
 
-def test_default_constructor_makes_owned_core():
+def test_every_network_has_an_engine_of_its_own():
     a = Network()
     b = Network()
     assert a._core is not b._core
     assert a._core is a._core
 
 
-def test_a_network_has_no_engine_before_it_is_run():
+def test_every_run_has_an_engine_of_its_own():
     net = Network()
     net.add_links([(1, 2), (2, 3), (3, 1)])
     net.set_names({1: "a"})
     net.set_meta_data(1, 1)
     assert (net.num_nodes, net.num_links) == (3, 3)
-    assert net._engine is None
-    result = net.run()
-    assert net._engine is not None
-    # Later links go to the network that the engine runs on
+    first = net.run()
+    # Later links go to the network that the next engine runs on
     net.add_link(3, 4)
-    assert net.run().num_nodes == 4
-    assert result.num_nodes == 3
+    second = net.run()
+    assert first._core is not second._core
+    assert net._core is second._core
+    assert (first.num_nodes, second.num_nodes) == (3, 4)
 
 
 def test_the_network_outlives_the_builder():
@@ -145,13 +145,11 @@ def test_the_network_outlives_the_builder():
     assert len(list(result.links())) == 3
 
 
-def test_shared_core_is_used_when_passed():
+def test_an_infomap_runs_its_network():
     im = Infomap(silent=True)
-    net = Network(core=im._core)
-    assert net._core is im._core
-    net.add_link(1, 2)
-    # Building through the shared Network is visible to the owning Infomap.
-    assert im.num_links == net.num_links == 1
+    im._network.add_link(1, 2)
+    assert im.num_links == im._network.num_links == 1
+    assert im.run()._core is im._core is im._network._core
 
 
 def test_remove_multilayer_link_raises():

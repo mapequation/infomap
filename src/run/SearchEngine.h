@@ -10,7 +10,7 @@
 #ifndef SEARCH_ENGINE_H_
 #define SEARCH_ENGINE_H_
 
-#include "../network/ClusterMap.h"
+#include "../network/InitialPartition.h"
 #include "../output/PerLevelCodelength.h"
 
 #include <functional>

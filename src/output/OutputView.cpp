@@ -14,6 +14,8 @@
 #include "../network/StateNetwork.h"
 #include "../utils/convert.h"
 
+#include <cstddef>
+
 namespace infomap {
 
 namespace {

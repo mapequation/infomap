@@ -5,7 +5,7 @@ Three hosts share these mixins:
 - :class:`~infomap.Result` carries the *result-artifact* writers
   (``.tree``/``.ftree``/``.clu``/Newick/JSON/CSV): the artifacts are derived
   from the partition, so the immutable result is their natural home. Access
-  is generation-guarded like all node-level ``Result`` access.
+  is refused once the network has changed, as for ``Result.links``.
 - :class:`~infomap.Network` carries the *network-describing* writers
   (``write_pajek``, ``write_state_network``): they serialize the input, not
   the partition.
@@ -13,7 +13,7 @@ Three hosts share these mixins:
 
 Each host provides ``_writer_core()`` returning the engine core to write
 from: ``self._core`` for ``Infomap`` and ``Network``, and for ``Result`` the one
-of its run, with its stale-guard.
+of its run, as long as the network is the same.
 
 Filenames follow the package-wide file-path contract: ``str | os.PathLike``,
 decoded with ``os.fsdecode`` -- the same conversion the file readers use, so
@@ -63,21 +63,20 @@ class _ResultWritersMixin(_WritersBase):
     }
 
     def write(self, filename: str | os.PathLike[str], *args, **kwargs) -> None:
-        """Write results to file, inferring the format from the extension.
+        """Write the result to a file, in the format its extension says.
 
-        An existing file at ``filename`` is overwritten.
-
-        Raises
-        ------
-        ValueError
-            If ``filename`` has no extension to infer the format from.
-        NotImplementedError
-            If the file format is not supported on this host.
+        Replaces a file with the same name.
 
         Parameters
         ----------
         filename : str or os.PathLike
-            The filename.
+
+        Raises
+        ------
+        ValueError
+            If ``filename`` has no extension.
+        NotImplementedError
+            If this class cannot write the format.
         """
         filename = os.fsdecode(filename)
         _, ext = os.path.splitext(filename)
@@ -119,32 +118,24 @@ class _ResultWritersMixin(_WritersBase):
         depth: int | None = None,
         depth_level: int | None = None,
     ) -> None:
-        """Write result to a clu file.
+        """Write the module of each node to a clu file.
 
-        An existing file at ``filename`` is overwritten.
-
-        See Also
-        --------
-        write_tree
-        write_flow_tree
+        Replaces a file with the same name.
 
         Parameters
         ----------
         filename : str or os.PathLike
         states : bool, optional
-            If the state nodes should be included. Default ``False``.
+            Write state nodes and not physical nodes. Default ``False``.
         level : int, optional
-            The level in the hierarchical tree to write. Accepted positionally,
-            matching ``result.modules(level=...)`` and
-            ``result.to_dataframe(level=...)``. ``1`` (default) is the top
-            level, ``-1`` the bottom.
+            The level of the modules, as in :meth:`Result.modules`. ``1``, the default,
+            is the top level and ``-1`` the bottom.
         depth : int, optional
             .. deprecated:: 2.16
                 Alias of ``level``; leaves in 3.0.
         depth_level : int, optional
             .. deprecated:: 2.15
-                Alias of ``level`` (the historical ``write_clu`` keyword);
-                leaves in 3.0.
+                Alias of ``level``; leaves in 3.0.
         """
         resolved = resolve_level("write_clu", level, depth, depth_level)
         core = self._writer_core()
@@ -154,20 +145,15 @@ class _ResultWritersMixin(_WritersBase):
     def write_tree(
         self, filename: str | os.PathLike[str], states: bool = False
     ) -> None:
-        """Write result to a tree file.
+        """Write the tree to a tree file.
 
-        An existing file at ``filename`` is overwritten.
-
-        See Also
-        --------
-        write_clu
-        write_flow_tree
+        Replaces a file with the same name.
 
         Parameters
         ----------
         filename : str or os.PathLike
         states : bool, optional
-            If the state nodes should be included. Default ``False``.
+            Write state nodes and not physical nodes. Default ``False``.
         """
         core = self._writer_core()
         with _translate_engine_errors():
@@ -176,20 +162,15 @@ class _ResultWritersMixin(_WritersBase):
     def write_flow_tree(
         self, filename: str | os.PathLike[str], states: bool = False
     ) -> None:
-        """Write result to a ftree file.
+        """Write the tree, and the links between its modules, to an ftree file.
 
-        An existing file at ``filename`` is overwritten.
-
-        See Also
-        --------
-        write_clu
-        write_tree
+        Replaces a file with the same name.
 
         Parameters
         ----------
         filename : str or os.PathLike
         states : bool, optional
-            If the state nodes should be included. Default ``False``.
+            Write state nodes and not physical nodes. Default ``False``.
         """
         core = self._writer_core()
         with _translate_engine_errors():
@@ -198,20 +179,15 @@ class _ResultWritersMixin(_WritersBase):
     def write_newick(
         self, filename: str | os.PathLike[str], states: bool = False
     ) -> None:
-        """Write result to a Newick file.
+        """Write the tree to a Newick file.
 
-        An existing file at ``filename`` is overwritten.
-
-        See Also
-        --------
-        write_clu
-        write_tree
+        Replaces a file with the same name.
 
         Parameters
         ----------
         filename : str or os.PathLike
         states : bool, optional
-            If the state nodes should be included. Default ``False``.
+            Write state nodes and not physical nodes. Default ``False``.
         """
         core = self._writer_core()
         with _translate_engine_errors():
@@ -220,40 +196,30 @@ class _ResultWritersMixin(_WritersBase):
     def write_json(
         self, filename: str | os.PathLike[str], states: bool = False
     ) -> None:
-        """Write result to a JSON file.
+        """Write the tree to a JSON file.
 
-        An existing file at ``filename`` is overwritten.
-
-        See Also
-        --------
-        write_clu
-        write_tree
+        Replaces a file with the same name.
 
         Parameters
         ----------
         filename : str or os.PathLike
         states : bool, optional
-            If the state nodes should be included. Default ``False``.
+            Write state nodes and not physical nodes. Default ``False``.
         """
         core = self._writer_core()
         with _translate_engine_errors():
             core.writeJsonTree(os.fsdecode(filename), states)
 
     def write_csv(self, filename: str | os.PathLike[str], states: bool = False) -> None:
-        """Write result to a CSV file.
+        """Write the nodes to a CSV file.
 
-        An existing file at ``filename`` is overwritten.
-
-        See Also
-        --------
-        write_clu
-        write_tree
+        Replaces a file with the same name.
 
         Parameters
         ----------
         filename : str or os.PathLike
         states : bool, optional
-            If the state nodes should be included. Default ``False``.
+            Write state nodes and not physical nodes. Default ``False``.
         """
         core = self._writer_core()
         with _translate_engine_errors():
@@ -290,13 +256,9 @@ class _NetworkWritersMixin(_WritersBase):
         raise self._no_partition_writer("write_clu")
 
     def write_state_network(self, filename: str | os.PathLike[str]) -> None:
-        """Write internal state network to file.
+        """Write the network with its state nodes to a file.
 
-        An existing file at ``filename`` is overwritten.
-
-        See Also
-        --------
-        write_pajek
+        Replaces a file with the same name.
 
         Parameters
         ----------
@@ -307,19 +269,15 @@ class _NetworkWritersMixin(_WritersBase):
             core.writeStateNetwork(os.fsdecode(filename))
 
     def write_pajek(self, filename: str | os.PathLike[str], flow: bool = False) -> None:
-        """Write network to a Pajek file.
+        """Write the network to a Pajek file.
 
-        An existing file at ``filename`` is overwritten.
-
-        See Also
-        --------
-        write_state_network
+        Replaces a file with the same name.
 
         Parameters
         ----------
         filename : str or os.PathLike
         flow : bool, optional
-            If the flow should be included. Default ``False``.
+            Write the flow and not the weights. Default ``False``.
         """
         core = self._writer_core()
         with _translate_engine_errors():

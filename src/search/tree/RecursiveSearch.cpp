@@ -8,7 +8,10 @@
  ******************************************************************************/
 
 #include "RecursiveSearch.h"
+#include "../../config/Config.h"
+#include "../../core/InfoNode.h"
 #include "../PartitionSearch.h"
+#include "../RunControl.h"
 #include "../SubModules.h"
 #include "../PreferredLevels.h"
 #include "../SearchInvariants.h"
@@ -20,6 +23,7 @@
 #include "../../utils/format.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <exception>
 #include <memory>
 #include <numeric>

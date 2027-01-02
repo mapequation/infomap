@@ -11,13 +11,16 @@
 #define MEM_MAPEQUATION_H_
 
 #include "MapEquation.h"
+#include "MapEquationBase.h"
 #include "../core/FlowData.h"
-#include <algorithm>
+#include "../utils/VectorMap.h"
+#include "../utils/infomath.h"
 #include <cstddef>
 #include <vector>
 
 namespace infomap {
 
+struct Config;
 class InfoNode;
 
 // The map equation for state nodes, where the state nodes of a physical node that are in the

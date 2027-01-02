@@ -12,9 +12,12 @@
 
 #include "ColumnarTwoLevel.h"
 #include "HierarchyPartition.h"
+#include "LeafPartition.h"
+#include "../../core/columnar/ColumnarStack.h"
 
 #include <initializer_list>
 #include <memory>
+#include <utility>
 
 namespace infomap {
 

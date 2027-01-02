@@ -255,11 +255,8 @@ so the difference comes from what the links mean, not from the search.
 
 ## API pointers
 
-{func}`infomap.run` returns an immutable {class}`~infomap.Result` (pass
-`directed=True` for directed flow, `two_level=True` for a flat partition).
-{func}`infomap.find_communities` and {func}`infomap.find_igraph_communities`
-return NetworkX- and igraph-native cluster objects. An Infomap result then drops
-into those libraries' own tooling alongside Louvain and Leiden.
+{func}`infomap.run`, {func}`infomap.find_communities`, and
+{func}`infomap.find_igraph_communities`.
 
 ## Going deeper
 

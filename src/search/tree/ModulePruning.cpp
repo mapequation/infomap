@@ -8,6 +8,9 @@
  ******************************************************************************/
 
 #include "ModulePruning.h"
+#include "../../config/Config.h"
+#include "../../core/InfoNode.h"
+#include "../../objective/MapEquationBase.h"
 #include "../PartitionTree.h"
 #include "../PreferredLevels.h"
 #include "../SearchInvariants.h"

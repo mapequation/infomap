@@ -451,16 +451,12 @@ assert abs(result_layerwise.codelength - result.codelength) < 1e-10
 
 ## API pointers
 
-- Build multilayer input with {meth}`~infomap.Network.add_multilayer_intra_link`,
-  {meth}`~infomap.Network.add_multilayer_inter_link`, and the fully general
-  {meth}`~infomap.Network.add_multilayer_link` (all used above), or load a bundled
-  example with {func}`~infomap.datasets.multilayer`,
-  {func}`~infomap.datasets.multilayer_intra`, and
-  {func}`~infomap.datasets.multilayer_intra_inter`.
-- Read a multilayer run with {meth}`~infomap.Result.modules` /
-  {meth}`~infomap.Result.nodes` passing `states=True` — `states=False` raises an
-  {class}`~infomap.InfomapError` on higher-order networks. Each state node carries
-  `.node_id` (physical), `.state_id`, `.layer_id`, `.module_id`, and `.flow`.
+{meth}`infomap.Network.add_multilayer_intra_link`,
+{meth}`infomap.Network.add_multilayer_inter_link`,
+{meth}`infomap.Network.add_multilayer_link`, {meth}`infomap.Result.modules`,
+{meth}`infomap.Result.nodes`, and the example networks
+{func}`infomap.datasets.multilayer`, {func}`infomap.datasets.multilayer_intra`, and
+{func}`infomap.datasets.multilayer_intra_inter`.
 
 ## Options
 

@@ -11,13 +11,15 @@
 #define CLUSTER_MAP_H_
 
 #include "InitialPartition.h"
-#include "InputFile.h"
+#include "InputIdentity.h"
 #include "LayerNodes.h"
 
 #include <cstdint>
 #include <string>
 
 namespace infomap {
+
+class InputFile;
 
 // An initial partition that is read from a file
 class ClusterMap {

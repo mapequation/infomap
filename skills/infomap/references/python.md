@@ -16,7 +16,10 @@ The stateful `infomap.Infomap` class still works and is a fine builder for incre
 
 ## Options and the 3.0 transition
 
-Five options are first-class keyword arguments across `infomap.run()` / `Infomap()` / `Infomap.run()`: **`seed`, `num_trials`, `two_level`, `directed`, `markov_time`**. The functional `infomap.run()` and `Network.run()` also accept any other engine option (for example `regularized`, `flow_model`, `teleportation_probability`, `num_threads`, `multilayer_relax_rate`, `entropy_corrected`) as a bare keyword. The call forwards it to `Options`, so there is no friction for a one-off. The ~70 explicit advanced keywords on the *stateful* `Infomap()` / `Infomap.run()` signatures are pending-deprecated and move off those signatures in 3.0; `Options` is the recommended reusable, validated carrier and the parameter reference. This five-name set lives in the code, not this skill. Confirm it from `inspect.signature(infomap.run)` (the explicit keyword parameters) or the published `api/deprecations` reference rather than trusting a copied list.
+- **Five common options** are keyword arguments everywhere: `seed`, `num_trials`, `two_level`, `directed`, `markov_time`. Confirm the names from `inspect.signature(infomap.run)`.
+- **All other engine options** (for example `regularized`, `flow_model`, `num_threads`, `multilayer_relax_rate`) go in `Options`, which validates them and can be reused. `infomap.run()` and `Network.run()` also take them as bare keywords, which is fine for a one-off.
+- **On the stateful `Infomap()` and `Infomap.run()`** the bare keywords for those other options are deprecated, give a `DeprecationWarning`, and leave in 3.0. Use `im.run(options=Options(regularized=True))`. What is given to `run()` replaces what was given to `Infomap()`, for that run only.
+- **A bare keyword replaces the same option in `Options`.** On the stateful class, one of the deprecated keywords does so only when its value is not the default.
 
 ```python
 import infomap
@@ -30,17 +33,13 @@ result = infomap.run(
 )
 ```
 
-Prefer `infomap.run(g, options=Options(regularized=True))` when you reuse the configuration across runs or want it validated up front; a bare `infomap.run(g, regularized=True)` is fine for a one-off.
-
-The stateful `Infomap()` and `Infomap.run()` accept the `options=` carrier as well, not just `infomap.run()` and `Network.run()` — for example `im.run(options=Options(regularized=True))` — so the stateful builder has the same warning-free path (a bare keyword set to a non-default value still overrides the carrier).
-
 `directed` is a direct engine kwarg only for graph, file, and link-iterable inputs. For a SciPy sparse matrix or a `(2, E)` edge index it names the *input adapter's* orientation, so `infomap.run(A, directed=True)` raises `TypeError`. Build the network explicitly with `Network.from_scipy_sparse_matrix(A, directed=True)` / `Network.from_edge_index(ei, directed=True)`, or pass `options=Options(flow_model="directed")`.
 
 The Python API is quiet by default. Do not reach for `silent=` (also going away); to see the engine log, attach a handler to the `infomap` logger, for example `infomap.enable_log()`.
 
 ## Authority for current syntax
 
-This skill is not the API manual. Confirm names and signatures against the installed package before you give runnable code — but read the right surface:
+Confirm names and signatures against the installed package before you give runnable code:
 
 ```python
 import inspect, importlib.metadata as md
@@ -54,7 +53,7 @@ print(inspect.getdoc(infomap.Result))       # how to read results
 
 From 2.17, `inspect.signature(infomap.Options)` lists every option with its default, and each docstring entry states its default (`num_trials` 1, `seed` 123, `multilayer_relax_rate` 0.15, …). On earlier versions read a default off an instance, for example `infomap.Options().num_trials`.
 
-Prefer `inspect.getdoc(infomap.Options)` over `inspect.signature(infomap.Infomap)` for the parameter reference. The stateful `Infomap` and `Infomap.run` signatures still list ~70 keyword arguments whose docstrings are mostly per-parameter deprecation notes (options relocating to `Options` in 3.0), so the raw signature does not reveal which options are permanent. (The *functional* `inspect.signature(infomap.run)` is already clean — the five common keywords plus the structural `options`/`initial_partition` — so don't expect ~70 there.) `Options` lists every engine option once with a clean per-option docstring, without the ~70-way signature clutter.
+Do not use `inspect.signature(infomap.Infomap)` as the reference: most of its ~70 keywords are deprecated there, and it does not say which are not.
 
 Use the published Python docs at `https://mapequation.org/infomap-python-docs/` when internet access is available. If inspecting from an Infomap source checkout, verify `infomap.__file__` so Python has not imported repo-local sources by accident.
 
@@ -70,8 +69,6 @@ Use the published Python docs at `https://mapequation.org/infomap-python-docs/` 
 
 ## Generating code
 
-- Prefer the functional `run(...)` returning a `Result`; read scalars as properties and collections as methods.
-- Prefer `Options` for advanced options (reusable, validated, the reference); the functional `infomap.run()` / `Network.run()` also accept them as bare keywords. The five common keywords appear under *Options and the 3.0 transition* above — verify against `inspect.signature(infomap.run)`, do not re-derive from memory.
 - Make runs reproducible: set `seed` (default 123) and a meaningful `num_trials` (default 1) for research runs; use `num_trials=1` for smoke tests. For a no-dependency smoke run use a bundled network, for example `infomap.run(infomap.datasets.two_triangles(), num_trials=1)`.
 - Record package version, `infomap.__file__`, graph source, directed/weighted choice, seed, trials, non-default options, and output artifacts.
 - For state or multilayer output, say whether results are state-level (`result.nodes(states=True)`) or physical-node-level, and preserve any label→internal-id mapping.
@@ -89,8 +86,6 @@ row = result.summary()                                  # {metric: value} scalar
 ```
 
 For a graph with non-integer (for example string) labels, the keys of `result.modules()` are Infomap **internal ids**, not the original labels. From 2.17, `result.modules(names=True)` returns `{name: module_id}` directly. On any version, recover labels with `result.names.get(nid, nid)` (the map is empty — an identity no-op — when labels are already integers) or the `name` column of `result.to_dataframe()`. Alternatively, use `infomap.find_communities(graph, ...)`, which returns communities keyed by the graph's own labels.
-
-Confirm exact method names and option coverage against the installed package and published docs for the user's version; do not copy version-sensitive examples verbatim.
 
 ## Before you trust a run: names, weights, direction, trials
 
@@ -177,6 +172,6 @@ for markov_time in (0.75, 1.0, 1.5):                    # or: for graph in graph
 sweep = pd.DataFrame(records)                           # columns: markov_time + codelength, num_top_modules, ...
 ```
 
-`result.to_series()` is the pandas-native single row (`pd.DataFrame([r.to_series() for r in results])`). `summary()`/`to_series()` read only the eager scalars, so they never raise on a re-run. They omit the lazy `effective_num_*`, the per-trial `codelengths`, and `meta_codelength` — add those columns explicitly if a sweep needs them.
+`result.to_series()` is the pandas-native single row (`pd.DataFrame([r.to_series() for r in results])`). `summary()`/`to_series()` read only the eager scalars. They omit the lazy `effective_num_*`, the per-trial `codelengths`, and `meta_codelength` — add those columns explicitly if a sweep needs them.
 
 Do not confuse `result.summary()` (this method, on a `Result`) with `im.summary()` on the stateful `Infomap` instance. The instance method is a network/run *state card*. It works before a run and keys module counts with the short card names (`status`, `top_modules`, `levels`), not the `Result` property names. For a sweep table, always collect `Result.summary()` (`num_top_modules`, `num_levels`, …).

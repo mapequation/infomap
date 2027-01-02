@@ -97,6 +97,15 @@ test_that("add_multilayer_links rejects malformed list entries", {
     im$add_multilayer_links(list(list(c(1, 1), c(2, 2), "bad"))),
     "weight values must be numeric"
   )
+  # c() would read these factors as the codes 1 and 1.
+  expect_error(
+    im$add_multilayer_links(list(list(c(1, 1), c(2, 2), factor("7")))),
+    "weight values must be numeric"
+  )
+  expect_error(
+    im$add_multilayer_links(list(list(list(1, factor("7")), c(2, 2)))),
+    "source node values must be numeric/integer"
+  )
 })
 
 test_that("add_multilayer_intra_links rejects malformed matrix/data.frame input", {
@@ -204,6 +213,25 @@ test_that("add_multilayer_inter_links rejects malformed list entries", {
   expect_error(
     im$add_multilayer_inter_links(list(c(1, 1, 1))),
     "must have layer1 != layer2"
+  )
+})
+
+test_that("an id column that is not numeric is named in the error", {
+  links <- data.frame(layer = 1, node_from = 1, node_to = "b")
+  expect_error(
+    Infomap(silent = TRUE)$add_multilayer_intra_links(links),
+    "The target node column must be numeric/integer",
+    fixed = TRUE
+  )
+  expect_error(
+    cluster_infomap_multilayer(links, silent = TRUE),
+    "The target node column must be numeric/integer",
+    fixed = TRUE
+  )
+  expect_error(
+    Infomap(silent = TRUE)$remove_links(links[2:3]),
+    "The target column must be numeric/integer",
+    fixed = TRUE
   )
 })
 

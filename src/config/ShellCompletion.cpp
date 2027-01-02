@@ -8,12 +8,14 @@
  ******************************************************************************/
 
 #include "ShellCompletion.h"
+#include "../utils/convert.h"
 #include "../utils/format.h"
 
 #include <algorithm>
 #include <iterator>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace infomap {

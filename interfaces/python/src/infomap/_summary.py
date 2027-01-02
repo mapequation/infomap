@@ -6,8 +6,6 @@ it; nothing here mutates state or touches the C++ network construction path.
 
 from html import escape
 
-from .errors import StaleResultError
-
 _REPR_MAX_FLOW_FRACTION = 0.90
 _REPR_MAX_MODULES = 12
 _REPR_COLORS = (
@@ -27,10 +25,17 @@ _REPR_COLORS = (
 _REPR_OTHER_COLOR = "#8f9499"
 
 
+def _result_of(im):
+    """The latest Result of an Infomap, or None before its first run. A Result is
+    its own."""
+    return getattr(im, "_result", im)
+
+
 def summary_data(im):
     # Read state via the engine core / Result snapshot, never the deprecated
     # public Infomap accessors, keeping summary()/repr() on the supported surface.
     core = im._core
+    result = _result_of(im)
     data = {
         "nodes": im.num_nodes,
         "links": im.num_links,
@@ -40,10 +45,9 @@ def summary_data(im):
         "status": "not run",
     }
 
-    if core.numTopModules() == 0:
+    if result is None:
         return data
 
-    result = im._result
     data.update(
         {
             "status": "run",
@@ -83,18 +87,12 @@ def _format_percent(value):
     return f"{100 * value:.3g}%"
 
 
-def _top_module_flow_bars(im):
-    try:
-        modules = [
-            (module.module_id, module.flow)
-            for module in im._result.tree(1)
-            if module.depth == 1
-        ]
-    except StaleResultError:
-        # The strip walks the live tree. After a run that failed, the instance
-        # still shows its latest Result, but the tree is no longer that
-        # Result's own, so the card goes without the strip.
-        return []
+def _top_module_flow_bars(result):
+    modules = [
+        (module.module_id, module.flow)
+        for module in result.tree(1)
+        if module.depth == 1
+    ]
     total_flow = sum(flow for _, flow in modules)
     if total_flow <= 0:
         return []
@@ -174,7 +172,7 @@ def _html_flow_strip(bars):
 
 
 def repr_html(im):
-    summary = im.summary()
+    summary = summary_data(im)
     is_run = summary["status"] == "run"
     status = "Run" if is_run else "Not run"
     status_class = "is-run" if is_run else "is-not-run"
@@ -208,7 +206,9 @@ def repr_html(im):
     metrics = [_html_metric("Status", status, value_class=status_class)]
     metrics.extend(_html_metric(label, value) for label, value in primary_fields)
     metrics.extend(_html_metric(label, value) for label, value in secondary_fields)
-    flow_strip = _html_flow_strip(_top_module_flow_bars(im)) if is_run else ""
+    flow_strip = (
+        _html_flow_strip(_top_module_flow_bars(_result_of(im))) if is_run else ""
+    )
 
     return f"""
 <style>
