@@ -273,9 +273,7 @@ public:
   bool haveNodeWeights() const { return m_input.haveNodeWeights; }
   bool haveStateNodeWeights() const { return m_input.haveStateNodeWeights; }
   bool haveFileInput() const { return m_input.isFromFile; }
-  void setHaveNodeWeights() { m_input.haveNodeWeights = true; }
   void setHaveStateNodeWeights() { m_input.haveStateNodeWeights = true; }
-  void setHaveFileInput() { m_input.isFromFile = true; }
   void setHaveHigherOrderInput() { m_input.askedForHigherOrder = true; }
 
   virtual const std::map<unsigned int, std::vector<int>>& metaData() const = 0;
