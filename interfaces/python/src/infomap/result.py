@@ -1,40 +1,15 @@
-"""Immutable :class:`Result` returned by :meth:`Infomap.run`.
+"""The :class:`Result` of a run, and the :class:`TreeNode` it yields.
 
-Cheap scalar metrics (codelength, module counts, codelength components) are
-captured eagerly when ``run()`` returns, so they stay valid forever.
+The metrics are read from the engine when the run ends. The node table is read the
+first time it is needed, in one call (``_core.get_node_data``), and kept.
 
-Node-level access comes in two shapes -- mind the difference when you need to
-reuse, index, or count the result:
-
-- **Reusable containers**: ``modules()`` / ``multilevel_modules()`` return a
-  plain ``dict``, and ``to_dataframe()`` returns a ``pandas.DataFrame``. These
-  are materialized lazily on first access by a single C++ traversal
-  (``_core.get_node_data``) and cached, so they support ``len()``, indexing, and
-  repeated iteration.
-- **Fresh iterators**: ``nodes()`` / ``links()`` / ``tree()`` /
-  ``leaf_modules()`` each return a one-shot generator. ``for node in
-  result.nodes(): ...`` works every call, but the returned object has no
-  ``len()`` and cannot be iterated twice or indexed -- wrap it in ``list(...)``
-  first if you need a reusable sequence.
-
-Every run has an engine of its own, which its ``Result`` keeps. So a ``Result``
-answers the same however often its network runs again. Two things raise
+Every run has an engine of its own, which its ``Result`` keeps. Two things raise
 :class:`StaleResultError`: what reads the links, once the network has changed
-(``links()``, the file writers, the graph exports), and what needs the engine,
-on a ``Result`` that was pickled or copied (the same, and ``tree()`` /
-``leaf_modules()``).
+(``links()``, the file writers, the graph exports), and what needs the engine, on a
+``Result`` that was pickled or copied (the same, and ``tree()`` / ``leaf_modules()``).
 
-Surface conventions: read the run's intrinsic results as **properties** -- the
-scalar metrics (``result.codelength``) and the fixed label / per-trial tables
-(``result.names``, ``result.state_names``, ``result.codelengths``). Call a
-**method** to slice, walk, or convert the partition: either you pass a view
-(``result.modules(level=1)``, ``result.nodes(states=True)``,
-``result.effective_num_modules(level)``) or you ask for a built structure
-(``result.summary()``, ``result.to_dataframe()``). The two canonical levels of
-``effective_num_modules`` are also exposed as the ``effective_num_top_modules``
-/ ``effective_num_leaf_modules`` properties. Output is byte-identical to the
-legacy ``Infomap`` accessors (parity is a gate), with one exception: the default
-columns of a higher-order state table (see :meth:`Result.to_dataframe`).
+What takes no argument and is fixed by the run is a property. What selects, walks or
+converts the partition is a method.
 """
 
 from __future__ import annotations
@@ -273,18 +248,18 @@ class _Snapshot:
 class Result(_ResultWritersMixin):
     """Immutable snapshot of an Infomap run.
 
-    Returned by :meth:`Infomap.run` (and the functional :func:`infomap.run`) and
-    used to back the legacy on-instance accessors. Holds eager O(1) scalars;
-    tree-derived metrics (the ``effective_num_*`` modules) and
-    node/dataframe data are materialized lazily.
+    Returned by :func:`infomap.run`, :meth:`Network.run` and :meth:`Infomap.run`.
 
-    Carries the result-artifact file writers (``write_tree``, ``write_clu``,
-    ``write_flow_tree``, ...): write the mapequation.org tool files straight
-    off the result, whatever built it. The writers read the live engine, so
-    they need the ``Result`` of its latest run (see below).
+    Metrics, names and labels are properties, such as :attr:`codelength`. The
+    partition is read with methods:
 
-    Read scalars as **properties** and collections as **methods** (with
-    defaults):
+    - :meth:`modules` and :meth:`multilevel_modules` return a dict, and
+      :meth:`to_dataframe` a :class:`pandas.DataFrame`.
+    - :meth:`nodes`, :meth:`tree`, :meth:`leaf_modules` and :meth:`links` return an
+      iterator. It can be read once and has no ``len()``, so wrap it in ``list(...)``
+      to keep the items.
+    - :meth:`write_tree`, :meth:`write_clu`, :meth:`write_flow_tree` and the other
+      writers write files for the tools on mapequation.org.
 
     Examples
     --------
@@ -347,10 +322,6 @@ class Result(_ResultWritersMixin):
     True
     >>> restored.codelength == second.codelength
     True
-
-    For a sweep, :meth:`summary` returns the scalar metrics as a dict (one row
-    per run, so ``pandas.DataFrame(r.summary() for r in results)`` builds a
-    table) and :meth:`to_series` gives the pandas-native row.
 
     .. versionchanged:: 2.17
        A ``Result`` stays readable after its network runs again; reading it
@@ -587,7 +558,7 @@ class Result(_ResultWritersMixin):
 
         Equals :attr:`num_nodes` for a first-order network; for a higher-order
         (multilayer/memory) network it counts the distinct physical nodes behind
-        the state nodes. Captured eagerly, so it stays valid after a re-run.
+        the state nodes.
         """
         return self._summary["num_physical_nodes"]
 
@@ -686,22 +657,32 @@ class Result(_ResultWritersMixin):
 
     @property
     def module_codelength(self) -> float:
-        """The total codelength of the modules."""
+        """The codelength within the top modules.
+
+        ``codelength = index_codelength + module_codelength``. In a hierarchical solution
+        it is the sum over the top modules, with the levels below them.
+        """
         return self._summary["module_codelength"]
 
     @property
     def one_level_codelength(self) -> float:
-        """The one-level codelength."""
+        """The codelength with all nodes in one module."""
         return self._summary["one_level_codelength"]
 
     @property
     def relative_codelength_savings(self) -> float:
-        """The relative codelength savings ``1 - L / L_1``."""
+        """The codelength saved, relative to one module: ``1 - L / L_1``.
+
+        ``L`` is the :attr:`codelength` and ``L_1`` the :attr:`one_level_codelength`.
+        """
         return self._summary["relative_codelength_savings"]
 
     @property
     def entropy_rate(self) -> float:
-        """The entropy rate of the network."""
+        """The entropy rate of the network.
+
+        It is higher the more densely connected the network is.
+        """
         return self._summary["entropy_rate"]
 
     @property
@@ -733,9 +714,7 @@ class Result(_ResultWritersMixin):
     def effective_num_top_modules(self) -> float:
         """The flow-weighted effective number of top modules.
 
-        Measured as the perplexity of the top-module flow distribution.
-        Unlike the eager scalar properties, this is computed lazily on first
-        access (see :meth:`effective_num_modules`).
+        See :meth:`effective_num_modules`.
         """
         return self._effective_num_modules_at(1)
 
@@ -743,9 +722,7 @@ class Result(_ResultWritersMixin):
     def effective_num_leaf_modules(self) -> float:
         """The flow-weighted effective number of leaf modules.
 
-        Measured as the perplexity of the leaf-module flow distribution.
-        Unlike the eager scalar properties, this is computed lazily on first
-        access (see :meth:`effective_num_modules`).
+        See :meth:`effective_num_modules`.
         """
         return self._effective_num_modules_at(-1)
 
@@ -872,17 +849,15 @@ class Result(_ResultWritersMixin):
     ) -> dict[Any, int]:
         """Map ``node_id`` (or ``state_id`` when ``states``) to ``module_id``.
 
-        Equivalent to the legacy ``Infomap.get_modules(depth_level, states)``:
-        for a higher-order (multilayer/memory) network, requesting physical-node
-        modules without ``states`` is ambiguous and raises, mirroring the C++
-        ``getModules`` guard.
+        In a higher-order (multilayer or memory) network a physical node can be in
+        several modules, so there is no answer without ``states=True``.
 
         Parameters
         ----------
         level : int, optional
             The level in the hierarchical tree of the reported module ids.
             ``1`` (default) is the top (coarsest) level; ``-1`` the bottom
-            (finest) level.
+            (finest) level. The ids are numbered per level.
         states : bool, optional
             Key the mapping by ``state_id`` when ``True``, by ``node_id``
             when ``False`` (the default).
@@ -1095,10 +1070,6 @@ class Result(_ResultWritersMixin):
         """Iterate the hierarchical tree, modules and leaf nodes alike, depth
         first from the root.
 
-        Equivalent to the legacy ``Infomap.get_tree(depth_level, states)``.
-        For a higher-order (multilayer/memory) network the physical tree is used
-        unless ``states`` is requested, mirroring the legacy semantics.
-
         Parameters
         ----------
         level : int, optional
@@ -1158,8 +1129,6 @@ class Result(_ResultWritersMixin):
 
         The top level is {a, b, c, d} and {e, f}; the level below is {a, b},
         {c, d} and {e, f}.
-
-        Equivalent to the legacy ``Infomap.get_multilevel_modules(states)``.
 
         Notes
         -----
@@ -1221,8 +1190,6 @@ class Result(_ResultWritersMixin):
         """Iterate the leaf modules (bottom modules containing leaf nodes),
         depth first from the root.
 
-        Equivalent to the legacy ``Infomap.leaf_modules`` iterator.
-
         Returns
         -------
         iterator
@@ -1234,8 +1201,7 @@ class Result(_ResultWritersMixin):
     def links(self, data: str = "weight") -> Iterator[tuple[int, int, float]]:
         """Iterate the partitioned links with their weight or flow.
 
-        Equivalent to the legacy ``Infomap.get_links(data)``. The sources and
-        targets are state ids for a state or multilayer network.
+        The sources and targets are state ids for a state or multilayer network.
 
         Parameters
         ----------
@@ -1270,8 +1236,7 @@ class Result(_ResultWritersMixin):
         Measured as the perplexity of the module flow distribution. The modules
         are those of :meth:`modules` at ``level``: on a tree whose branches end
         at different depths, a leaf module that ends above ``level`` counts as
-        itself. Equivalent to the legacy
-        ``Infomap.get_effective_num_modules(depth_level)``.
+        itself.
 
         Parameters
         ----------
@@ -1290,31 +1255,25 @@ class Result(_ResultWritersMixin):
         )
 
     def provenance(self) -> dict[str, Any]:
-        """What a reader needs to reproduce this run, as a plain ``dict``.
+        """What is needed to reproduce this run, as a plain ``dict``.
 
-        The engine's own record of the run, read programmatically -- so a run
-        can be logged from a running program without a manifest-file round trip
-        (#1026). The published artifacts carry *parts* of it: the ``.tree`` /
-        ``.ftree`` / ``.clu`` headers and the JSON tree stamp the fingerprints
-        (and the input size), but only ``--manifest-json`` and this method carry
-        the canonical config and the input paths. Keys:
+        The output files have parts of it: the headers of the ``.tree``, ``.ftree`` and
+        ``.clu`` files and the JSON tree have the fingerprints and the input size. Only
+        this method and ``--manifest-json`` have the configuration and the input paths.
+        Keys:
 
         - ``version``: the engine version, e.g. ``"v2.16.0"``.
         - ``args``: the raw argument string the engine was configured with.
-        - ``seed``: the effective base seed (the default when none was given),
-          ``trialOffset``, and ``trials`` of ``numTrials``.
-        - ``config``: the canonical configuration the run used, one entry per
-          algorithm-affecting option, and ``configFingerprint``, its hash --
-          the same fingerprint ``--print-config-fingerprint`` prints. Its
-          ``flow_model`` is the effective flow model (also :attr:`flow_model`).
-          Its ``directed`` records only whether the ``directed`` shorthand was
-          passed, so it is ``False`` next to ``flow_model: "directed"`` when the
-          model was chosen any other way -- read the direction off
-          ``flow_model``.
-        - ``input``, ``clusterData``, ``metaData``: ``{path, size, mtime,
-          hash}`` for each file the run read, where ``hash`` covers the whole
-          content, or ``None`` when no file is known -- a network built in
-          memory has no input identity, and an option not used has none.
+        - ``seed``: the base seed, also when it is the default, with ``trialOffset``, and
+          ``trials`` of ``numTrials``.
+        - ``config``: one entry per option that affects the result, and
+          ``configFingerprint``, its hash, which ``--print-config-fingerprint`` prints
+          too. Read the direction from its ``flow_model``, which is the model the run
+          used (also :attr:`flow_model`). Its ``directed`` records only whether the
+          ``directed`` shorthand was passed.
+        - ``input``, ``clusterData``, ``metaData``: ``{path, size, mtime, hash}`` for each
+          file the run read, where ``hash`` covers the whole content. ``None`` when there
+          is no file, as for a network built in memory.
 
         Returns a copy; mutating it does not affect the :class:`Result`.
 
@@ -1333,11 +1292,9 @@ class Result(_ResultWritersMixin):
         return copy.deepcopy(self._provenance)
 
     def summary(self) -> dict[str, Any]:
-        """Return the result's scalar metrics as a plain ``dict``.
+        """The metrics of the run as a plain ``dict``, for a table with one row per run.
 
-        A one-row-per-run record for collecting a sweep into a table: write
-        the loop as you normally would and drop each summary into pandas,
-        adding your own swept-parameter columns alongside::
+        Add the parameters you vary as columns of their own::
 
             records = []
             for markov_time in (0.5, 1.0, 2.0):
@@ -1345,39 +1302,23 @@ class Result(_ResultWritersMixin):
                 records.append({"markov_time": markov_time, **result.summary()})
             df = pandas.DataFrame(records)
 
-        The keys match the scalar :class:`Result` property names, so each
-        column reads the same as the attribute you would read off a single
-        result (``df["codelength"]`` mirrors ``result.codelength``).
+        The keys are names of :class:`Result` properties. Not all are there: read
+        :attr:`codelengths` and the ``effective_num_*`` metrics from their properties, as
+        well as ``meta_codelength`` and ``meta_entropy`` (metadata), and
+        ``num_physical_nodes`` and ``have_memory`` (higher-order networks).
 
-        This is distinct from :meth:`Infomap.summary`. That method describes the
-        stateful *instance* -- network counts and run ``status``, available even
-        before a run -- and keys its module counts with the shorter card names
-        (``top_modules``, ``levels``). ``Result.summary`` reports only a finished
-        run's result metrics, keyed by the ``Result`` property names
-        (``num_top_modules``, ``num_levels``); it is the shape to collect into a
-        sweep table.
-
-        A curated set of the eagerly captured O(1) scalars is included, so
-        ``summary`` is cheap and stays valid for the life of the ``Result``: it
-        never walks the tree and never raises
-        :class:`~infomap.StaleResultError`. The tree-derived ``effective_num_*``
-        metrics and the per-trial :attr:`codelengths` are intentionally left out
-        (read them off their properties when needed). A few eager scalars are
-        also omitted to keep the row focused on the common case -- add them
-        yourself when a sweep needs them: ``meta_codelength`` / ``meta_entropy``
-        (metadata runs), ``num_physical_nodes`` and ``have_memory``
-        (higher-order networks).
+        :meth:`Infomap.summary` is something else. It describes the instance, before a run
+        too, and has other keys.
 
         Returns
         -------
         dict
-            ``{metric_name: value}`` for the scalar result metrics.
+            ``{metric_name: value}``
 
         See Also
         --------
         to_series : the same record as a :class:`pandas.Series`.
         to_dataframe : the per-node table for a single result.
-        Infomap.summary : the stateful instance's state card (different keys).
 
         Examples
         --------
@@ -1388,38 +1329,21 @@ class Result(_ResultWritersMixin):
         2
         >>> summary["codelength"] == result.codelength
         True
-        >>> "num_levels" in summary
-        True
         """
         return {name: self._summary[name] for name in _SUMMARY_METRICS}
 
     def to_series(self) -> pandas.Series:
-        """Return the result's scalar metrics as a :class:`pandas.Series`.
+        """The record of :meth:`summary` as a :class:`pandas.Series`.
 
-        The pandas-native form of :meth:`summary`: a one-row record indexed by
-        metric name, so a sweep collects into one row per run with
-
-        ::
+        One row per run::
 
             pandas.DataFrame([result.to_series() for result in results])
-
-        Like :meth:`summary`, this reads only the eager scalars.
-
-        Returns
-        -------
-        pandas.Series
-            The :meth:`summary` mapping as a Series indexed by metric name.
 
         Raises
         ------
         ImportError
             If pandas is not installed. Install it with
             ``python -m pip install "infomap[pandas]"``.
-
-        See Also
-        --------
-        summary : the same record as a plain ``dict``.
-        to_dataframe : the per-node table for a single result.
         """
         pandas = require_pandas("the Series accessor")
         return pandas.Series(self.summary())

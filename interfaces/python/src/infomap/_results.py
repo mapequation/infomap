@@ -209,103 +209,12 @@ class _InfomapResultsMixin:
 
     @_legacy_reader("result.modules()")
     def get_modules(self, depth_level=1, states=False):
-        """Get a dict with node ids as keys and module ids as values for a given depth in the hierarchical tree.
+        """The module of each node on one level, as ``{node_id: module_id}``.
 
-        ::
-
-            Level                            Root
-
-              0                               ┌─┐
-                                    ┌─────────┴─┴────────┐
-                                    │                    │
-                                    │                    │
-                                    │                    │
-                              Path  │  Module      Path  │  Module
-              1                  1 ┌┼┐ 1              2 ┌┼┐ 2
-                               ┌───┴─┴───┐          ┌───┴─┴───┐
-                               │         │          │         │
-                               │         │          │         │
-                               │         │          │         │
-                               │         │          │         │
-              2             1 ┌┼┐ 1   2 ┌┼┐ 2    1 ┌┼┐ 3   2 ┌┼┐ 3
-                          ┌───┴─┴───┐   └─┴────┐   └─┘       └─┘
-                          │         │          │
-                          │         │          │    ▲         ▲
-                          │         │          │    └────┬────┘
-                          │         │          │         │
-              3        1 ┌┼┐     2 ┌┼┐      1 ┌┼┐
-                         └─┘       └─┘        └─┘  ◄───  Leaf-nodes
-
-
-        Path to the left of the nodes. Depth dependent module ids to the right.
-        The five leaf-nodes are network-nodes. All other tree-nodes are modules.
-
-        For example:
-
-        The left-most node on level 3 has path 1:1:1 and belong to module 1 on level 1.
-
-        The right-most node on level 2 has path 2:2 and belong to module 2 on level 1
-        which is renamed to module 3 on level 2 as we have more modules in total on this level.
-
-        Assuming the nodes are labelled 1-5 from left to right, then the first three nodes
-        are in module 1, and the last two nodes are in module 2::
-
-            > im.get_modules(depth_level=1)
-            {1: 1, 2: 1, 3: 1, 4: 2, 5: 2}
-
-        However, at level 2, the first two nodes are in module 1, the third node in module 2,
-        and the last two nodes are in module 3::
-
-            > im.get_modules(depth_level=2)
-            {1: 1, 2: 1, 3: 2, 4: 3, 5: 3}
-
-
-        Examples
-        --------
-
-        >>> from infomap import Infomap
-        >>> im = Infomap().read_file("twotriangles.net")
-        >>> _ = im.run()
-        >>> im.get_modules()
-        {1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2}
-
-        >>> from infomap import Infomap
-        >>> im = Infomap().read_file("states.net")
-        >>> _ = im.run()
-        >>> im.get_modules(states=True)
-        {1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2}
-
-
-        Notes
-        -----
-        In a higher-order network, a physical node (defined by ``node_id``)
-        may partially exist in multiple modules. However, the ``node_id``
-        can not exist multiple times as a key in the node-to-module map,
-        so only one occurrence of a physical node will be retrieved.
-        To get all states, use ``get_modules(states=True)``.
-
-        Parameters
-        ----------
-        depth_level : int, optional
-            The level in the hierarchical tree. Set to ``1`` (default) to
-            return the top modules (coarsest level). Set to ``2`` for second
-            coarsest level etc. Set to ``-1`` to return the bottom level
-            modules (finest level). Default ``1``.
-        states : bool, optional
-            For higher-order networks, if ``states`` is True, it will return
-            state node ids. Otherwise it will return physical node ids,
-            merging state nodes with same ``node_id`` if they are in the same
-            module. Note that the same physical node may end up on different
-            paths in the tree.
-            Default ``false``.
-
-        Returns
-        -------
-        dict of int
-            Dict with node ids as keys and module ids as values.
+        ``depth_level`` is ``level`` in :meth:`Result.modules`.
 
         .. deprecated:: 2.15
-            Use ``result = im.run(); result.modules(depth, states=states)``.
+            Use ``result = im.run(); result.modules(level, states=states)``.
         """
         # The engine refuses this too, in other words than Result.modules()
         if self._core.haveMemory() and not states:
@@ -315,90 +224,7 @@ class _InfomapResultsMixin:
 
     @_legacy_reader("result.multilevel_modules()")
     def get_multilevel_modules(self, states=False):
-        """Get a dict with node ids as keys and a tuple of module ids as values,
-        one per level from the top down.
-
-        The tuples are not tree paths: a module without submodules appears
-        again on each lower level. In the first example below, ``(3, 7)``,
-        ``(4, 8)`` and ``(5, 9)`` are three such modules directly under the
-        root. See ``Result.multilevel_modules()`` for a worked example.
-
-        See Also
-        --------
-        get_modules
-
-
-        Examples
-        --------
-
-        >>> from infomap import Infomap
-        >>> im = Infomap(num_trials=10).read_file("ninetriangles.net")
-        >>> _ = im.run()
-        >>> for modules in sorted(im.get_multilevel_modules().values()):
-        ...     print(modules)
-        (1, 1)
-        (1, 1)
-        (1, 1)
-        (1, 2)
-        (1, 2)
-        (1, 2)
-        (1, 3)
-        (1, 3)
-        (1, 3)
-        (2, 4)
-        (2, 4)
-        (2, 4)
-        (2, 5)
-        (2, 5)
-        (2, 5)
-        (2, 6)
-        (2, 6)
-        (2, 6)
-        (3, 7)
-        (3, 7)
-        (3, 7)
-        (4, 8)
-        (4, 8)
-        (4, 8)
-        (5, 9)
-        (5, 9)
-        (5, 9)
-
-        >>> from infomap import Infomap
-        >>> im = Infomap().read_file("states.net")
-        >>> _ = im.run()
-        >>> for node, modules in im.get_multilevel_modules(states=True).items():
-        ...     print(node, modules)
-        1 (1,)
-        2 (1,)
-        3 (1,)
-        4 (2,)
-        5 (2,)
-        6 (2,)
-
-
-        Notes
-        -----
-        In a higher-order network, a physical node (defined by ``node_id``)
-        may partially exist in multiple modules. However, the ``node_id``
-        can not exist multiple times as a key in the node-to-module map,
-        so only one occurrence of a physical node will be retrieved.
-        To get all states, use ``get_multilevel_modules(states=True)``.
-
-        Parameters
-        ----------
-        states : bool, optional
-            For higher-order networks, if ``states`` is True, it will return
-            state node ids. Otherwise it will return physical node ids,
-            merging state nodes with same ``node_id`` if they are in the same
-            module. Note that the same physical node may end up on different
-            paths in the tree.
-            Default ``false``.
-
-        Returns
-        -------
-        dict of list of int
-            Dict with node ids as keys and tuple of module ids as values.
+        """The module of each node on every level, as ``{node_id: (module_id, ...)}``.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.multilevel_modules(states=states)``.
@@ -409,40 +235,9 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.modules()")
     def modules(self):
-        """A view of the top-level modules, mapping
-        ``node_id`` to ``module_id``.
+        """The top modules, as pairs of ``(node_id, module_id)``.
 
-        Notes
-        -----
-        In a higher-order network, a physical node (defined by ``node_id``)
-        may partially exist in multiple modules. However, the ``node_id``
-        can not exist multiple times as a key in the node-to-module map,
-        so only one occurrence of a physical node will be retrieved.
-        To get all states, use ``get_modules(states=True)``.
-
-        Examples
-        --------
-        >>> from infomap import Infomap
-        >>> im = Infomap(num_trials=5).read_file("twotriangles.net")
-        >>> _ = im.run()
-        >>> for node_id, module_id in im.modules:
-        ...     print(node_id, module_id)
-        ...
-        1 1
-        2 1
-        3 1
-        4 2
-        5 2
-        6 2
-
-        See Also
-        --------
-        get_modules
-
-        Yields
-        -------
-        tuple of int, int
-            An iterator of ``(node_id, module_id)`` pairs.
+        :meth:`Result.modules` returns a dict, so iterate its ``.items()``.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.modules()``.
@@ -452,25 +247,9 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.multilevel_modules()")
     def multilevel_modules(self):
-        """A view of the multilevel modules, mapping
-        ``node_id`` to a tuple of ``module_id``.
+        """The modules on every level, as pairs of ``(node_id, (module_id, ...))``.
 
-        Notes
-        -----
-        In a higher-order network, a physical node (defined by ``node_id``)
-        may partially exist in multiple modules. However, the ``node_id``
-        can not exist multiple times as a key in the node-to-module map,
-        so only one occurrence of a physical node will be retrieved.
-        To get all states, use ``get_multilevel_modules(states=True)``.
-
-        See Also
-        --------
-        get_multilevel_modules
-
-        Yields
-        -------
-        tuple of (int, tuple of int)
-            An iterator of ``(node_id, (module_ids...)`` pairs.
+        :meth:`Result.multilevel_modules` returns a dict, so iterate its ``.items()``.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.multilevel_modules()``.
@@ -479,101 +258,30 @@ class _InfomapResultsMixin:
 
     @_legacy_reader("result.tree()")
     def get_tree(self, depth_level=1, states=False):
-        """A view of the hierarchical tree, iterating
-        over the modules as well as the leaf-nodes.
+        """Iterate the modules and the leaf nodes of the tree, depth first from the root.
 
-        Parameters
-        ----------
-        depth_level : int, optional
-            The module level returned by ``iterator.module_id``. Set to ``1``
-            (default) to return the top modules (coarsest level). Set to ``2``
-            for second coarsest level etc. Set to ``-1`` to return the bottom
-            level modules (finest level).
-        states : bool, optional
-            For higher-order networks, if ``states`` is True, it will iterate
-            over state nodes. Otherwise it will iterate over physical nodes,
-            merging state nodes with same ``node_id`` if they are in the same
-            module. Note that the same physical node may end up on different
-            paths in the tree.
-            Default ``false``.
-
-        Notes
-        ----
-        For higher-order networks, each node is represented by a set of state
-        nodes with the same ``node_id``, where each state node represents a
-        different constraint on the random walker. This enables
-        overlapping modules, where state nodes with the same ``node_id`` end up
-        in different modules. However, the state nodes with the same
-        ``node_id`` within each module are only visible as one (partial)
-        physical node (if ``states = False``).
-
-        Returns
-        -------
-        InfomapIterator or InfomapIteratorPhysical
-            An iterator over each node in the tree, depth first from the root
+        ``depth_level`` is ``level`` in :meth:`Result.tree`.
 
         .. deprecated:: 2.15
-            Use ``result = im.run(); result.tree(depth, states=states)``.
+            Use ``result = im.run(); result.tree(level, states=states)``.
         """
         return self._core.iter_tree(depth_level, states)
 
     @_legacy_reader("result.nodes()")
     def get_nodes(self, depth_level=1, states=False):
-        """A view of the nodes in the hierarchical tree, iterating depth first
-        from the root.
+        """Iterate the leaf nodes of the tree, depth first from the root.
 
-        Parameters
-        ----------
-        depth_level : int, optional
-            The module level returned by ``iterator.module_id``. Set to ``1``
-            (default) to return the top modules (coarsest level). Set to ``2``
-            for second coarsest level etc. Set to ``-1`` to return the bottom
-            level modules (finest level). Default ``1``.
-        states : bool, optional
-            For higher-order networks, if ``states`` is True, it will iterate
-            over state nodes. Otherwise it will iterate over physical nodes,
-            merging state nodes with same ``node_id`` if they are in the same
-            module. Note that the same physical node may end up on different
-            paths in the tree.
-            See notes on ``physical_tree``. Default ``false``.
-
-        Notes
-        -----
-        For higher-order networks, each node is represented by a set of state
-        nodes with the same ``node_id``, where each state node represents a
-        different constraint on the random walker. This enables
-        overlapping modules, where state nodes with the same ``node_id`` end up
-        in different modules. However, the state nodes with the same
-        ``node_id`` within each module are only visible as one (partial)
-        physical node (if ``states = False``).
-
-        Returns
-        -------
-        InfomapLeafIterator or InfomapLeafIteratorPhysical
-            An iterator over each leaf node, depth first from the root
+        ``depth_level`` is ``level`` in :meth:`Result.nodes`.
 
         .. deprecated:: 2.15
-            Use ``result = im.run(); result.nodes(depth, states=states)``.
+            Use ``result = im.run(); result.nodes(level, states=states)``.
         """
         return self._core.iter_leaf_nodes(depth_level, states)
 
     @property
     @_legacy_reader("result.tree(states=True)")
     def tree(self):
-        """A view of the hierarchical tree, iterating
-        over the modules as well as the leaf-nodes.
-
-        Convenience method for ``get_tree(depth_level=1, states=True)``.
-
-        See Also
-        --------
-        get_tree
-        InfomapIterator
-
-        Returns
-        -------
-        InfomapIterator
-            An iterator over each node in the tree, depth first from the root
+        """The tree with its state nodes, as from ``get_tree(states=True)``.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.tree(states=True)``.
@@ -583,23 +291,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.tree(states=False)")
     def physical_tree(self):
-        """A view of the hierarchical tree, iterating
-        over the modules as well as the leaf-nodes.
-        All state nodes with the same ``node_id`` are merged to one physical node.
-
-        Convenience method for ``get_tree(depth_level=1, states=False)``.
-
-        See Also
-        --------
-        get_tree
-        InfomapIteratorPhysical
-
-        Returns
-        -------
-        iterator
-            An iterator over each physical node in the tree, depth first from
-            the root (:class:`InfomapIteratorPhysical` for memory networks,
-            :class:`InfomapIterator` for first-order networks)
+        """The tree with its physical nodes, as from ``get_tree(states=False)``.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.tree(states=False)``.
@@ -609,18 +301,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.leaf_modules()")
     def leaf_modules(self):
-        """A view of the leaf modules, i.e. the bottom modules containing leaf nodes.
-
-        See Also
-        --------
-        get_modules
-        InfomapLeafModuleIterator
-
-        Returns
-        -------
-        InfomapLeafModuleIterator
-            An iterator over each leaf module in the tree, depth first from the
-            root
+        """Iterate the modules that contain leaf nodes, depth first from the root.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.leaf_modules()``.
@@ -630,21 +311,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.nodes(states=True)")
     def nodes(self):
-        """A view of the nodes in the hierarchical tree, iterating depth first
-        from the root.
-
-        Convenience method for ``get_nodes(depth_level=1, states=True)``.
-
-        See Also
-        --------
-        get_nodes
-        InfomapLeafIterator
-
-        Returns
-        -------
-        InfomapLeafIterator
-            An iterator over each leaf node in the tree, depth first from the
-            root
+        """The state nodes, as from ``get_nodes(states=True)``.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.nodes(states=True)``.
@@ -654,22 +321,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.nodes(states=False)")
     def physical_nodes(self):
-        """A view of the nodes in the hierarchical tree, iterating depth first
-        from the root.
-        All state nodes with the same ``node_id`` are merged to one physical node.
-
-        Convenience method for ``get_nodes(depth_level=1, states=False)``.
-
-        See Also
-        --------
-        get_nodes
-
-        Returns
-        -------
-        iterator
-            An iterator over each physical leaf node in the tree, depth first
-            from the root (the concrete iterator type depends on whether the
-            network has memory)
+        """The physical nodes, as from ``get_nodes(states=False)``.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.nodes(states=False)``.
@@ -684,68 +336,14 @@ class _InfomapResultsMixin:
         states: bool = True,
         depth_level: int = 1,
     ) -> Any:
-        """Get a Pandas DataFrame with the selected columns.
+        """A pandas DataFrame with one row per leaf node.
+
+        ``columns`` are ``["path", "flow", "name", "node_id"]`` by default, and the rows
+        are state nodes unless ``states=False``. Both differ from
+        :meth:`Result.to_dataframe`.
 
         .. deprecated:: 2.15
-            Use ``result = im.run(); result.to_dataframe(...)``.
-
-        Examples
-        --------
-
-        >>> from infomap import Infomap
-        >>> im = Infomap().read_file("twotriangles.net")
-        >>> _ = im.run()
-        >>> im.get_dataframe(columns=["path", "flow", "name", "node_id"], states=True)
-             path      flow name  node_id
-        0  (1, 1)  0.214286    C        3
-        1  (1, 2)  0.142857    A        1
-        2  (1, 3)  0.142857    B        2
-        3  (2, 1)  0.214286    D        4
-        4  (2, 2)  0.142857    E        5
-        5  (2, 3)  0.142857    F        6
-        >>> im.get_dataframe(columns=["node_id", "module_id"], states=True)
-           node_id  module_id
-        0        3          1
-        1        1          1
-        2        2          1
-        3        4          2
-        4        5          2
-        5        6          2
-
-
-        See Also
-        --------
-        InfoNode
-        InfomapLeafIterator
-        InfomapLeafIteratorPhysical
-
-        Parameters
-        ----------
-        columns : list(str), optional
-            A list of columns that should be extracted from each node.
-            Must be available as an attribute of ``InfoNode``,
-            ``InfomapLeafIterator`` (for state nodes),
-            or ``InfomapLeafIteratorPhysical``.
-            One exception to this is ``"name"`` which is looked up internally.
-            Default ``["path", "flow", "name", "node_id"]``.
-        states : bool, optional
-            Use state-node iterators when ``True`` and physical-node iterators
-            when ``False``. Default ``True``.
-        depth_level : int, optional
-            Depth level passed to :meth:`get_nodes`. Default ``1``.
-
-        Raises
-        ------
-        ImportError
-            If the pandas package is not available. Install it with
-            ``python -m pip install "infomap[pandas]"``.
-        AttributeError
-            If a column name is not available as an ``InfoNode`` attribute.
-
-        Returns
-        -------
-        pandas.DataFrame
-            A DataFrame containing the selected columns.
+            Use ``result = im.run(); result.to_dataframe(columns, states=True)``.
         """
 
         pandas = require_pandas("the DataFrame accessors")
@@ -777,33 +375,10 @@ class _InfomapResultsMixin:
         sort: bool | str | Sequence[str] = False,
         depth_level: int | None = None,
     ) -> Any:
-        """Get a pandas-friendly DataFrame with Infomap results.
+        """A pandas DataFrame with one row per leaf node.
 
-        Compared with :meth:`get_dataframe`, this method defaults to physical
-        nodes and includes ``module_id`` for analysis workflows.
-
-        Parameters
-        ----------
-        columns : sequence of str, optional
-            Columns to include. ``"community"`` is accepted as an alias for
-            ``"module_id"``. ``"name"`` resolves the physical node name; the
-            opt-in ``"state_name"`` resolves the per-state-node name for a
-            higher-order network (falling back to the physical name, then
-            ``node_id``). Default
-            ``["node_id", "module_id", "flow", "path", "name"]``.
-        states : bool, optional
-            Use state-node iterators when ``True`` and physical-node iterators
-            when ``False``. Default ``False``.
-        level : int, optional
-            Depth level passed to :meth:`get_nodes`. Default ``1``.
-        index : str, bool, or None, optional
-            Column to set as the DataFrame index. Use ``False`` or ``None`` to
-            keep the default RangeIndex.
-        sort : bool, str, or sequence of str, optional
-            Sort by one or more columns. Use ``True`` to sort by
-            ``["module_id", "node_id"]`` when available. Default ``False``.
-        depth_level : int, optional
-            Backward-compatible alias for ``level``.
+        Takes the arguments of :meth:`Result.to_dataframe`. It has no ``"label"`` column,
+        and the same default columns for every network.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.to_dataframe(...)``.
@@ -863,48 +438,17 @@ class _InfomapResultsMixin:
 
     @_legacy_reader("result.names[node_id]")
     def get_name(self, node_id, default=None):
-        """Get the name of a node.
-
-        Notes
-        -----
-        If the node name is an empty string,
-        the ``default`` will be returned.
-
-        See Also
-        --------
-        set_name
-        names
-
-        Parameters
-        ----------
-        node_id : int
-        default : str, optional
-            The return value if the node name is missing, default ``None``
-
-        Returns
-        -------
-        str
-            The node name if it exists, else the ``default``.
+        """The name of a node, or ``default`` if it has none.
 
         .. deprecated:: 2.15
-            Use ``result = im.run(); result.names.get(node_id)``.
+            Use ``result = im.run(); result.names.get(node_id, default)``.
         """
         name = self._core.getName(node_id)
         return default if name == "" else name
 
     @_legacy_reader("result.names")
     def get_names(self):
-        """Get all node names.
-
-        See Also
-        --------
-        names
-        get_name
-
-        Returns
-        -------
-        dict of string
-            A dict with node ids as keys and node names as values.
+        """The names of the nodes, as ``{node_id: name}``.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.names``.
@@ -914,19 +458,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.names")
     def names(self):
-        """Get all node names.
-
-        Short-hand for ``get_names``.
-
-        See Also
-        --------
-        get_names
-        get_name
-
-        Returns
-        -------
-        dict of string
-            A dict with node ids as keys and node names as values.
+        """The names of the nodes, as ``{node_id: name}``.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.names``.
@@ -935,21 +467,7 @@ class _InfomapResultsMixin:
 
     @_legacy_reader("result.state_names")
     def get_state_names(self):
-        """Get all state-node names.
-
-        Populated for higher-order (state/memory) networks whose ``*States``
-        section names the state nodes; empty otherwise. Physical node names are
-        available separately via :meth:`get_names`.
-
-        See Also
-        --------
-        get_names
-        state_names
-
-        Returns
-        -------
-        dict of string
-            A dict with state ids as keys and state-node names as values.
+        """The names of the state nodes, as ``{state_id: name}``.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.state_names``.
@@ -959,19 +477,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.state_names")
     def state_names(self):
-        """Get all state-node names.
-
-        Short-hand for ``get_state_names``.
-
-        See Also
-        --------
-        get_state_names
-        names
-
-        Returns
-        -------
-        dict of string
-            A dict with state ids as keys and state-node names as values.
+        """The names of the state nodes, as ``{state_id: name}``.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.state_names``.
@@ -980,52 +486,7 @@ class _InfomapResultsMixin:
 
     @_legacy_reader("result.links()")
     def get_links(self, data="weight"):
-        """A view of the currently assigned links and their weights or flow.
-
-        The sources and targets are state ids when we have a
-        state or multilayer network.
-
-        Examples
-        --------
-
-        >>> from infomap import Infomap
-        >>> im = Infomap().read_file("twotriangles.net")
-        >>> _ = im.run()
-        >>> for link in im.get_links():
-        ...     print(link)
-        (1, 2, 1.0)
-        (1, 3, 1.0)
-        (2, 3, 1.0)
-        (3, 4, 1.0)
-        (4, 5, 1.0)
-        (4, 6, 1.0)
-        (5, 6, 1.0)
-        >>> for link in im.get_links(data="flow"):
-        ...     print(link)
-        (1, 2, 0.14285714285714285)
-        (1, 3, 0.14285714285714285)
-        (2, 3, 0.14285714285714285)
-        (3, 4, 0.14285714285714285)
-        (4, 5, 0.14285714285714285)
-        (4, 6, 0.14285714285714285)
-        (5, 6, 0.14285714285714285)
-
-
-        See Also
-        --------
-        links
-        flow_links
-
-        Parameters
-        ----------
-        data : str
-            The kind of data to return, one of ``"weight"`` or ``"flow"``.
-            Default ``"weight"``.
-
-        Returns
-        -------
-        tuple of int, int, float
-            An iterator of source, target, weight/flow tuples.
+        """Iterate ``(source, target, weight)``, or the flow with ``data="flow"``.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.links(data=data)``.
@@ -1037,36 +498,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.links()")
     def links(self):
-        """A view of the currently assigned links and their weights.
-
-        The sources and targets are state ids when we have a
-        state or multilayer network.
-
-        Examples
-        --------
-
-        >>> from infomap import Infomap
-        >>> im = Infomap().read_file("twotriangles.net")
-        >>> _ = im.run()
-        >>> for link in im.links:
-        ...     print(link)
-        (1, 2, 1.0)
-        (1, 3, 1.0)
-        (2, 3, 1.0)
-        (3, 4, 1.0)
-        (4, 5, 1.0)
-        (4, 6, 1.0)
-        (5, 6, 1.0)
-
-
-        See Also
-        --------
-        flow_links
-
-        Returns
-        -------
-        tuple of int, int, float
-            An iterator of source, target, weight tuples.
+        """Iterate ``(source, target, weight)``.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.links()``.
@@ -1076,36 +508,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader('result.links(data="flow")')
     def flow_links(self):
-        """A view of the currently assigned links and their flow.
-
-        The sources and targets are state ids when we have a
-        state or multilayer network.
-
-        Examples
-        --------
-
-        >>> from infomap import Infomap
-        >>> im = Infomap().read_file("twotriangles.net")
-        >>> _ = im.run()
-        >>> for link in im.flow_links:
-        ...     print(link)
-        (1, 2, 0.14285714285714285)
-        (1, 3, 0.14285714285714285)
-        (2, 3, 0.14285714285714285)
-        (3, 4, 0.14285714285714285)
-        (4, 5, 0.14285714285714285)
-        (4, 6, 0.14285714285714285)
-        (5, 6, 0.14285714285714285)
-
-
-        See Also
-        --------
-        links
-
-        Returns
-        -------
-        tuple of int, int, float
-            An iterator of source, target, flow tuples.
+        """Iterate ``(source, target, flow)``.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.links(data="flow")``.
@@ -1114,55 +517,23 @@ class _InfomapResultsMixin:
 
     @property
     def num_nodes(self):
-        """The number of state nodes if we have a higher order network, or the
-        number of physical nodes.
-
-        See Also
-        --------
-        num_physical_nodes
-
-        Returns
-        -------
-        int
-            The number of nodes
-        """
+        """The number of state nodes, which in a first-order network are the nodes."""
         return self.network.numNodes()
 
     @property
     def num_links(self):
-        """The number of links.
-
-        Returns
-        -------
-        int
-            The number of links
-        """
+        """The number of links."""
         return self.network.numLinks()
 
     @property
     def num_physical_nodes(self):
-        """The number of physical nodes.
-
-        See Also
-        --------
-        num_nodes
-
-        Returns
-        -------
-        int
-            The number of nodes
-        """
+        """The number of physical nodes."""
         return self.network.numPhysicalNodes()
 
     @property
     @_legacy_reader("result.num_top_modules")
     def num_top_modules(self):
-        """Get the number of top modules in the tree
-
-        Returns
-        -------
-        int
-            The number of top modules
+        """The number of top modules.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.num_top_modules``.
@@ -1172,14 +543,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.num_non_trivial_top_modules")
     def num_non_trivial_top_modules(self):
-        """Get the number of non-trivial top modules in the tree
-
-        A trivial module is a module with either one or all nodes within.
-
-        Returns
-        -------
-        int
-            The number of non-trivial top modules
+        """The number of top modules with more than one node but not all.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.num_non_trivial_top_modules``.
@@ -1189,12 +553,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.num_leaf_modules")
     def num_leaf_modules(self):
-        """Get the number of leaf modules in the tree
-
-        Returns
-        -------
-        int
-            The number of leaf modules
+        """The number of modules that contain leaf nodes.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.num_leaf_modules``.
@@ -1203,39 +562,19 @@ class _InfomapResultsMixin:
 
     @_legacy_reader("result.effective_num_modules()")
     def get_effective_num_modules(self, depth_level=1):
-        """The flow weighted effective number of modules.
+        """The effective number of modules on a level.
 
-        Measured as the perplexity of the module flow distribution.
-
-        Parameters
-        ----------
-        depth_level : int, optional
-            The module level returned by ``iterator.depth``.
-            Set to ``1`` (default) to return the top modules (coarsest level).
-            Set to ``2`` for second coarsest level etc. Set to ``-1`` to return
-            the bottom level modules (finest level).
-
-        Returns
-        -------
-        float
-            The effective number of modules
+        ``depth_level`` is ``level`` in :meth:`Result.effective_num_modules`.
 
         .. deprecated:: 2.15
-            Use ``result = im.run(); result.effective_num_modules(depth)``.
+            Use ``result = im.run(); result.effective_num_modules(level)``.
         """
         return self._core.getEffectiveNumModules(depth_level)
 
     @property
     @_legacy_reader("result.effective_num_top_modules")
     def effective_num_top_modules(self):
-        """The flow weighted effective number of top modules.
-
-        Measured as the perplexity of the module flow distribution.
-
-        Returns
-        -------
-        float
-            The effective number of top modules
+        """The effective number of top modules.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.effective_num_top_modules``.
@@ -1245,14 +584,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.effective_num_leaf_modules")
     def effective_num_leaf_modules(self):
-        """The flow weighted effective number of leaf modules.
-
-        Measured as the perplexity of the module flow distribution.
-
-        Returns
-        -------
-        float
-            The effective number of top modules
+        """The effective number of leaf modules.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.effective_num_leaf_modules``.
@@ -1262,12 +594,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.num_levels")
     def max_depth(self):
-        """Get the max depth of the hierarchical tree.
-
-        Returns
-        -------
-        int
-            The max depth
+        """The number of levels in the tree.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.num_levels``.
@@ -1277,17 +604,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.num_levels")
     def num_levels(self):
-        """Get the max depth of the hierarchical tree.
-        Alias of ``max_depth``.
-
-        See Also
-        --------
-        max_depth
-
-        Returns
-        -------
-        int
-            The max depth
+        """The number of levels in the tree.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.num_levels``.
@@ -1297,12 +614,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.have_memory")
     def have_memory(self):
-        """Returns true for multilayer and memory networks.
-
-        Returns
-        -------
-        bool
-            True if the network is a multilayer or memory network.
+        """True for multilayer and memory networks.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.have_memory``.
@@ -1312,17 +624,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.index_codelength")
     def index_codelength(self):
-        """Get the two-level index codelength.
-
-        See Also
-        --------
-        codelength
-        module_codelength
-
-        Returns
-        -------
-        float
-            The two-level index codelength
+        """The codelength of the index, between the top modules.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.index_codelength``.
@@ -1332,23 +634,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.module_codelength")
     def module_codelength(self):
-        """Get the total codelength of the modules.
-
-        The module codelength is defined such that
-        ``codelength = index_codelength + module_codelength``
-
-        For a hierarchical solution, the module codelength
-        is the sum of codelengths for each top module.
-
-        See Also
-        --------
-        codelength
-        index_codelength
-
-        Returns
-        -------
-        float
-            The module codelength
+        """The codelength within the top modules.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.module_codelength``.
@@ -1358,16 +644,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.one_level_codelength")
     def one_level_codelength(self):
-        """Get the one-level codelength.
-
-        See Also
-        --------
-        codelength
-
-        Returns
-        -------
-        float
-            The one-level codelength
+        """The codelength with all nodes in one module.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.one_level_codelength``.
@@ -1377,25 +654,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.relative_codelength_savings")
     def relative_codelength_savings(self):
-        """Get the relative codelength savings.
-
-        This is defined as the reduction in codelength
-        relative to the non-modular one-level solution::
-
-            S_L = 1 - L / L_1
-
-        where ``L`` is the ``codelength`` and ``L_1``
-        the ``one_level_codelength``.
-
-        See Also
-        --------
-        codelength
-        one_level_codelength
-
-        Returns
-        -------
-        float
-            The relative codelength savings
+        """The codelength saved, relative to one module.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.relative_codelength_savings``.
@@ -1405,29 +664,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.entropy_rate")
     def entropy_rate(self):
-        """Get the entropy rate of the network.
-
-        The entropy rate is an indication of the sparsity of a network.
-        A higher entropy rate corresponds to a densely connected network.
-
-        Notes
-        -----
-        This value is only accessible after running the optimizer (``im.run()``).
-
-        Examples
-        --------
-
-        >>> from infomap import Infomap
-        >>> im = Infomap().read_file("twotriangles.net")
-        >>> _ = im.run()
-        >>> f"{im.entropy_rate:.5f}"
-        '1.25070'
-
-
-        Returns
-        -------
-        float
-            The entropy rate
+        """The entropy rate of the network.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.entropy_rate``.
@@ -1437,18 +674,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.meta_codelength")
     def meta_codelength(self):
-        """Get the meta codelength.
-
-        This is the meta entropy times the metadata rate.
-
-        See Also
-        --------
-        meta_entropy
-
-        Returns
-        -------
-        float
-            The meta codelength
+        """The codelength of the metadata.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.meta_codelength``.
@@ -1458,16 +684,7 @@ class _InfomapResultsMixin:
     @property
     @_legacy_reader("result.meta_entropy")
     def meta_entropy(self):
-        """Get the meta entropy (unweighted by metadata rate).
-
-        See Also
-        --------
-        meta_codelength
-
-        Returns
-        -------
-        float
-            The meta entropy
+        """The entropy of the metadata.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.meta_entropy``.

@@ -454,24 +454,15 @@ class Infomap(_NetworkBuilder, _InfomapResultsMixin, _InfomapWritersMixin):
         return _repr_text(self)
 
     def summary(self):
-        """Return a compact dictionary describing this instance's state.
+        """A compact dictionary that describes this instance.
 
-        A *state card* for the stateful builder (it also backs the notebook
-        HTML repr). Before :meth:`run` it holds loaded network counts and
-        higher-order state-node information, with ``status`` set to
-        ``"not run"``; after :meth:`run` it also includes module counts,
-        codelength components, entropy rate, and elapsed time. Module counts use
-        the short card keys (``top_modules``, ``levels``, ``leaf_modules``).
+        Before :meth:`run` it has the sizes of the network, and ``status`` is
+        ``"not run"``. After a run it also has the number of modules, the codelength
+        and its parts, the entropy rate and the elapsed time. The notebook view shows it.
 
-        This is not :meth:`Result.summary`. For a finished run's result metrics
-        as a one-row-per-run record -- keyed by the :class:`Result` property
-        names (``num_top_modules``, ``num_levels``), the shape for collecting a
-        sweep into a :class:`pandas.DataFrame` -- read ``summary()`` off the
-        ``Result`` that :meth:`run` returns instead.
-
-        See Also
-        --------
-        Result.summary : the returned run's result metrics as a sweep row.
+        :meth:`Result.summary` is for tables with one row per run, and has the names of
+        the :class:`Result` properties as keys. Here they are shorter, such as
+        ``top_modules``.
         """
         return _summary_data(self)
 
@@ -1030,17 +1021,7 @@ class Infomap(_NetworkBuilder, _InfomapResultsMixin, _InfomapWritersMixin):
     @property
     @_legacy_reader("result.codelength")
     def codelength(self):
-        """Get the total (hierarchical) codelength.
-
-        See Also
-        --------
-        index_codelength
-        module_codelength
-
-        Returns
-        -------
-        float
-            The codelength
+        """The total codelength.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.codelength``.
@@ -1050,16 +1031,7 @@ class Infomap(_NetworkBuilder, _InfomapResultsMixin, _InfomapWritersMixin):
     @property
     @_legacy_reader("result.codelengths")
     def codelengths(self):
-        """Get the total (hierarchical) codelength for each trial.
-
-        See Also
-        --------
-        codelength
-
-        Returns
-        -------
-        tuple of float
-            The codelengths for each trial
+        """The total codelength of each trial.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.codelengths``.
@@ -1069,12 +1041,7 @@ class Infomap(_NetworkBuilder, _InfomapResultsMixin, _InfomapWritersMixin):
     @property
     @_legacy_reader("result.elapsed_time")
     def elapsed_time(self):
-        """Get the elapsed run time in seconds.
-
-        Returns
-        -------
-        float
-            The elapsed run time in seconds.
+        """The time the run took, in seconds.
 
         .. deprecated:: 2.15
             Use ``result = im.run(); result.elapsed_time``.
