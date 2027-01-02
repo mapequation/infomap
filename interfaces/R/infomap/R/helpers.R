@@ -45,24 +45,6 @@
   unname(by_id)[match(as.character(ids), names(by_id))]
 }
 
-#' @noRd
-plogp <- function(p) {
-  out <- numeric(length(p))
-  pos <- !is.na(p) & p > 0
-  out[pos] <- p[pos] * log2(p[pos])
-  out
-}
-
-#' @noRd
-entropy <- function(p) {
-  -sum(plogp(p))
-}
-
-#' @noRd
-perplexity <- function(p) {
-  2^entropy(p)
-}
-
 # Top-level helpers exported alongside the Infomap class.
 
 #' Multilayer node helper
