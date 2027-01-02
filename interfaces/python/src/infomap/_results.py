@@ -359,15 +359,13 @@ class _InfomapResultsMixin:
         --------
 
         >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> im.read_file("twotriangles.net")
+        >>> im = Infomap().read_file("twotriangles.net")
         >>> _ = im.run()
         >>> im.get_modules()
         {1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2}
 
         >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> im.read_file("states.net")
+        >>> im = Infomap().read_file("states.net")
         >>> _ = im.run()
         >>> im.get_modules(states=True)
         {1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2}
@@ -424,8 +422,7 @@ class _InfomapResultsMixin:
         --------
 
         >>> from infomap import Infomap
-        >>> im = Infomap(num_trials=10)
-        >>> im.read_file("ninetriangles.net")
+        >>> im = Infomap(num_trials=10).read_file("ninetriangles.net")
         >>> _ = im.run()
         >>> for modules in sorted(im.get_multilevel_modules().values()):
         ...     print(modules)
@@ -458,8 +455,7 @@ class _InfomapResultsMixin:
         (5, 9)
 
         >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> im.read_file("states.net")
+        >>> im = Infomap().read_file("states.net")
         >>> _ = im.run()
         >>> for node, modules in im.get_multilevel_modules(states=True).items():
         ...     print(node, modules)
@@ -515,8 +511,7 @@ class _InfomapResultsMixin:
         Examples
         --------
         >>> from infomap import Infomap
-        >>> im = Infomap(num_trials=5)
-        >>> im.read_file("twotriangles.net")
+        >>> im = Infomap(num_trials=5).read_file("twotriangles.net")
         >>> _ = im.run()
         >>> for node_id, module_id in im.modules:
         ...     print(node_id, module_id)
@@ -777,8 +772,7 @@ class _InfomapResultsMixin:
         --------
 
         >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> im.read_file("twotriangles.net")
+        >>> im = Infomap().read_file("twotriangles.net")
         >>> _ = im.run()
         >>> im.get_dataframe(columns=["path", "flow", "name", "node_id"], states=True)
              path      flow name  node_id
@@ -1066,8 +1060,7 @@ class _InfomapResultsMixin:
         --------
 
         >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> im.read_file("twotriangles.net")
+        >>> im = Infomap().read_file("twotriangles.net")
         >>> _ = im.run()
         >>> for link in im.get_links():
         ...     print(link)
@@ -1121,8 +1114,7 @@ class _InfomapResultsMixin:
         --------
 
         >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> im.read_file("twotriangles.net")
+        >>> im = Infomap().read_file("twotriangles.net")
         >>> _ = im.run()
         >>> for link in im.links:
         ...     print(link)
@@ -1160,8 +1152,7 @@ class _InfomapResultsMixin:
         --------
 
         >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> im.read_file("twotriangles.net")
+        >>> im = Infomap().read_file("twotriangles.net")
         >>> _ = im.run()
         >>> for link in im.flow_links:
         ...     print(link)
@@ -1480,8 +1471,7 @@ class _InfomapResultsMixin:
         --------
 
         >>> from infomap import Infomap
-        >>> im = Infomap()
-        >>> im.read_file("twotriangles.net")
+        >>> im = Infomap().read_file("twotriangles.net")
         >>> _ = im.run()
         >>> f"{im.entropy_rate:.5f}"
         '1.25070'
