@@ -17,8 +17,6 @@ PYTHON_FORMAT_TARGETS := \
 	test/python
 PYTEST_ARGS ?=
 PYTHON_DIST_DIR := dist/python
-PYPI_DIR := $(PYTHON_DIST_DIR)
-PYPI_SDIST := $(shell find $(PYPI_DIR) -name "*.tar.gz" 2>/dev/null)
 # Route Python extension compiles through ccache too (the native build already
 # does via CXX_COMPILE). distutils shlex-splits CC/CXX, so a "ccache c++" launcher
 # prefix works. Skipped on Windows (MSVC `cl`), matching the native build.
@@ -54,9 +52,7 @@ PYTHON_BUILD_ENV = \
 	check-docs-links \
 	clean-python \
 	format-python \
-	release-python-dist \
-	release-python-testpypi \
-	release-python-pypi
+	release-python-dist
 
 build-python: clean-python-build-cache ## Build a Python wheel from the repo root using pyproject metadata.
 	@mkdir -p $(PYTHON_DIST_DIR)
@@ -170,11 +166,3 @@ format-python: ## Rewrite Python sources with Ruff.
 release-python-dist: clean-python-build-cache ## Build local sdist and wheel artifacts from the repo root.
 	@mkdir -p $(PYTHON_DIST_DIR)
 	@$(PYTHON_BUILD_ENV) $(PYTHON) -m build --sdist --wheel --outdir $(PYTHON_DIST_DIR) .
-
-release-python-testpypi: ## Publish the built distributions to TestPyPI.
-	@[ "$(PYPI_SDIST)" ] && echo "Publish dist..." || ( echo "dist files not built"; exit 1 )
-	$(PYTHON) -m twine upload -r testpypi --verbose $(PYPI_DIR)/*
-
-release-python-pypi: ## Publish the built distributions to PyPI.
-	@[ "$(PYPI_SDIST)" ] && echo "Publish dist..." || ( echo "dist files not built"; exit 1 )
-	$(PYTHON) -m twine upload --skip-existing --verbose $(PYPI_DIR)/*
