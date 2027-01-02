@@ -139,7 +139,7 @@ def test_get_dataframe_reads_whole_columns(monkeypatch, make_infomap):
     def one_at_a_time(self, *args):
         raise AssertionError("read from one node at a time")
 
-    monkeypatch.setattr(type(im), "_get_nodes_impl", one_at_a_time)
+    monkeypatch.setattr(type(im._core), "iter_leaf_nodes", one_at_a_time)
     for dataframe in (im.get_dataframe(), im.to_dataframe()):
         assert list(dataframe["node_id"]) == [node_id for node_id, *_ in nodes]
         assert list(dataframe["path"]) == [path for _, _, path, _ in nodes]
@@ -202,7 +202,7 @@ def test_to_dataframe_caches_names_for_name_column(
     im = make_infomap(num_trials=10)
     im.read_file(str(example_network_path("twotriangles.net")))
     im.run()
-    names = dict(im._get_names_impl())
+    names = dict(im.run().names)
     access_count = 0
 
     def fake_names(self):
@@ -210,8 +210,7 @@ def test_to_dataframe_caches_names_for_name_column(
         access_count += 1
         return names
 
-    # to_dataframe reads names through the internal, non-deprecated helper.
-    monkeypatch.setattr(type(im), "_get_names_impl", fake_names)
+    monkeypatch.setattr(type(im._core), "getNames", fake_names, raising=False)
 
     dataframe = im.to_dataframe(columns=["node_id", "name"])
 

@@ -248,6 +248,8 @@ def test_result_getattr_redirects_legacy_accessors():
         result.get_modules
     with pytest.raises(AttributeError, match=r'result\.links\(data="flow"\)'):
         result.flow_links
+    with pytest.raises(AttributeError, match=r"result\.names\[node_id\]"):
+        result.getName
     # An unknown attribute keeps the standard AttributeError, so dunder and
     # duck-typing probes still degrade normally.
     with pytest.raises(AttributeError, match="has no attribute"):
@@ -463,10 +465,10 @@ def test_legacy_result_accessor_replacements_resolve_on_result():
     ship silently and mislead an agent following the steering."""
     import re
 
-    from infomap._results import _LEGACY_RESULT_ACCESSORS
+    from infomap._results import LEGACY_READERS
 
     result = run([(0, 1), (1, 2), (2, 0), (2, 3), (3, 4), (4, 5), (5, 3)], seed=1)
-    for member, replacement in _LEGACY_RESULT_ACCESSORS.items():
+    for member, replacement in LEGACY_READERS.items():
         match = re.match(r"result\.([A-Za-z_][A-Za-z0-9_]*)", replacement)
         assert match, f"{member!r} hint {replacement!r} is not a result.* form"
         attr = match.group(1)

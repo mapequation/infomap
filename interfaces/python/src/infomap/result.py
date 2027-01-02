@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import warnings
 from array import array
 from collections.abc import Iterator, Sequence
@@ -56,48 +57,13 @@ from ._results import (
     _DATAFRAME_COLUMN_ALIASES,
     _DEFAULT_TO_DATAFRAME_COLUMNS,
     _HIGHER_ORDER_MODULES_MESSAGE,
+    LEGACY_READERS,
     _to_dataframe_sort_columns,
     _unknown_dataframe_column_error,
 )
 from ._summary import repr_html as _summary_repr_html
 from .errors import InfomapError, StaleResultError
 from .io.writers import _ResultWritersMixin
-
-# Legacy Infomap instance-mirror accessor names, mapped to their Result form. A
-# caller that learned the pre-Result API -- or hits the method/property flip
-# (``im.modules`` is a property, ``result.modules()`` is a method) -- reaches
-# for these on a Result; ``__getattr__`` turns the miss into a pointer instead
-# of a bare AttributeError. Kept in step with the deprecated members in
-# ``_results.py``.
-_LEGACY_ACCESSOR_HINTS = {
-    "get_modules": "result.modules()",
-    "get_multilevel_modules": "result.multilevel_modules()",
-    "get_nodes": "result.nodes()",
-    "get_tree": "result.tree()",
-    "get_links": "result.links()",
-    "get_name": "result.names[node_id]",
-    "get_names": "result.names",
-    "get_state_names": "result.state_names",
-    "get_dataframe": "result.to_dataframe()",
-    "get_effective_num_modules": "result.effective_num_modules()",
-    "flow_links": 'result.links(data="flow")',
-    "physical_tree": "result.tree(states=False)",
-    "physical_nodes": "result.nodes(states=False)",
-}
-
-
-# Also accept the camelCase SWIG-style spellings (``result.getModules()``) a caller
-# may carry over from the low-level C++ core API, mapping each to the same Result
-# pointer as its snake_case twin.
-_LEGACY_ACCESSOR_HINTS.update(
-    {
-        "".join(
-            part.capitalize() if i else part for i, part in enumerate(name.split("_"))
-        ): hint
-        for name, hint in list(_LEGACY_ACCESSOR_HINTS.items())
-        if name.startswith("get_")
-    }
-)
 
 if TYPE_CHECKING:
     import igraph  # pyright: ignore[reportMissingImports]  # optional dep, no stubs
@@ -449,14 +415,13 @@ class Result(_ResultWritersMixin):
         raise AttributeError("Result is immutable")
 
     def __getattr__(self, name: str):
-        # Only reached when normal lookup misses, so it never shadows a real
-        # property or method. A legacy Infomap accessor typed on a Result (e.g.
-        # ``result.get_modules()``, or ``result.modules`` by muscle memory from
-        # the instance where it was a property) becomes a pointer to the Result
-        # form; every other miss keeps the standard AttributeError so dunder and
-        # duck-typing probes degrade normally.
-        hint = _LEGACY_ACCESSOR_HINTS.get(name)
-        if hint is not None:
+        # Only reached when the lookup misses, or when a property raises an
+        # AttributeError. A legacy reader of Infomap, also in the engine's
+        # spelling (``getModules``), becomes a pointer to what it is here. Every
+        # other miss keeps the standard AttributeError, so dunder and duck-typing
+        # probes degrade normally.
+        hint = LEGACY_READERS.get(re.sub("([A-Z])", r"_\1", name).lower())
+        if hint is not None and not hasattr(type(self), name):
             raise AttributeError(
                 f"{name!r} is a legacy Infomap accessor, not a Result member; "
                 f"use {hint} instead."
