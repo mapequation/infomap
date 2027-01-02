@@ -5,18 +5,20 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 from pathlib import Path
 
-from parameter_catalog import GROUPS, ParameterCatalog, resolve_policy_decision
+from parameter_catalog import (
+    GROUPS,
+    ParameterCatalog,
+    load_catalog,
+    resolve_policy_decision,
+)
 from render_parameter_policy import render as render_parameter_policy_md
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
-OVERRIDES = REPO_ROOT / "interfaces" / "parameters" / "overrides.json"
 
 PYTHON_OUT = Path("interfaces/python/src/infomap/_options.py")
 R_OUT = Path("interfaces/R/infomap/R/options.R")
 TS_OUT = Path("interfaces/js/src/arguments.ts")
+JSON_OUT = Path("interfaces/js/generated/parameters.json")
 FACADE_OUT = Path("interfaces/python/src/infomap/_facade.py")
 # The 3.0 parameter-policy matrix (issue #755), rendered from the same catalog
 # so it stays fresh under ``make test-binding-options-freshness``.
@@ -73,28 +75,32 @@ _FACADE_ONLY_AFTER = {
 }
 
 
-def load_parameters(infomap_bin: Path) -> list[dict]:
-    result = subprocess.run(
-        [str(infomap_bin.resolve()), "--print-json-parameters"],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return json.loads(result.stdout)["parameters"]
+# What the JavaScript package needs to know about each parameter.
+_JSON_KEYS = {
+    "long",
+    "short",
+    "description",
+    "group",
+    "required",
+    "advanced",
+    "incremental",
+    "longType",
+    "shortType",
+    "default",
+    "choices",
+    "min",
+    "max",
+}
 
 
-def load_overrides() -> dict:
-    overrides = json.loads(OVERRIDES.read_text(encoding="utf-8"))
-    for language, entries in overrides.get("bindingOnly", {}).items():
-        for entry in entries:
-            if not entry.get("reason"):
-                raise RuntimeError(
-                    f"bindingOnly entry for {language}:{entry.get('name')} must include a reason"
-                )
-    # Hidden bindings are derived from the policy section (hide decisions);
-    # their rationale is the schema-mandated replacement text, validated by
-    # ParameterCatalog._validate_policy.
-    return overrides
+def generate_json(catalog: ParameterCatalog) -> str:
+    hidden = catalog.hidden_bindings.get("ts", set())
+    public = [
+        {key: value for key, value in parameter.items() if key in _JSON_KEYS}
+        for parameter in catalog.raw_parameters
+        if parameter["long"] not in hidden
+    ]
+    return json.dumps(public, indent=2) + "\n"
 
 
 def wrap_doc(text: str, prefix: str, width: int = 88) -> list[str]:
@@ -1656,8 +1662,7 @@ def _splice_marker_block(path: Path, block: str) -> str:
 
 
 def outputs(infomap_bin: Path):
-    overrides = load_overrides()
-    catalog = ParameterCatalog(load_parameters(infomap_bin), overrides)
+    catalog = load_catalog(infomap_bin)
     # The policy matrix is rendered from the same catalog and carried as one of
     # the generated outputs, so ``make build-binding-options`` writes it and
     # ``test-binding-options-freshness`` checks it like every other artifact.
@@ -1673,6 +1678,7 @@ def outputs(infomap_bin: Path):
         PYTHON_OUT: generate_python(catalog),
         R_OUT: generate_r(catalog),
         TS_OUT: generate_ts(catalog),
+        JSON_OUT: generate_json(catalog),
         PARAMETER_POLICY_OUT: policy_matrix,
     }
     facade_block = generate_facade(catalog)
