@@ -154,7 +154,7 @@ namespace {
     double codelengthBefore = 0.0;
     double codelengthAfter = 0.0;
     {
-      Log::ScopedSilentRestore restoreSilent(search.isMainSearch() && !Log::isThreadMuted());
+      const Log::ScopedMute mute;
       for (InfoNode& module : search.tree().root().modules()) {
         if (!isModuleOfLeafModules(module))
           continue;

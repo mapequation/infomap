@@ -41,49 +41,16 @@ class Log {
   using ostreamFuncPtr = std::add_pointer_t<std::ostream&(std::ostream&)>;
 
 public:
+  // Mutes the calling thread until the end of the scope, an exception included. A search within
+  // another search runs in one, as its log would drown that of the run. Work that is given to
+  // other threads needs one in each task.
   class ScopedMute {
   public:
-    explicit ScopedMute(bool enabled = true) : m_enabled(enabled)
-    {
-      if (m_enabled)
-        ++s_threadMuteDepth;
-    }
-
-    ~ScopedMute()
-    {
-      if (m_enabled)
-        --s_threadMuteDepth;
-    }
+    ScopedMute() { ++s_threadMuteDepth; }
+    ~ScopedMute() { --s_threadMuteDepth; }
 
     ScopedMute(const ScopedMute&) = delete;
     ScopedMute& operator=(const ScopedMute&) = delete;
-
-  private:
-    bool m_enabled;
-  };
-
-  // Remembers the process-wide silent flag and puts it back on every exit from the
-  // scope, an exception included, so an interrupted nested run cannot leave the
-  // engine muted. restore() puts it back early; the destructor then does nothing.
-  class ScopedSilentRestore {
-  public:
-    explicit ScopedSilentRestore(bool enabled = true) : m_enabled(enabled), m_previous(s_silent) {}
-
-    ~ScopedSilentRestore() { restore(); }
-
-    void restore()
-    {
-      if (m_enabled)
-        s_silent = m_previous;
-      m_enabled = false;
-    }
-
-    ScopedSilentRestore(const ScopedSilentRestore&) = delete;
-    ScopedSilentRestore& operator=(const ScopedSilentRestore&) = delete;
-
-  private:
-    bool m_enabled;
-    bool m_previous;
   };
 
   /**

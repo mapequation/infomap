@@ -308,8 +308,8 @@ TEST_CASE("The codelength is that of the modules when fine-tuning gains less tha
 
 TEST_CASE("A handler that fires only inside the nested super-module run stops the run and unmutes logging [fast][core][lifecycle][crash]")
 {
-  // Not --silent: searchSuperModules() sets Log silent only while the super
-  // Infomap runs, so this handler can return true only when a nested instance polls
+  // Nothing but a search within the search mutes the log of this thread, so this
+  // handler can return true only when a nested instance polls
   // it. The main instance never polls during that run, so before #1134 the signal
   // went unseen and the run completed.
   std::ostringstream out;
@@ -318,20 +318,19 @@ TEST_CASE("A handler that fires only inside the nested super-module run stops th
   {
     InfomapWrapper im("--seed 1 --num-trials 1 --no-file-output");
     buildClusteredNetwork(im, 16);
-    im.setInterruptHandler([](void*) { return infomap::Log::isSilent(); });
+    im.setInterruptHandler([](void*) { return infomap::Log::isThreadMuted(); });
     try {
       im.run();
     } catch (const infomap::InterruptionError&) {
       threw = true;
     }
   }
-  const bool silentAfter = infomap::Log::isSilent();
-  infomap::Log::setSilent(false);
+  const bool mutedAfter = infomap::Log::isThreadMuted();
   std::cout.rdbuf(originalOut);
 
   CHECK(threw);
   // The nested run's mute must not outlive the interrupted run.
-  CHECK_FALSE(silentAfter);
+  CHECK_FALSE(mutedAfter);
 }
 
 // Cancel inside optimization, clear the handler, rerun, return the result.
