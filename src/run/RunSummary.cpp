@@ -11,7 +11,7 @@
 #include "RunResult.h"
 #include "../core/InfoNode.h"
 #include "../output/PartitionResult.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../utils/Console.h"
 #include "../utils/Date.h"
 #include "../utils/Log.h"

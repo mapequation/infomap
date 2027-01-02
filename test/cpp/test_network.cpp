@@ -12,7 +12,6 @@
 #include "network/InputRows.h"
 #include "network/NetworkSource.h"
 #include "network/JsonNetworkInputParser.h"
-#include "network/StateNetwork.h"
 #include "output/RunMetadata.h"
 
 #include "TestUtils.h"
@@ -55,7 +54,7 @@ std::unique_ptr<Network> readNetworkText(const std::string& text, const std::str
 {
   const auto path = infomap::test::tempFilePath(filename.c_str());
   std::ofstream(path.c_str(), std::ios::binary) << text;
-  auto network = std::make_unique<SilentNetwork>();
+  auto network = std::make_unique<Network>(std::string("--silent"));
   try {
     network->readInputData(path);
   } catch (const std::runtime_error&) {
@@ -1252,7 +1251,7 @@ TEST_CASE("A malformed multilayer link is refused and quoted [fast][core][parser
       std::runtime_error);
 }
 
-TEST_CASE("StateNetwork builds CSR link storage after finalize [fast][core][csr]")
+TEST_CASE("Network builds CSR link storage after finalize [fast][core][csr]")
 {
   Network network(Config{});
   network.addLink(1, 2, 1.0);
@@ -2226,7 +2225,7 @@ TEST_CASE("The nodes of the layers are found by layer and node, and listed in or
 
 TEST_CASE("The name of a state node is copied, moved and replaced as a string [fast][core][network]")
 {
-  using NodeName = infomap::StateNetwork::NodeName;
+  using NodeName = infomap::NodeName;
   NodeName none;
   CHECK(none.empty());
   CHECK(none.str() == "");

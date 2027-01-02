@@ -10,7 +10,7 @@
 #include "BipartiteMapEquation.h"
 #include "../config/Config.h"
 #include "../core/InfoNode.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../utils/InfomapError.h"
 #include "../utils/infomath.h"
 
@@ -79,7 +79,7 @@ void BipartiteMapEquation::init(const Config& config)
   m_flippingRate = config.nodeTypeFlippingRate;
 }
 
-void BipartiteMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network, const NetworkFlow& /*flow*/)
+void BipartiteMapEquation::initLeafNodes(InfoNode& root, const Network& network, const NetworkFlow& /*flow*/)
 {
   std::vector<TeleportFlow> differences(tree().numLeafNodes());
   double sumFlowDifference = 0.0;

@@ -11,7 +11,7 @@
 #include "../core/InfoNode.h"
 #include "../core/iterators/InfomapIterator.h"
 #include "../core/iterators/leafModules.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../utils/convert.h"
 
 #include <cstddef>

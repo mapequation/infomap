@@ -44,7 +44,7 @@ namespace input {
     };
 
     // Node weights feed the flow like link weights, so they get the same check as
-    // StateNetwork::addLink: NaN and infinity would surface later as a
+    // Network::addLink: NaN and infinity would surface later as a
     // degenerate-flow error, or not at all.
     void checkNodeWeight(double weight, const char* kind, unsigned int id, const std::string& line)
     {
@@ -149,7 +149,7 @@ namespace input {
       while (rows.next()) {
         const std::string& line = rows.line();
         const char* p = line.c_str();
-        StateNetwork::StateNode node;
+        StateNode node;
         if (!parseUnsigned(p, node.id) || !parseUnsigned(p, node.physicalId))
           throw std::runtime_error(fmt::format(FMT_STRING("Can't parse any state node from line '{}'"), line));
         // The name may follow the id without a blank, but "1 2.5" is not physical node 2.
@@ -442,7 +442,7 @@ namespace input {
     Console::detail(1, "parsed {} columns of meta data for {} nodes", numMetaDataColumns, numMetaDataRows);
   }
 
-  void addStateNode(Network& network, const StateNetwork::StateNode& node, bool hasWeight)
+  void addStateNode(Network& network, const StateNode& node, bool hasWeight)
   {
     network.setHaveHigherOrderInput();
     if (hasWeight)

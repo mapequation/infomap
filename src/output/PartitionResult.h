@@ -18,7 +18,7 @@
 
 namespace infomap {
 
-class StateNetwork;
+class Network;
 
 /**
  * What a run ended with, which is all that the output reads: the tree of the partition, the
@@ -28,7 +28,7 @@ class StateNetwork;
  */
 struct PartitionResult {
   PartitionTree& partition;
-  const StateNetwork& network;
+  const Network& network;
   const RunRecord& run;
 
   const Config& config() const noexcept { return partition.config(); }

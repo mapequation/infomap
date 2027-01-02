@@ -13,7 +13,6 @@
 #include "JsonNetworkHeader.h"
 #include "Network.h"
 #include "NetworkInputParser.h"
-#include "StateNetwork.h"
 #include "../utils/Console.h"
 #include "../utils/format.h"
 
@@ -78,7 +77,7 @@ namespace input {
     };
 
     struct PendingState {
-      StateNetwork::StateNode node;
+      StateNode node;
       bool hasId = false;
       bool hasPhysicalId = false;
       bool hasWeight = false;
@@ -512,7 +511,7 @@ namespace input {
       {
         if (m_header.hasStates || !m_implicitStates.insert(id).second)
           return;
-        addStateNode(m_network, StateNetwork::StateNode(id), false);
+        addStateNode(m_network, StateNode(id), false);
       }
 
       const JsonNetworkHeader& m_header;
