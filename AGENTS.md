@@ -153,8 +153,8 @@ Targeted checks:
 
 When a refactor breaks a C++ test of how the engine works inside, remove the
 test instead of rewriting it for the new code. The tests that compare the flow
-and the codelength with an independent reference hold for any design and run
-with both search engines, so they find most faults of this kind.
+and the codelength with an independent reference hold for any design. Those of
+the codelength run with both search engines.
 
 Keep the test, and adapt it, when:
 
