@@ -11,7 +11,7 @@
 #define PREFERREDMODULESCORRECTION_H_
 
 #include "ColumnarCorrection.h"
-#include "../core/IdVector.h"
+#include "../../core/IdVector.h"
 
 #include <memory>
 

@@ -1,8 +1,8 @@
 #include "TestUtils.h"
-#include "objective/ColumnarMapEquation.h"
-#include "objective/MemCorrection.h"
-#include "objective/MetaCorrection.h"
-#include "objective/MoveCandidates.h"
+#include "objective/columnar/ColumnarMapEquation.h"
+#include "objective/columnar/MemCorrection.h"
+#include "objective/columnar/MetaCorrection.h"
+#include "objective/columnar/MoveCandidates.h"
 #include "utils/infomath.h"
 
 #include <algorithm>

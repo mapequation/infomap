@@ -10,8 +10,8 @@
 #ifndef PHYSICALFLOWS_H_
 #define PHYSICALFLOWS_H_
 
-#include "../core/IdVector.h"
-#include "../utils/Range.h"
+#include "../../core/IdVector.h"
+#include "../../utils/Range.h"
 
 #include <cstddef>
 #include <cstdint>

@@ -10,8 +10,8 @@
 #include "MemCorrection.h"
 #include "ColumnarMapEquation.h"
 #include "StackCodelength.h"
-#include "../core/ColumnarStack.h"
-#include "../utils/infomath.h"
+#include "../../core/columnar/ColumnarStack.h"
+#include "../../utils/infomath.h"
 
 #include <algorithm>
 #include <iterator>

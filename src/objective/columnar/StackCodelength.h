@@ -10,7 +10,7 @@
 #ifndef STACKCODELENGTH_H_
 #define STACKCODELENGTH_H_
 
-#include "../core/IdVector.h"
+#include "../../core/IdVector.h"
 
 namespace infomap {
 

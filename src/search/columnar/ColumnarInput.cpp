@@ -10,13 +10,13 @@
 #include "ColumnarInput.h"
 #include "../PartitionSearch.h"
 #include "../../config/Config.h"
-#include "../../core/ColumnarLeafLevel.h"
+#include "../../core/columnar/ColumnarLeafLevel.h"
 #include "../../core/InfoNode.h"
-#include "../../objective/EntropyBiasCorrection.h"
-#include "../../objective/LossyCorrection.h"
-#include "../../objective/MemCorrection.h"
-#include "../../objective/MetaCorrection.h"
-#include "../../objective/PreferredModulesCorrection.h"
+#include "../../objective/columnar/EntropyBiasCorrection.h"
+#include "../../objective/columnar/LossyCorrection.h"
+#include "../../objective/columnar/MemCorrection.h"
+#include "../../objective/columnar/MetaCorrection.h"
+#include "../../objective/columnar/PreferredModulesCorrection.h"
 
 #include <algorithm>
 #include <memory>

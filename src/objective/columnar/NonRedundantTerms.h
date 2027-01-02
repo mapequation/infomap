@@ -10,7 +10,7 @@
 #ifndef NONREDUNDANTTERMS_H_
 #define NONREDUNDANTTERMS_H_
 
-#include "../utils/infomath.h"
+#include "../../utils/infomath.h"
 
 #include <cmath>
 

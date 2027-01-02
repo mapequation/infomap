@@ -10,8 +10,8 @@
 #ifndef MOVECANDIDATES_H_
 #define MOVECANDIDATES_H_
 
-#include "../core/IdVector.h"
-#include "../utils/infomath.h"
+#include "../../core/IdVector.h"
+#include "../../utils/infomath.h"
 
 #include <cstddef>
 

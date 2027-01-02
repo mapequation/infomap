@@ -9,9 +9,9 @@
 
 #include "StackCodelength.h"
 #include "NonRedundantTerms.h"
-#include "../core/ColumnarLevel.h"
-#include "../core/ColumnarStack.h"
-#include "../utils/infomath.h"
+#include "../../core/columnar/ColumnarLevel.h"
+#include "../../core/columnar/ColumnarStack.h"
+#include "../../utils/infomath.h"
 
 #include <algorithm>
 #include <functional>

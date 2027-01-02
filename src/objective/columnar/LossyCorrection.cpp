@@ -8,10 +8,10 @@
  ******************************************************************************/
 
 #include "LossyCorrection.h"
-#include "OptionalTerms.h"
 #include "StackCodelength.h"
-#include "../core/ColumnarStack.h"
-#include "../utils/infomath.h"
+#include "../OptionalTerms.h"
+#include "../../core/columnar/ColumnarStack.h"
+#include "../../utils/infomath.h"
 
 #include <cassert>
 #include <cstddef>

@@ -10,7 +10,7 @@
 #ifndef COLUMNARIDS_H_
 #define COLUMNARIDS_H_
 
-#include "IdVector.h"
+#include "../IdVector.h"
 
 #include <algorithm>
 #include <cstddef>

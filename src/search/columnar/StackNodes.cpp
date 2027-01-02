@@ -9,7 +9,7 @@
 
 #include "StackNodes.h"
 #include "LevelDissolution.h"
-#include "../../core/ColumnarStack.h"
+#include "../../core/columnar/ColumnarStack.h"
 #include "../../core/InfoNode.h"
 #include "../PartitionInput.h"
 #include "../PartitionTree.h"

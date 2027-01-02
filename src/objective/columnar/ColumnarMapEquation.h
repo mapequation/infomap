@@ -10,7 +10,7 @@
 #ifndef COLUMNARMAPEQUATION_H_
 #define COLUMNARMAPEQUATION_H_
 
-#include "../utils/infomath.h"
+#include "../../utils/infomath.h"
 
 #include <limits>
 

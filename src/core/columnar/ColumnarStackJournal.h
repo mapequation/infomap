@@ -11,7 +11,7 @@
 #define COLUMNARSTACKJOURNAL_H_
 
 #include "ColumnarLevel.h"
-#include "IdVector.h"
+#include "../IdVector.h"
 
 #include <cstddef>
 #include <cstdint>

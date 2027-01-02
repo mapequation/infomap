@@ -11,7 +11,7 @@
 #define LEVELDISSOLUTION_H_
 
 #include "../../core/IdVector.h"
-#include "../../objective/StackCodelength.h"
+#include "../../objective/columnar/StackCodelength.h"
 
 #include <queue>
 

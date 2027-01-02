@@ -10,10 +10,10 @@
 #ifndef COLUMNARPROBLEM_H_
 #define COLUMNARPROBLEM_H_
 
-#include "../../core/ColumnarBoundaryFlow.h"
-#include "../../core/ColumnarLevel.h"
+#include "../../core/columnar/ColumnarBoundaryFlow.h"
+#include "../../core/columnar/ColumnarLevel.h"
 #include "../../core/IdVector.h"
-#include "../../objective/ColumnarCorrection.h"
+#include "../../objective/columnar/ColumnarCorrection.h"
 
 #include <functional>
 #include <memory>

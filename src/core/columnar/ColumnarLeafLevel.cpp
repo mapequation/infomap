@@ -8,11 +8,11 @@
  ******************************************************************************/
 
 #include "ColumnarLeafLevel.h"
-#include "InfoNode.h"
-#include "ModuleTree.h"
-#include "../config/Config.h"
-#include "../flow/NetworkFlow.h"
-#include "../network/StateNetwork.h"
+#include "../InfoNode.h"
+#include "../ModuleTree.h"
+#include "../../config/Config.h"
+#include "../../flow/NetworkFlow.h"
+#include "../../network/StateNetwork.h"
 
 #include <algorithm>
 #include <cstddef>

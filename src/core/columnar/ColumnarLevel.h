@@ -10,7 +10,7 @@
 #ifndef COLUMNARLEVEL_H_
 #define COLUMNARLEVEL_H_
 
-#include "IdVector.h"
+#include "../IdVector.h"
 
 namespace infomap {
 

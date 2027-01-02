@@ -1,5 +1,5 @@
 #include "TestUtils.h"
-#include "objective/NonRedundantTerms.h"
+#include "objective/columnar/NonRedundantTerms.h"
 #include "config/Config.h"
 
 #include <cmath>

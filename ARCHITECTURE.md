@@ -71,6 +71,9 @@ the flow, the options, the trials and the output.
 
 Their files are in `src/search/tree` and `src/search/columnar`. Neither includes a
 file of the other. What both use, or what starts them, is in `src/search` itself.
+The data and the objective of the columnar engine are in `src/core/columnar` and
+`src/objective/columnar`. Those of the tree engine, and what both use, are in
+`src/core` and `src/objective` themselves.
 
 |                  | Tree engine                                   | Columnar engine                              |
 | ---------------- | --------------------------------------------- | -------------------------------------------- |

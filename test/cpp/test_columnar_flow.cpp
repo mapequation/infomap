@@ -1,7 +1,7 @@
 #include "vendor/doctest.h"
 
 #include "Infomap.h"
-#include "core/ColumnarLeafLevel.h"
+#include "core/columnar/ColumnarLeafLevel.h"
 
 #include "TestUtils.h"
 

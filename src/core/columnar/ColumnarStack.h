@@ -13,7 +13,7 @@
 #include "ColumnarBoundaryFlow.h"
 #include "ColumnarLevel.h"
 #include "ColumnarStackJournal.h"
-#include "IdVector.h"
+#include "../IdVector.h"
 
 #include <cstdint>
 #include <vector>
