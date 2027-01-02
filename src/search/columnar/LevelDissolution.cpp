@@ -10,7 +10,7 @@
 #include "LevelDissolution.h"
 #include "ColumnarProblem.h"
 #include "LeafPartition.h"
-#include "../../core/ColumnarStack.h"
+#include "../../core/columnar/ColumnarStack.h"
 #include "../../utils/infomath.h"
 
 #include <algorithm>

@@ -137,13 +137,17 @@
 
 # The layer id and node id of one multilayer node.
 .as_multilayer_node <- function(node) {
+  .require_multilayer_node(node)
+  .as_ids(node, "multilayer node")
+}
+
+.require_multilayer_node <- function(node) {
   if (length(node) != 2L) {
     stop(
       "Each multilayer node must contain 2 values: layer id and node id.",
       call. = FALSE
     )
   }
-  .as_ids(node, "multilayer node")
 }
 
 .network_input_columns <- function(input, columns) {
@@ -154,236 +158,182 @@
   }
 }
 
-.network_input_require_numeric <- function(columns, message) {
-  if (!all(vapply(columns, is.numeric, logical(1L)))) {
-    stop(message, call. = FALSE)
-  }
-}
-
-.network_input_weights <- function(input, weight_index, count, message) {
-  if (ncol(input) == weight_index) {
-    weights <- if (is.matrix(input)) {
-      input[, weight_index]
-    } else {
-      input[[weight_index]]
-    }
-    if (!is.numeric(weights)) {
-      stop(message, call. = FALSE)
-    }
-    as.numeric(weights)
-  } else {
-    rep(1.0, count)
-  }
-}
-
-.network_input_validate_entry_lengths <- function(entries, allowed, message) {
-  lengths <- lengths(entries, use.names = FALSE)
-  if (!all(lengths %in% allowed)) {
-    stop(message, call. = FALSE)
-  }
-  lengths
-}
-
-.network_input_scalar_numeric <- function(
-  entry,
-  index,
-  scalar_message,
-  numeric_message
-) {
-  value <- entry[[index]]
-  if (length(value) != 1L) {
-    stop(scalar_message, call. = FALSE)
-  }
-  if (!is.numeric(value)) {
-    stop(numeric_message, call. = FALSE)
-  }
-  value
-}
-
-# Link input. The four add_*_links() methods differ in what their columns mean,
+# Link input. What the four add_*_links() methods take differs in the id columns,
 # which .LINK_KINDS says once per kind of link; .link_columns() reads the input.
 #
-#   name           what a link of the kind is called in an error
-#   columns        what each id column of a table holds, as .as_ids() names it
-#   shape_message, id_column_message
-#                  the errors for a table
-#   read_rows      reads a list with one entry per link
-#   value_names, length_message, id_message, weight_message
-#                  what an entry holds, and the errors for a list
+#   name     what a link of the kind is called in an error
+#   ids      what each id column holds, as .as_ids() names it, by what the column is
+#            called in an error
+#   paired   an entry of a list has two multilayer nodes, not the ids in a row
 .LINK_KINDS <- list(
   link = list(
     name = "link",
-    columns = c("node id", "node id"),
-    shape_message = "`links` matrix/data.frame must have 2 or 3 columns (source, target, [weight]).",
-    id_column_message = "`links` source/target columns must be numeric/integer.",
-    read_rows = function(...) .read_flat_link_rows(...),
-    value_names = c("source", "target"),
-    length_message = "Each link must contain 2 or 3 values: source, target, and optional weight.",
-    id_message = "`links` source/target values must be numeric/integer.",
-    weight_message = "`links` weight values must be numeric."
+    ids = c("source" = "node id", "target" = "node id")
   ),
   multilayer_intra = list(
     name = "multilayer intra-link",
-    columns = c("layer id", "node id", "node id"),
-    shape_message = "`links` matrix/data.frame must have 3 or 4 columns (layer, source_node, target_node, [weight]).",
-    id_column_message = "`links` multilayer intra-link id columns must be numeric/integer.",
-    read_rows = function(...) .read_flat_link_rows(...),
-    value_names = c("layer", "source node", "target node"),
-    length_message = "Each multilayer intra-link must contain 3 or 4 values: layer, source node, target node, and optional weight.",
-    id_message = "Multilayer intra-link id values must be numeric/integer.",
-    weight_message = "Multilayer intra-link weight values must be numeric."
+    ids = c(
+      "layer" = "layer id",
+      "source node" = "node id",
+      "target node" = "node id"
+    )
   ),
   multilayer_inter = list(
     name = "multilayer inter-link",
-    columns = c("layer id", "node id", "layer id"),
-    shape_message = "`links` matrix/data.frame must have 3 or 4 columns (source_layer, node, target_layer, [weight]).",
-    id_column_message = "`links` multilayer inter-link id columns must be numeric/integer.",
-    read_rows = function(...) .read_flat_link_rows(...),
-    value_names = c("source layer", "node", "target layer"),
-    length_message = "Each multilayer inter-link must contain 3 or 4 values: source layer, node, target layer, and optional weight.",
-    id_message = "Multilayer inter-link id values must be numeric/integer.",
-    weight_message = "Multilayer inter-link weight values must be numeric."
+    ids = c(
+      "source layer" = "layer id",
+      "node" = "node id",
+      "target layer" = "layer id"
+    )
   ),
   multilayer = list(
     name = "multilayer link",
-    columns = c("layer id", "node id", "layer id", "node id"),
-    shape_message = "`links` matrix/data.frame must have 4 or 5 columns (source_layer, source_node, target_layer, target_node, [weight]).",
-    id_column_message = "`links` multilayer id columns must be numeric/integer.",
-    read_rows = function(...) .read_paired_link_rows(...),
-    length_message = "Each multilayer link must contain 2 or 3 values: source node, target node, and optional weight.",
-    weight_message = "Multilayer link weight values must be numeric."
+    ids = c(
+      "source layer" = "layer id",
+      "source node" = "node id",
+      "target layer" = "layer id",
+      "target node" = "node id"
+    ),
+    paired = TRUE
   )
 )
 
 # The links in `input`, a table or a list with one entry per link, as the columns
 # the engine takes: checked ids and then the weights, 1 where none is given.
 .link_columns <- function(input, kind) {
-  num_ids <- length(kind$columns)
-  if (is.matrix(input) || is.data.frame(input)) {
-    if (!ncol(input) %in% (num_ids + 0:1)) {
-      stop(kind$shape_message, call. = FALSE)
-    }
-    ids <- .network_input_columns(input, seq_len(num_ids))
-    .network_input_require_numeric(ids, kind$id_column_message)
-    weights <- .network_input_weights(
-      input,
-      num_ids + 1L,
-      length(ids[[1L]]),
-      "`links` weight column must be numeric."
-    )
+  columns <- if (is.matrix(input) || is.data.frame(input)) {
+    .read_link_table(input, kind)
   } else {
-    columns <- kind$read_rows(input, kind)
-    ids <- columns[seq_len(num_ids)]
-    weights <- columns[[num_ids + 1L]]
+    .read_link_entries(input, kind)
   }
+  weights <- length(columns)
   c(
-    Map(.as_ids, ids, kind$columns, USE.NAMES = FALSE),
-    list(as.numeric(weights))
+    Map(.as_ids, columns[-weights], kind$ids, USE.NAMES = FALSE),
+    list(as.numeric(columns[[weights]]))
   )
 }
 
-# The weight at `weight_index` of each entry, 1 for an entry without one.
-.read_row_weights <- function(entries, weight_index, kind) {
-  vapply(
-    entries,
-    function(entry) {
-      if (length(entry) < weight_index) {
-        return(1.0)
-      }
-      .network_input_scalar_numeric(
-        entry,
-        weight_index,
-        paste0("Each ", kind$name, " weight value must be scalar."),
-        kind$weight_message
-      )
-    },
-    numeric(1L)
-  )
-}
-
-# Rows with the values one after the other: c(source, target, weight).
-.read_flat_link_rows <- function(entries, kind) {
-  value_names <- kind$value_names
-  lengths <- .network_input_validate_entry_lengths(
-    entries,
-    length(value_names) + 0:1,
-    kind$length_message
-  )
-
-  # Rows that are plain number vectors need no check of each value, and are read
-  # as one long vector: value `index` of a row stands `index` after the row before.
-  is_plain <- function(entry) is.numeric(entry) && !is.object(entry)
-  if (all(vapply(entries, is_plain, logical(1L)))) {
-    flat <- as.numeric(unlist(entries, use.names = FALSE))
-    before <- cumsum(lengths) - lengths
-    weights <- rep(1.0, length(entries))
-    weighted <- lengths > length(value_names)
-    weights[weighted] <- flat[(before + lengths)[weighted]]
-    values <- lapply(seq_along(value_names), function(index) {
-      flat[before + index]
-    })
-    return(c(values, list(weights)))
-  }
-
-  values <- lapply(
-    seq_along(value_names),
-    function(index) {
-      vapply(
-        entries,
-        function(entry) {
-          .network_input_scalar_numeric(
-            entry,
-            index,
-            paste0(
-              "Each ",
-              kind$name,
-              " ",
-              value_names[[index]],
-              " value must be scalar."
-            ),
-            kind$id_message
-          )
-        },
-        numeric(1L)
-      )
-    }
-  )
-  weights <- .read_row_weights(entries, length(value_names) + 1L, kind)
-  c(values, list(weights))
-}
-
-.network_input_multilayer_node_value <- function(node, name, index) {
-  if (length(node) != 2L) {
+.read_link_table <- function(input, kind) {
+  num_ids <- length(kind$ids)
+  if (!ncol(input) %in% (num_ids + 0:1)) {
     stop(
-      "Each multilayer node must contain 2 values: layer id and node id.",
+      sprintf(
+        "`links` matrix/data.frame must have %d or %d columns (%s, [weight]).",
+        num_ids,
+        num_ids + 1L,
+        paste(names(kind$ids), collapse = ", ")
+      ),
       call. = FALSE
     )
   }
-  .network_input_scalar_numeric(
-    node,
-    index,
-    paste0("Each multilayer ", name, " value must be scalar."),
-    "Multilayer layer/node values must be numeric/integer."
-  )
+  columns <- .network_input_columns(input, seq_len(ncol(input)))
+  .require_numeric_ids(columns[seq_len(num_ids)], names(kind$ids))
+  if (length(columns) == num_ids) {
+    return(c(columns, list(rep(1.0, nrow(input)))))
+  }
+  if (!is.numeric(columns[[num_ids + 1L]])) {
+    stop("The weight column must be numeric.", call. = FALSE)
+  }
+  columns
 }
 
-# Rows of two multilayer nodes: list(source_node, target_node, weight).
-.read_paired_link_rows <- function(entries, kind) {
-  .network_input_validate_entry_lengths(entries, 2:3, kind$length_message)
-  read <- function(end, name, index) {
+.require_numeric_ids <- function(columns, names) {
+  for (i in seq_along(columns)) {
+    if (!is.numeric(columns[[i]])) {
+      stop(
+        sprintf("The %s column must be numeric/integer.", names[[i]]),
+        call. = FALSE
+      )
+    }
+  }
+}
+
+.read_link_entries <- function(entries, kind) {
+  num_ids <- length(kind$ids)
+  value_names <- if (isTRUE(kind$paired)) {
+    c("source node", "target node")
+  } else {
+    names(kind$ids)
+  }
+  required <- length(value_names)
+  lengths <- lengths(entries, use.names = FALSE)
+  if (!all(lengths %in% (required + 0:1))) {
+    stop(
+      sprintf(
+        "Each %s must contain %d or %d values: %s, and optional weight.",
+        kind$name,
+        required,
+        required + 1L,
+        paste(value_names, collapse = ", ")
+      ),
+      call. = FALSE
+    )
+  }
+  if (isTRUE(kind$paired)) {
+    entries <- lapply(entries, .unpaired_link)
+    lengths <- lengths + num_ids - required
+  }
+
+  # Entries that are plain number vectors need no check of each value, and are read
+  # as one long vector: value `index` of an entry stands `index` after the entry
+  # before.
+  if (all(vapply(entries, .is_plain_number, logical(1L)))) {
+    flat <- as.numeric(unlist(entries, use.names = FALSE))
+    before <- cumsum(lengths) - lengths
+    weights <- rep(1.0, length(entries))
+    weighted <- lengths > num_ids
+    weights[weighted] <- flat[(before + lengths)[weighted]]
+    ids <- lapply(seq_len(num_ids), function(index) flat[before + index])
+    return(c(ids, list(weights)))
+  }
+
+  read <- function(index, name, type) {
     vapply(
       entries,
       function(entry) {
-        .network_input_multilayer_node_value(entry[[end]], name, index)
+        if (length(entry) < index) {
+          return(1.0)
+        }
+        value <- entry[[index]]
+        if (length(value) != 1L) {
+          stop(
+            sprintf("Each %s %s value must be scalar.", kind$name, name),
+            call. = FALSE
+          )
+        }
+        if (!is.numeric(value)) {
+          stop(sprintf("The %s values must be %s.", name, type), call. = FALSE)
+        }
+        value
       },
       numeric(1L)
     )
   }
-  list(
-    read(1L, "source layer", 1L),
-    read(1L, "source node", 2L),
-    read(2L, "target layer", 1L),
-    read(2L, "target node", 2L),
-    .read_row_weights(entries, 3L, kind)
+  c(
+    lapply(seq_len(num_ids), function(index) {
+      read(index, names(kind$ids)[[index]], "numeric/integer")
+    }),
+    list(read(num_ids + 1L, "weight", "numeric"))
   )
+}
+
+.is_plain_number <- function(x) is.numeric(x) && !is.object(x)
+
+# The ids of list(source_node, target_node, weight) in a row, and the weight.
+.unpaired_link <- function(entry) {
+  source <- entry[[1L]]
+  target <- entry[[2L]]
+  .require_multilayer_node(source)
+  .require_multilayer_node(target)
+  weighted <- length(entry) == 3L
+  weight <- if (weighted) entry[[3L]]
+  if (
+    .is_plain_number(source) &&
+      .is_plain_number(target) &&
+      (!weighted || .is_plain_number(weight) && length(weight) == 1L)
+  ) {
+    return(c(source, target, weight))
+  }
+  # Each value by itself, as c() would read a factor as its codes
+  c(as.list(source), as.list(target), if (weighted) list(weight))
 }

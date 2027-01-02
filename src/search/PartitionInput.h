@@ -10,7 +10,6 @@
 #ifndef PARTITION_INPUT_H_
 #define PARTITION_INPUT_H_
 
-#include "../network/ClusterMap.h"
 #include "../network/InitialPartition.h"
 
 #include <unordered_map>
@@ -18,6 +17,7 @@
 
 namespace infomap {
 
+class LayerNodes;
 class InfoNode;
 class PartitionTree;
 

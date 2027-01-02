@@ -11,6 +11,7 @@
 #define MODULE_TREE_H_
 
 #include "EdgeScratch.h"
+#include "FlowData.h"
 #include "InfoEdge.h"
 #include "InfoNode.h"
 #include "LeafData.h"

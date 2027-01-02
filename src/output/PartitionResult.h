@@ -11,6 +11,9 @@
 #define PARTITION_RESULT_H_
 
 #include "RunRecord.h"
+#include "../config/Config.h"
+#include "../core/InfoNode.h"
+#include "../core/ModuleTree.h"
 #include "../search/PartitionTree.h"
 
 namespace infomap {

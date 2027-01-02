@@ -11,6 +11,7 @@
 #include "RunResult.h"
 #include "RunnerUpTrees.h"
 #include "../config/Config.h"
+#include "../network/InitialPartition.h"
 #include "../output/PerLevelCodelength.h"
 #include "../search/columnar/ColumnarSearch.h"
 #include "../search/PartitionSearch.h"

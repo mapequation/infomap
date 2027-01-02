@@ -14,13 +14,9 @@
 #include "../utils/Date.h"
 #include "../version.h"
 
-#include <stdexcept>
-#include <iomanip>
 #include <iosfwd>
 #include <string>
-#include <utility>
 #include <vector>
-#include <limits>
 
 namespace infomap {
 

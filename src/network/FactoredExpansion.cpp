@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "FactoredExpansion.h"
+#include "LayerNodes.h"
 #include "MultilayerExpansion.h"
 #include "Network.h"
 #include "../config/Config.h"
@@ -15,7 +16,9 @@
 #include "../utils/Log.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <numeric>
+#include <ostream>
 #include <unordered_map>
 
 namespace infomap {

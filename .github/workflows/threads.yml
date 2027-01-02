@@ -61,19 +61,7 @@ jobs:
     name: Report scheduled failure
     needs: [threads]
     if: failure() && github.event_name == 'schedule'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
     permissions:
       contents: read
       issues: write
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Open or update the tracking issue
-        uses: ./.github/actions/report-cron-failure
-        with:
-          workflow-name: ${{ github.workflow }}
-          run-url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          token: ${{ github.token }}
+    uses: ./.github/workflows/_report-failure.yml

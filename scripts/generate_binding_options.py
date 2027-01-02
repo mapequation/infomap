@@ -5,18 +5,20 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 from pathlib import Path
 
-from parameter_catalog import GROUPS, ParameterCatalog, resolve_policy_decision
+from parameter_catalog import (
+    GROUPS,
+    ParameterCatalog,
+    load_catalog,
+    resolve_policy_decision,
+)
 from render_parameter_policy import render as render_parameter_policy_md
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
-OVERRIDES = REPO_ROOT / "interfaces" / "parameters" / "overrides.json"
 
 PYTHON_OUT = Path("interfaces/python/src/infomap/_options.py")
 R_OUT = Path("interfaces/R/infomap/R/options.R")
 TS_OUT = Path("interfaces/js/src/arguments.ts")
+JSON_OUT = Path("interfaces/js/generated/parameters.json")
 FACADE_OUT = Path("interfaces/python/src/infomap/_facade.py")
 # The 3.0 parameter-policy matrix (issue #755), rendered from the same catalog
 # so it stays fresh under ``make test-binding-options-freshness``.
@@ -38,11 +40,6 @@ _FACADE_ONLY_PARAMS = {
         # the same sentinel trick as include_self_links.
         "default": "None",
         "type": "bool | None",
-        "doc_type": "bool | None, optional",
-        "doc": (
-            "Deprecated. Accepted for backward compatibility; has no effect. "
-            "Passing it explicitly emits a FutureWarning."
-        ),
         # Deprecated no-op; never part of the common signature tier.
         "tier": "advanced",
     },
@@ -73,28 +70,32 @@ _FACADE_ONLY_AFTER = {
 }
 
 
-def load_parameters(infomap_bin: Path) -> list[dict]:
-    result = subprocess.run(
-        [str(infomap_bin.resolve()), "--print-json-parameters"],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return json.loads(result.stdout)["parameters"]
+# What the JavaScript package needs to know about each parameter.
+_JSON_KEYS = {
+    "long",
+    "short",
+    "description",
+    "group",
+    "required",
+    "advanced",
+    "incremental",
+    "longType",
+    "shortType",
+    "default",
+    "choices",
+    "min",
+    "max",
+}
 
 
-def load_overrides() -> dict:
-    overrides = json.loads(OVERRIDES.read_text(encoding="utf-8"))
-    for language, entries in overrides.get("bindingOnly", {}).items():
-        for entry in entries:
-            if not entry.get("reason"):
-                raise RuntimeError(
-                    f"bindingOnly entry for {language}:{entry.get('name')} must include a reason"
-                )
-    # Hidden bindings are derived from the policy section (hide decisions);
-    # their rationale is the schema-mandated replacement text, validated by
-    # ParameterCatalog._validate_policy.
-    return overrides
+def generate_json(catalog: ParameterCatalog) -> str:
+    hidden = catalog.hidden_bindings.get("ts", set())
+    public = [
+        {key: value for key, value in parameter.items() if key in _JSON_KEYS}
+        for parameter in catalog.raw_parameters
+        if parameter["long"] not in hidden
+    ]
+    return json.dumps(public, indent=2) + "\n"
 
 
 def wrap_doc(text: str, prefix: str, width: int = 88) -> list[str]:
@@ -116,7 +117,7 @@ def _facade_params(catalog: ParameterCatalog):
     """Natural-order facade parameters: ``(ordered_names, info_by_name)``.
 
     The order is the catalog order -- the same order the generator emits the
-    dataclass fields and ``_construct_args`` -- with ``include_self_links``
+    dataclass fields and ``Options.to_args`` -- with ``include_self_links``
     leading the ``Input`` group and each facade-only param (e.g. ``pretty``)
     spliced in right after its anchor catalog param.
     """
@@ -126,12 +127,6 @@ def _facade_params(catalog: ParameterCatalog):
     index["include_self_links"] = {
         "type": include_self_links.type,
         "default": include_self_links.default,
-        "run_default": include_self_links.default,
-        "doc_type": "bool, optional",
-        "doc": (
-            "Deprecated. Self-links are included by default; use "
-            "no_self_links=True to exclude them."
-        ),
         # Deprecated alias; never part of the common signature tier.
         "tier": "advanced",
     }
@@ -157,27 +152,11 @@ def _facade_params(catalog: ParameterCatalog):
                 # "advanced" params are docs-only deprecated on the facade
                 # (#741) and move to Options in 3.0 (#748).
                 "tier": param.tier("python"),
-                # Output-artifact params are inert through kwargs (library
-                # mode forces noFileOutput without an output directory).
-                "inert_without_outdir": param.python_inert_without_outdir(),
-                # ``Infomap.run`` re-renders its keywords on top of the
-                # constructed state, and a rendered flag can only switch on. A
-                # generic boolean flag whose binding default is truthy
-                # (silent=True) would re-render every run and override the
-                # constructor's choice, so the run signature keeps the flag's
-                # no-op default. Other policies (repeated_short etc.) render
-                # nothing at their binding default already.
-                "run_default": (
-                    "False"
-                    if param.render_policy == "flag"
-                    else param.python_default_expr()
-                ),
+                # See _UNSET_BY_DEFAULT in the generated module
+                "unset_by_default": param.tier("python") == "common"
+                or name == "silent",
                 "doc_type": param.python_doc_type(),
                 "doc": param.python_doc_description(),
-                # The 3.0 cleanup-policy decision (issue #755) drives both the
-                # docstring migration note and the runtime deprecation warning
-                # so the two never diverge from render_parameter_policy.py.
-                "policy": param.policy("python"),
                 "init_default": param.python_default_expr(),
             }
             names.append(name)
@@ -220,12 +199,10 @@ def _python_literal_alias_lines(catalog: ParameterCatalog) -> list[str]:
 
 
 # Static runtime helper (issue #741): warn when an advanced-tier keyword is set
-# on a *direct* Infomap()/run() call. The message shape mirrors
-# _advanced_tier_directive() -- kept/aliased keywords point at Options, every
-# other action carries its policy replacement -- so the docstring and the
-# warning never diverge.
+# on a *direct* Infomap()/run() call. Kept and aliased keywords point at Options, and
+# every other action carries its policy replacement, as in the docstring of Options.
 _ADVANCED_TIER_WARNING_HELPER = [
-    "def _warn_advanced_tier_kwargs(passed, context):",
+    "def _warn_advanced_tier_kwargs(passed):",
     "    # Advanced-tier keywords are docs-only deprecated on the Infomap()/run()",
     "    # signatures and move off them in 3.0. Emit a LEGACY_SURFACE_WARNING --",
     "    # visible in __main__ under PEP 565, see its definition for the tier -- when",
@@ -237,16 +214,14 @@ _ADVANCED_TIER_WARNING_HELPER = [
     "    caller = sys._getframe(2)",
     "    if caller.f_code.co_filename.startswith(_PACKAGE_PREFIX):",
     "        return",
-    '    baseline = 1 if context == "run" else 0',
     "    for name, spec in _ADVANCED_TIER_KWARGS.items():",
-    "        default = spec[baseline]",
-    "        if passed.get(name, default) != default:",
-    "            action, replacement = spec[2], spec[3]",
+    "        if passed.get(name, spec.default) not in (spec.default, _UNSET):",
+    "            action, replacement = spec.action, spec.replacement",
     "            # A keyword classified `remove` leaves the Python surface altogether",
     "            # -- its replacement is another option, the logging module or the CLI",
     "            # binary, never Options -- so the signature lead below would name a",
     "            # refuge that does not exist. Those are announced by the option merge",
-    "            # instead (_warn_removed_overrides), which every route reaches,",
+    "            # instead (_merge_options), which every route reaches,",
     "            # including the in-package adapters this frame gate skips (#915).",
     '            if action == "remove":',
     "                continue",
@@ -274,8 +249,7 @@ _ADVANCED_TIER_WARNING_HELPER = [
 # option, the logging module or the CLI binary -- so Options itself has to say so
 # when one is set. Same lead and guidance as the signature route above, read
 # from the same _OptionSpec, so a caller who moves a removed keyword onto Options
-# meets one message on both routes. Gated by _INTERNAL_CONSTRUCTION at the call
-# site in __post_init__, so the package's own constructions stay quiet (#915).
+# meets one message on both routes.
 _REMOVED_FIELDS_WARNING_HELPER = [
     "",
     "",
@@ -295,13 +269,11 @@ _REMOVED_FIELDS_WARNING_HELPER = [
     '    return f"\'{name}\' leaves the Python surface in 3.0. " + (spec.replacement or "")',
     "",
     "",
-    "def _warn_removed_fields(options):",
-    "    # Announce a removed field set to a non-default value on Options itself,",
-    "    # as visibly as the same keyword on the Infomap() signature: the migration",
-    "    # points every advanced keyword at Options, and for these four that is not",
-    "    # where they survive.",
+    "def _warn_removed_fields(values):",
+    "    # Announce the removed fields that a caller set to something else than the",
+    "    # default, on Options or as a keyword of any entry point.",
     "    for name, spec in _REMOVED_FIELDS.items():",
-    "        if options[name] != spec.default:",
+    "        if values.get(name, spec.default) != spec.default:",
     "            warnings.warn(",
     "                _removed_field_message(name, spec),",
     "                LEGACY_SURFACE_WARNING,",
@@ -413,30 +385,40 @@ _OPTION_TABLE_VIEWS = [
     "",
     "_OPTION_PATHS = tuple(name for name, spec in _OPTION_TABLE.items() if spec.path)",
     "",
-    "# Common-tier keywords: the five the Infomap()/run() signatures declare with",
-    "# the _UNSET sentinel, so a passed value is distinguishable from silence even",
-    "# when it equals the default (see _explicit_options).",
-    "_COMMON_TIER_FIELDS = frozenset(",
-    "    name for name, spec in _OPTION_TABLE.items() if spec.common",
+    "# Keywords that the Infomap()/run() signatures declare with the _UNSET sentinel,",
+    "# so that a value equal to the default is still seen as given: the common tier,",
+    "# and silent, which run() can turn off or on for an instance.",
+    "_UNSET_BY_DEFAULT = frozenset(",
+    "    name",
+    "    for name, spec in _OPTION_TABLE.items()",
+    '    if spec.common or name == "silent"',
     ")",
     "",
-    "# Advanced-tier keywords on the Infomap()/run() signatures:",
-    "# the init/run 'unset' defaults plus the policy action/replacement that",
-    "# shape the deprecation warning. Infomap.run() re-renders keywords on",
-    "# top of the constructed state and a rendered flag can only switch on, so a",
-    "# truthy-by-default flag (silent) keeps the no-op False default in run",
-    "# context.",
+    "# The other keywords of those signatures, which leave them in 3.0",
     "_ADVANCED_TIER_KWARGS = {",
-    "    name: (",
-    "        spec.default,",
-    '        False if spec.render == "flag" else spec.default,',
-    "        spec.action,",
-    "        spec.replacement,",
-    "    )",
-    "    for name, spec in _OPTION_TABLE.items()",
-    "    if not spec.common",
+    "    name: spec for name, spec in _OPTION_TABLE.items() if not spec.common",
     "}",
 ]
+
+
+def _in_render_order(group: str, params: list):
+    """The parameters of a group in the order Python and R write them, each with
+    its render kind."""
+    specials = {param.flag: param for param in params if not param.uses_generic_spec()}
+    expected = _SPECIAL_RENDER_ORDER.get(group, [])
+    if set(specials) != set(expected):
+        raise RuntimeError(
+            f"special render policies in group {group!r} changed: catalog "
+            f"has {sorted(specials)}, _SPECIAL_RENDER_ORDER declares "
+            f"{sorted(expected)}. Wire the new policy into "
+            "_SPECIAL_RENDER_KINDS/_SPECIAL_RENDER_ORDER, _render_args() for Python "
+            "and .render_option() in interfaces/R/infomap/R/arguments.R."
+        )
+    for param in params:
+        if param.uses_generic_spec():
+            yield param, param.spec_kind
+    for flag in expected:
+        yield specials[flag], _SPECIAL_RENDER_KINDS[flag]
 
 
 def _option_table_lines(catalog: ParameterCatalog) -> list[str]:
@@ -456,24 +438,8 @@ def _option_table_lines(catalog: ParameterCatalog) -> list[str]:
     lines.append("_OPTION_TABLE = {")
     for group in GROUPS:
         lines.append(f"    # {group.lower()}")
-        specials = {
-            param.flag: param
-            for param in grouped[group]
-            if not param.uses_generic_spec()
-        }
-        expected = _SPECIAL_RENDER_ORDER.get(group, [])
-        if set(specials) != set(expected):
-            raise RuntimeError(
-                f"special render policies in group {group!r} changed: catalog "
-                f"has {sorted(specials)}, _SPECIAL_RENDER_ORDER declares "
-                f"{sorted(expected)}. Wire the new policy into "
-                "_SPECIAL_RENDER_KINDS/_SPECIAL_RENDER_ORDER and to_args()."
-            )
-        for param in grouped[group]:
-            if param.uses_generic_spec():
-                lines.append(_option_table_row(param, param.spec_kind))
-        for flag in expected:
-            lines.append(_option_table_row(specials[flag], _SPECIAL_RENDER_KINDS[flag]))
+        for param, kind in _in_render_order(group, grouped[group]):
+            lines.append(_option_table_row(param, kind))
     lines.append("}")
     lines.extend(["", ""])
     lines.extend(_OPTION_TABLE_VIEWS)
@@ -588,6 +554,13 @@ _VALIDATE_OPTION_CHOICES_HELPER = [
     "                f\"num_threads={num_threads!r} is not valid: use 'auto' or a \"",
     '                "positive integer."',
     "            )",
+    '    fast_hierarchical = options.get("fast_hierarchical_solution")',
+    "    if fast_hierarchical not in (None, 1, 2, 3):",
+    "        raise ValueError(",
+    '            f"fast_hierarchical_solution={fast_hierarchical!r} is not valid: use "',
+    '            "1 (find top modules fast), 2 (keep all fast levels), "',
+    '            "or 3 (skip the recursive part), or None to disable."',
+    "        )",
 ]
 
 
@@ -711,6 +684,9 @@ def _python_default_doc(param) -> str:
 # and Sphinx renders an empty version if the directive carries none.
 DEPRECATION_WAVE_VERSION = "2.15"
 
+# The release that added an option, for the docstring of Options.
+OPTION_ADDED_IN = {"columnar": "2.17", "non_redundant": "2.17"}
+
 
 def _options_doc_policy_note(policy: dict) -> str:
     """A short note for the Options docstring flagging fields that are not a
@@ -766,6 +742,10 @@ def _options_doc_deprecation_lines(policy: dict, note: str, indent: str) -> list
     lines = [f"{indent}.. deprecated:: {DEPRECATION_WAVE_VERSION}"]
     body = note
     if action == "args-only":
+        if policy.get("inertWithoutOutputDir"):
+            # The class docstring says both how it works today and what happens in 3.0
+            lines.extend(wrap_doc(note, indent + "   "))
+            return lines
         # A directive's body reads as migration guidance, and an args-only note
         # describes how to use the field *today* -- `hide_bipartite_nodes` says to
         # set it via Options, which is the very surface it leaves. Naming the
@@ -795,8 +775,6 @@ def generate_python(catalog: ParameterCatalog) -> str:
         "import sys",
         "import warnings",
         "from collections.abc import Mapping",
-        "from contextlib import contextmanager",
-        "from contextvars import ContextVar",
         "from dataclasses import dataclass, fields, replace",
         "from types import FrameType",
         "from typing import Any, Literal, NamedTuple, get_args",
@@ -864,57 +842,15 @@ def generate_python(catalog: ParameterCatalog) -> str:
         "_UNSET: Any = _Unset()",
         "",
         "",
-        "# Set while the package builds an Options on its own behalf: the run-context",
-        "# base in _merge_options, keyword merging through dataclasses.replace(), the",
-        "# rendered-args funnel in _construct_args, an adapter folding in its inferred",
-        "# flow model. Those re-create fields the caller already typed -- or set",
-        "# silent=False purely as a rendering device -- so the removed-field warning in",
-        "# Options.__post_init__ would otherwise fire at the library, once per plumbing",
-        "# step. A caller-frame gate cannot tell the two apart: Options is built through",
-        "# _OptionsMeta.__call__, so the frame above the synthesized __init__ is always",
-        "# this package. Hence an explicit marker, scoped by a context variable so a",
-        "# construction on another thread is judged on its own (#915).",
-        '_INTERNAL_CONSTRUCTION: ContextVar[bool] = ContextVar("_INTERNAL_CONSTRUCTION", default=False)',
-        "",
-        "",
-        "@contextmanager",
-        "def _internal_construction():",
-        '    """Mark the Options constructions inside the block as the package\'s own.',
-        "",
-        "    Every internal funnel that builds or re-builds an Options from values the",
-        "    caller already supplied has to run under this, or the caller hears about",
-        "    the same removed field once per internal step -- and the package warns",
-        "    about its own defaults.",
-        '    """',
-        "    token = _INTERNAL_CONSTRUCTION.set(True)",
-        "    try:",
-        "        yield",
-        "    finally:",
-        "        _INTERNAL_CONSTRUCTION.reset(token)",
-        "",
-        "",
         '_DATACLASSES_FILE = getattr(dataclasses, "__file__", None) or ""',
         "",
         "",
         "def _is_package_frame(frame: FrameType) -> bool:",
         "    filename = frame.f_code.co_filename",
-        "    # Two frames sit between this package and the caller when an Options is",
-        "    # constructed, and neither is ours by filename: the __init__ that",
-        "    # dataclasses synthesizes for Options is compiled from a string, and",
-        "    # dataclasses.replace() lives in the standard library. A warning",
-        "    # attributed to either is invisible even in __main__, since PEP 565's",
-        "    # default filter matches on the module (#915). The string-compiled",
-        "    # frame is ours only when it runs in this module's globals, which is",
-        '    # what dataclasses gives the functions it builds; a "<string>" frame',
-        "    # from python -c, exec() or compile() is the caller's own and must be",
-        "    # the one the warning names.",
-        "    return (",
-        "        filename.startswith(_PACKAGE_PREFIX)",
-        '        or (filename == "<string>" and frame.f_globals.get("__name__") == __name__)',
-        "        or filename == _DATACLASSES_FILE",
-        "    )",
-        "",
-        "",
+        "    # dataclasses.replace() on an Options lies between this package and the caller.",
+        "    # A warning attributed to it is invisible even in __main__, since PEP 565's",
+        "    # default filter matches on the module.",
+        "    return filename.startswith(_PACKAGE_PREFIX) or filename == _DATACLASSES_FILE",
         "def _external_stacklevel() -> int:",
         "    # Compute a warnings.warn stacklevel that attributes the warning to",
         "    # the first caller frame outside this package, whichever public entry",
@@ -933,12 +869,57 @@ def generate_python(catalog: ParameterCatalog) -> str:
     lines.extend(_option_table_lines(catalog))
     lines.extend(
         [
-            "def _join_args(base_args, parts):",
-            "    if not parts:",
-            '        return "" if base_args is None else base_args',
-            "    if not base_args:",
-            "        return f\" {' '.join(parts)}\"",
-            "    return f\"{base_args} {' '.join(parts)}\"",
+            "def _join_args(*parts):",
+            '    return " ".join(part for part in parts if part)',
+            "",
+            "",
+            "def _render_args(values):",
+            '    """Write option values as engine arguments, those at their default too.',
+            "",
+            "    The last value of an option applies in the engine, and ``--no-<flag>`` takes",
+            "    back a flag. So an option rendered here replaces what earlier arguments say.",
+            '    """',
+            "    rendered = []",
+            "    for name, spec in _OPTION_TABLE.items():",
+            "        value = values.get(name)",
+            '        if name == "no_self_links" and values.get("include_self_links") is False:',
+            "            # The deprecated alias",
+            "            rendered.append(spec.flag)",
+            "        elif value is None:",
+            "            continue",
+            '        elif spec.render in ("flag", "no_self_links"):',
+            '            rendered.append(spec.flag if value else f"--no-{spec.flag[2:]}")',
+            '        elif spec.render == "verbosity":',
+            "            if value > 1:",
+            "                rendered.append(f\"-{'v' * value}\")",
+            '        elif spec.render == "comma_list":',
+            "            rendered.append(f\"{spec.flag} {','.join(value)}\")",
+            '        elif spec.render == "directed":',
+            "            rendered.append(",
+            '                "--directed" if value else "--no-directed --flow-model undirected"',
+            "            )",
+            '        elif spec.render == "fast_hierarchical":',
+            "            rendered.append(f\"-{'F' * value}\")",
+            "        else:",
+            '            rendered.append(f"{spec.flag} {_quote_arg(value)}")',
+            '    return " ".join(rendered)',
+            "",
+            "",
+            "def _reject_unknown_names(names):",
+            "    unknown = [name for name in names if name not in _OPTION_FIELD_NAMES]",
+            "    if not unknown:",
+            "        return",
+            "    import difflib",
+            "",
+            "    rendered = []",
+            "    for name in unknown:",
+            "        near = difflib.get_close_matches(name, _OPTION_FIELD_NAMES, n=1)",
+            '        rendered.append(f"{name!r}" + (f" (did you mean {near[0]!r}?)" if near else ""))',
+            "    raise TypeError(",
+            '        "Options() got unknown option(s): "',
+            '        + ", ".join(rendered)',
+            '        + ". See inspect.getdoc(infomap.Options) for the full list of option names."',
+            "    )",
             "",
             "",
             "class _OptionsMeta(type):",
@@ -946,24 +927,12 @@ def generate_python(catalog: ParameterCatalog) -> str:
             "    # actionable 'did you mean' guidance as infomap.run(), instead of",
             "    # the bare dataclass 'unexpected keyword argument' TypeError.",
             "    def __call__(cls, *args, **kwargs):",
-            "        unknown = [key for key in kwargs if key not in _OPTION_FIELD_NAMES]",
-            "        if unknown:",
-            "            import difflib",
-            "",
-            "            rendered = []",
-            "            for key in unknown:",
-            "                near = difflib.get_close_matches(key, _OPTION_FIELD_NAMES, n=1)",
-            "                rendered.append(",
-            '                    f"{key!r}"',
-            '                    + (f" (did you mean {near[0]!r}?)" if near else "")',
-            "                )",
-            "            raise TypeError(",
-            '                "Options() got unknown option(s): "',
-            '                + ", ".join(rendered)',
-            '                + ". See inspect.getdoc(infomap.Options) for the full "',
-            '                "list of option names."',
-            "            )",
-            "        return super().__call__(*args, **kwargs)",
+            "        _reject_unknown_names(kwargs)",
+            "        options = super().__call__(*args, **kwargs)",
+            "        # Not in _merge_options, which makes an Options of values that the caller",
+            "        # has given already",
+            "        _warn_removed_fields(options.to_kwargs())",
+            "        return options",
             "",
             "    # inspect.signature() reads a class's signature off its metaclass",
             "    # __call__ when it has one, and that is (*args, **kwargs) here. Hand",
@@ -1006,7 +975,8 @@ def generate_python(catalog: ParameterCatalog) -> str:
             "    the raw ``args`` escape hatch; on the normal library surface it writes",
             "    nothing. Write results from the ``Result`` (``result.write_tree`` /",
             "    ``write_clu`` / ...) or the ``Network`` (``write_pajek`` /",
-            "    ``write_state_network``) instead.",
+            "    ``write_state_network``) instead. In 3.0 these fields leave",
+            "    ``Options`` and are reachable only through ``args``.",
             "",
             "    Parameters",
             "    ----------",
@@ -1037,6 +1007,9 @@ def generate_python(catalog: ParameterCatalog) -> str:
             elif note:
                 lines.append("")
                 lines.extend(wrap_doc(note, "        "))
+            if name in OPTION_ADDED_IN:
+                lines.append("")
+                lines.append(f"        .. versionadded:: {OPTION_ADDED_IN[name]}")
     # The alias is binding-only, so it has no catalog entry and never reaches the
     # loop above -- but its flag does carry a policy decision, so the note and the
     # directive are resolved from that same source rather than restated here. A
@@ -1075,9 +1048,7 @@ def generate_python(catalog: ParameterCatalog) -> str:
             "        # Normalize the path-typed options (os.PathLike -> str) before",
             "        # validating, so validation, repr, equality and rendering all",
             "        # see plain strings. Then validate at construction so a bad",
-            "        # value fails where it is written, not later at the to_args()",
-            "        # render funnel. to_args() revalidates the merged result, so",
-            "        # overrides are covered too.",
+            "        # value fails where it is written.",
             "        options = self.to_kwargs()",
             "        _normalize_option_paths(options)",
             "        for name in _OPTION_PATHS:",
@@ -1085,12 +1056,6 @@ def generate_python(catalog: ParameterCatalog) -> str:
             "                object.__setattr__(self, name, options[name])",
             "        _validate_option_domains(options)",
             "        _validate_option_choices(options)",
-            "        # A field the 3.0 policy removes from the Python surface warns",
-            "        # here, on the object the migration points everyone at -- unless",
-            "        # this construction is the package's own plumbing, which only",
-            "        # re-creates values the caller already typed (#915).",
-            "        if not _INTERNAL_CONSTRUCTION.get():",
-            "            _warn_removed_fields(options)",
             "",
             "    def __repr__(self) -> str:",
             "        # Show only the fields set away from their defaults; the full",
@@ -1127,13 +1092,6 @@ def generate_python(catalog: ParameterCatalog) -> str:
             '        """',
             "        return replace(self, **changes)",
             "",
-            "    @classmethod",
-            "    def _from_locals(cls, mapping):",
-            "        # Internal: build from a locals() dict, dropping the non-field",
-            "        # entries (self/args/cls). Public construction is the dataclass",
-            "        # constructor, Options(**mapping), which rejects unknown keys.",
-            "        return cls(**{name: mapping[name] for name in _OPTION_FIELD_NAMES if name in mapping})",
-            "",
             "    def to_kwargs(self):",
             '        """Return the options as a keyword-argument dict.',
             "",
@@ -1161,69 +1119,9 @@ def generate_python(catalog: ParameterCatalog) -> str:
             "            The rendered argument string, prefixed by ``base_args`` if",
             "            given.",
             '        """',
-            "        options = self.to_kwargs()",
-            "        _normalize_option_paths(options)",
-            "        _validate_option_domains(options)",
-            "        _validate_option_choices(options)",
-            "        if self.directed is not None and self.flow_model is not None:",
-            "            # Only warn on a genuine conflict. directed=True is shorthand for",
-            '            # flow_model="directed" (False -> "undirected"), so pairing it with',
-            "            # the matching flow_model is redundant but consistent -- warning",
-            "            # there second-guesses valid input. Warn only when the two disagree,",
-            "            # where 'directed' silently wins and the flow_model is really lost.",
-            '            implied_flow_model = "directed" if self.directed else "undirected"',
-            "            if self.flow_model != implied_flow_model:",
-            "                warnings.warn(",
-            "                    f\"both 'directed' and 'flow_model' are set and disagree; \"",
-            "                    f\"'directed' takes precedence and flow_model=\"",
-            '                    f"{self.flow_model!r} is ignored by the engine. Set only "',
-            "                    \"one (directed=True is shorthand for flow_model='directed').\",",
-            "                    UserWarning,",
-            "                    stacklevel=_external_stacklevel(),",
-            "                )",
-            "        rendered_args = []",
-            "",
-            "        if self.include_self_links is not None:",
-            "            warnings.warn(",
-            '                "include_self_links is deprecated, use no_self_links to exclude self-links",',
-            "                TYPED_PARAMETER_WARNING,",
-            "                stacklevel=_external_stacklevel(),",
-            "            )",
-            "",
-            "        for name, spec in _OPTION_TABLE.items():",
-            "            value = options[name]",
-            '            if spec.render == "flag":',
-            "                if value:",
-            "                    rendered_args.append(spec.flag)",
-            '            elif spec.render == "value":',
-            "                if value != spec.default:",
-            '                    rendered_args.append(f"{spec.flag} {_quote_arg(value)}")',
-            '            elif spec.render == "no_self_links":',
-            "                # Both a first-class flag and the rendering of the",
-            "                # deprecated include_self_links=False alias; at most once.",
-            "                if (self.include_self_links is not None and not self.include_self_links) or value:",
-            "                    rendered_args.append(spec.flag)",
-            '            elif spec.render == "verbosity":',
-            "                if value > 1:",
-            "                    rendered_args.append(f\"-{'v' * value}\")",
-            '            elif spec.render == "comma_list":',
-            "                if value is not None:",
-            "                    rendered_args.append(f\"{spec.flag} {','.join(value)}\")",
-            '            elif spec.render == "directed":',
-            "                if value is not None:",
-            '                    rendered_args.append("--directed" if value else "--flow-model undirected")',
-            '            else:  # "fast_hierarchical"',
-            "                if value is not None:",
-            "                    if value not in (1, 2, 3):",
-            "                        raise ValueError(",
-            '                            "fast_hierarchical_solution="',
-            '                            f"{value!r} is not valid: use "',
-            '                            "1 (find top modules fast), 2 (keep all fast levels), "',
-            '                            "or 3 (skip the recursive part), or None to disable."',
-            "                        )",
-            "                    rendered_args.append(f\"-{'F' * value}\")",
-            "",
-            "        return _join_args(base_args, rendered_args)",
+            "        _warn_misused_options(self)",
+            '        given = {"silent": self.silent, **_given_by(self)}',
+            "        return _join_args(base_args, _render_args(given))",
             "",
             "",
             "_OPTION_FIELD_NAMES = tuple(field.name for field in fields(Options))",
@@ -1234,126 +1132,105 @@ def generate_python(catalog: ParameterCatalog) -> str:
             "",
             "",
             "_OPTION_DEFAULTS = Options()",
-            "# Facade keywords whose Infomap.run() default differs from Infomap.__init__():",
-            "# the flags that default to on at construction (silent). run() re-renders its",
-            "# keywords on top of the constructed state and a rendered flag can only switch",
-            "# on, so the run signature keeps the no-op False default. A keyword left at",
-            "# its run-context default must defer to the options= carrier rather than",
-            "# spuriously override it.",
-            "_RUN_DEFAULT_OVERRIDES = {",
-            "    name: False",
-            "    for name, spec in _OPTION_TABLE.items()",
-            '    if spec.render == "flag" and spec.default',
-            "}",
             "",
             "",
-            "def _context_default(name, context):",
-            '    if context == "run" and name in _RUN_DEFAULT_OVERRIDES:',
-            "        return _RUN_DEFAULT_OVERRIDES[name]",
-            "    return getattr(_OPTION_DEFAULTS, name)",
+            "def _given_by(options):",
+            '    """The values of an Options that are not at their default."""',
+            "    return {",
+            "        name: value",
+            "        for name, value in options.to_kwargs().items()",
+            "        if value != getattr(_OPTION_DEFAULTS, name)",
+            "    }",
             "",
             "",
-            "def _warn_removed_overrides(overrides, context):",
-            '    """Announce the removed fields among keyword ``overrides`` the caller typed.',
-            "",
-            "    The counterpart of the construction-time check in ``Options.__post_init__``",
-            "    for values that never build an Options of their own: bare keywords on",
-            "    ``Infomap()`` / ``Infomap.run()`` / ``Network.run()`` / ``infomap.run()``",
-            "    and on the in-package adapters (``find_communities`` and friends), which",
-            "    are merged into an existing carrier under ``_internal_construction()``.",
-            "    Measured against the context default, so ``run(silent=True)`` on an",
-            "    instance -- a real choice in the run context, where the no-op default",
-            "    is False -- is announced and ``run(silent=False)`` is not.",
-            '    """',
-            "    for name, spec in _REMOVED_FIELDS.items():",
-            "        if name in overrides and overrides[name] != _context_default(name, context):",
-            "            warnings.warn(",
-            "                _removed_field_message(name, spec),",
-            "                LEGACY_SURFACE_WARNING,",
-            "                stacklevel=_external_stacklevel(),",
-            "            )",
-            "",
-            "",
-            "# The starting point when no options= carrier is supplied: the dataclass",
-            "# defaults, with the run context's no-op flag defaults applied on top (see",
-            "# _RUN_DEFAULT_OVERRIDES). Built once, as an Options cannot change. That base",
-            "# sets silent=False as a rendering device (a rendered flag can only switch",
-            "# on); it is the package's own construction, not a caller typing the removed",
-            "# field.",
-            "with _internal_construction():",
-            "    _RUN_CONTEXT_BASE = replace(_OPTION_DEFAULTS, **_RUN_DEFAULT_OVERRIDES)",
-            "",
-            "",
-            "def _explicit_options(passed, context):",
-            '    """Return the facade keywords the caller actually supplied.',
-            "",
-            "    ``passed`` is the facade method's ``locals()``. Provenance differs by",
-            "    tier, and both halves are honest about what they can know:",
-            "",
-            "    * common tier -- the signature default is :data:`_UNSET`, so the",
-            "      keyword's presence is authoritative. This is what lets an explicit",
-            "      value that happens to equal the default (``seed=123``, the default",
-            "      seed, or ``two_level=False``) still count as an override.",
-            "    * advanced tier -- the signature still declares the real default (it",
-            "      documents the option, and these keywords move off the signature",
-            "      entirely in 3.0), so the only signal available is a value that",
-            "      differs from the context default. An advanced keyword passed at",
-            "      exactly its default therefore still defers to the carrier.",
-            '    """',
-            "    explicit = {}",
-            "    for name in _OPTION_FIELD_NAMES:",
-            "        if name not in passed:",
-            "            continue",
-            "        value = passed[name]",
-            "        if name in _COMMON_TIER_FIELDS:",
-            "            if value is not _UNSET:",
-            "                explicit[name] = value",
-            "        elif value != _context_default(name, context):",
-            "            explicit[name] = value",
-            "    return explicit",
-            "",
-            "",
-            "def _merge_options(base, keyword_overrides, context):",
-            '    """Merge the ``options=`` carrier with the facade keyword options.',
-            "",
-            "    ``base`` is the ``options=`` argument to ``Infomap()`` / ``Infomap.run()``",
-            "    (an :class:`Options`, a mapping, or ``None``); ``keyword_overrides`` is the",
-            "    mapping of keywords the caller supplied, from :func:`_explicit_options`.",
-            "    A keyword the caller did not pass defers to ``base``; one they did pass",
-            '    wins -- mirroring the "overrides win over options" rule of',
-            "    :func:`infomap.run`, whose own common-tier parameters use the same",
-            "    sentinel.",
-            '    """',
-            "    if base is None:",
-            '        base = _RUN_CONTEXT_BASE if context == "run" else _OPTION_DEFAULTS',
-            "    elif isinstance(base, Mapping):",
-            "        # A caller's mapping: a removed field in it is theirs to hear about,",
-            "        # attributed to their Infomap()/run() line.",
-            "        base = Options(**base)",
-            "    elif not isinstance(base, Options):",
-            "        raise TypeError(",
-            '            "options must be an Options instance, a mapping, or None"',
+            "def _warn_misused_options(options):",
+            '    """Warn about the values that are deprecated or contradict each other."""',
+            "    if options.include_self_links is not None:",
+            "        warnings.warn(",
+            '            "include_self_links is deprecated, use no_self_links to exclude self-links",',
+            "            TYPED_PARAMETER_WARNING,",
+            "            stacklevel=_external_stacklevel(),",
             "        )",
-            "    if not keyword_overrides:",
-            "        return base",
-            "    # The keyword overrides are the caller's typing whichever frame reached",
-            "    # the constructor -- a direct call, or an in-package adapter such as",
-            "    # find_communities() forwarding its caller's kwargs -- so their removed",
-            "    # fields are announced here, once. Merging them is then plumbing.",
-            "    _warn_removed_overrides(keyword_overrides, context)",
-            "    with _internal_construction():",
-            "        return replace(base, **keyword_overrides)",
+            "    if options.directed is None or options.flow_model is None:",
+            "        return",
+            '    # directed=True is shorthand for flow_model="directed" (False ->',
+            '    # "undirected"), so the two together are fine when they agree.',
+            '    if options.flow_model != ("directed" if options.directed else "undirected"):',
+            "        warnings.warn(",
+            "            f\"both 'directed' and 'flow_model' are set and disagree; \"",
+            "            f\"'directed' takes precedence and flow_model=\"",
+            '            f"{options.flow_model!r} is ignored by the engine. Set only "',
+            "            \"one (directed=True is shorthand for flow_model='directed').\",",
+            "            UserWarning,",
+            "            stacklevel=_external_stacklevel(),",
+            "        )",
             "",
             "",
-            "def _construct_args(args=None, **options):",
-            "    # Internal rendered-args funnel behind Infomap()/run()/Network.run().",
-            "    # Unknown option names raise through the Options constructor, with",
-            "    # the same 'did you mean' guidance as direct construction. The kwargs",
-            "    # come from an Options the caller already built (plus the routed-log",
-            "    # override), so this re-construction is the package's own.",
-            "    with _internal_construction():",
-            "        return Options(**options).to_args(base_args=args)",
+            "def _typed_keywords(passed):",
+            '    """Return the keywords of ``Infomap()`` / ``Infomap.run()`` that were given.',
             "",
+            "    ``passed`` is the method's ``locals()``. A keyword with the :data:`_UNSET`",
+            "    sentinel as its default counts as soon as it is given, also at the default",
+            "    of the option (``seed=123``). The others declare that default in the",
+            "    signature, so they count when the value is another.",
+            '    """',
+            "    given = {}",
+            "    for name in _OPTION_FIELD_NAMES:",
+            "        value = passed[name]",
+            "        unset = (",
+            "            _UNSET if name in _UNSET_BY_DEFAULT else getattr(_OPTION_DEFAULTS, name)",
+            "        )",
+            "        if value is not unset and value != unset:",
+            "            given[name] = value",
+            "    return given",
+            "",
+            "",
+            "def _given_in(mapping):",
+            '    """The values of a mapping that say something.',
+            "",
+            "    A mapping with every option is what :meth:`Options.to_kwargs` returns, so it",
+            "    says what that ``Options`` does.",
+            '    """',
+            "    is_complete = all(name in mapping for name in _OPTION_FIELD_NAMES)",
+            "    return {",
+            "        name: value",
+            "        for name, value in mapping.items()",
+            "        if not (is_complete and value == getattr(_OPTION_DEFAULTS, name, None))",
+            "    }",
+            "",
+            "",
+            "def _merge_options(carrier, keywords):",
+            '    """Merge the ``options=`` carrier with ``keywords``, which win.',
+            "",
+            "    Shared by every entry point. Returns the :class:`Options` and the values",
+            "    that were given, by name. A value at its default counts in ``keywords`` and",
+            "    in a mapping, but an ``Options`` can not tell that it was given.",
+            '    """',
+            "    if not isinstance(carrier, (Options, Mapping, type(None))):",
+            '        raise TypeError("options must be an Options instance, a mapping, or None")',
+            "    if isinstance(carrier, Options):",
+            "        given = {**_given_by(carrier), **_given_in(keywords)}",
+            "        # It warned about its own when it was made",
+            "        typed = keywords",
+            "    else:",
+            "        typed = {**(carrier or {}), **keywords}",
+            "        given = {**_given_in(carrier or {}), **_given_in(keywords)}",
+            "    _reject_unknown_names(typed)",
+            "    _warn_removed_fields(typed)",
+            "    options = type.__call__(Options, **given)",
+            "    _warn_misused_options(options)",
+            "    # Checked, and with paths as strings. None says nothing to the engine.",
+            "    given = {name: getattr(options, name) for name in given}",
+            "    return options, {name: value for name, value in given.items() if value is not None}",
+            "",
+            "",
+            "def _not_replaced(given, later):",
+            '    """Return the values of ``given`` that ``later`` leaves as they are."""',
+            "    replaced = set(later)",
+            '    if replaced & {"directed", "flow_model"}:',
+            "        # Two names of one setting",
+            '        replaced |= {"directed", "flow_model"}',
+            "    return {name: value for name, value in given.items() if name not in replaced}",
         ]
     )
     return "\n".join(lines)
@@ -1363,61 +1240,28 @@ def generate_r(catalog: ParameterCatalog) -> str:
     grouped = catalog.grouped()
     include_self_links = catalog.binding_only_entry("r", "include_self_links")
     lines = [
-        "# Defaults, option specs, and CLI argument construction.",
+        "# The options of Infomap, and their documentation.",
         "# Generated by scripts/generate_binding_options.py from ./Infomap --print-json-parameters.",
         "# Edit src/config/ParameterCatalog.cpp or interfaces/parameters/overrides.json, then run",
         "# make build-binding-options.",
         "",
+        "# The options in the order they are written for the engine. kind is how one is",
+        "# written (.render_option() in arguments.R). include_self_links never is:",
+        "# .given_options() turns it into no_self_links.",
+        "OPTIONS <- list(",
     ]
-    lines.extend(
-        [
-            ".skip_when_null <- function(x) !is.null(x)",
-            ".skip_when_not_equal <- function(default) function(x) !identical(x, default)",
-            "",
-        ]
-    )
+    rows = [f"include_self_links = list(default = {include_self_links.default})"]
     for group in GROUPS:
-        lines.append(f"{group.upper()}_OPTIONS <- list(")
-        specs = []
-        for param in grouped[group]:
-            if not param.uses_generic_spec():
-                continue
-            kind = param.spec_kind
-            name = param.name("r")
-            default = param.r_default()
-            include = "" if kind == "flag" else f", include = {param.r_include_expr()}"
-            specs.append(
-                f'  list(type = "{kind}", name = "{name}", flag = "{param.flag}", default = {default}{include})'
+        for param, kind in _in_render_order(group, grouped[group]):
+            rows.append(
+                f'{param.name("r")} = list(kind = "{kind}", flag = "{param.flag}", '
+                f"default = {param.r_default()})"
             )
-        lines.append(",\n".join(specs))
-        lines.append(")")
-        lines.append("")
-    fields = []
-    for group in GROUPS:
-        if group == "Input":
-            fields.append("include_self_links")
-        fields.extend(param.name("r") for param in grouped[group])
-    lines.append("OPTION_FIELD_NAMES <- c(")
-    for i in range(0, len(fields), 4):
-        lines.append(
-            "  "
-            + ", ".join(json.dumps(field) for field in fields[i : i + 4])
-            + ("," if i + 4 < len(fields) else "")
-        )
-    lines.append(")")
-    lines.append("")
-    lines.append("OPTION_DEFAULTS <- list(")
-    defaults = [f"include_self_links = {include_self_links.default}"]
-    for group in GROUPS:
-        for param in grouped[group]:
-            defaults.append(f"{param.name('r')} = {param.r_default()}")
-    for i, default in enumerate(defaults):
-        suffix = "," if i + 1 < len(defaults) else ""
-        lines.append(f"  {default}{suffix}")
+    lines.append(",\n".join(f"  {row}" for row in rows))
     lines.append(")")
     # The R side of the 3.0 parameter policy (#915, item 4). `remove` options
-    # are announced at construct_args() with .Deprecated() when set away from
-    # their default; `deprecate` options get a note in ?infomap_options only,
+    # are announced with .Deprecated() (.given_options() in arguments.R) when set
+    # away from their default; `deprecate` options get a note in ?infomap_options only,
     # because a runtime warning on an option that is merely marked, not going
     # anywhere yet, would nag every current script. The R policy carries no
     # `deprecate` decisions today -- #757 settled the last two as `keep` -- but
@@ -1433,19 +1277,21 @@ def generate_r(catalog: ParameterCatalog) -> str:
         [
             "",
             "# Options the 3.0 parameter policy removes from the R surface",
-            "# (interfaces/parameters/overrides.json, action `remove`). construct_args()",
-            "# announces one that is set away from its default; options classified",
-            "# `deprecate` carry a note in ?infomap_options only, with no runtime",
-            "# warning.",
-            "REMOVED_OPTIONS <- list(",
+            "# (interfaces/parameters/overrides.json, action `remove`), with what is said when",
+            "# one is set away from its default. Options classified `deprecate` carry a note in",
+            "# ?infomap_options only, with no runtime warning.",
+            "REMOVED_OPTIONS <- c(",
         ]
     )
-    for i, (name, replacement) in enumerate(removed):
-        msg = f"{name} leaves the infomap R surface in 3.0. {replacement}".strip()
-        suffix = "," if i + 1 < len(removed) else ""
-        lines.append(
-            f"  list(name = {json.dumps(name)}, msg = {json.dumps(msg)}){suffix}"
+    lines.append(
+        ",\n".join(
+            f"  {name} = "
+            + json.dumps(
+                f"{name} leaves the infomap R surface in 3.0. {replacement}".strip()
+            )
+            for name, replacement in removed
         )
+    )
     lines.append(")")
     lines.extend(
         [
@@ -1503,204 +1349,10 @@ def generate_r(catalog: ParameterCatalog) -> str:
             "#' @export",
             "infomap_options <- function(...) {",
             "  overrides <- list(...)",
-            "  if (length(overrides) > sum(nzchar(names(overrides)))) {",
-            '    stop("Infomap options must be named, as in num_trials = 10.", call. = FALSE)',
-            "  }",
-            "  unknown <- setdiff(names(overrides), OPTION_FIELD_NAMES)",
-            "  if (length(unknown) > 0L) {",
-            "    stop(",
-            '      "Unknown infomap options: ", paste(unknown, collapse = ", "),',
-            '      ". See ?infomap_options for the full list.",',
-            "      call. = FALSE",
-            "    )",
-            "  }",
-            "  opts <- OPTION_DEFAULTS",
-            "  for (name in names(overrides)) {",
-            "    opts[[name]] <- overrides[[name]]",
-            "  }",
+            "  .check_option_names(overrides)",
+            '  opts <- lapply(OPTIONS, `[[`, "default")',
+            "  opts[names(overrides)] <- overrides",
             "  opts",
-            "}",
-            "",
-            "# A logical option as TRUE or FALSE, NULL when unset. isTRUE() read any",
-            "# other value as FALSE without a word, so directed = 1 ran undirected and",
-            "# two_level = 1 was dropped (#1454). Name the option instead of guessing.",
-            ".flag_value <- function(value, name) {",
-            "  if (is.null(value)) {",
-            "    return(NULL)",
-            "  }",
-            "  if (!is.logical(value) || length(value) != 1L || is.na(value)) {",
-            "    stop(",
-            '      sprintf("%s must be TRUE or FALSE.", name),',
-            "      call. = FALSE",
-            "    )",
-            "  }",
-            "  value",
-            "}",
-            "",
-            ".append_specs <- function(parts, opts, specs) {",
-            "  for (spec in specs) {",
-            "    value <- opts[[spec$name]]",
-            '    if (identical(spec$type, "flag")) {',
-            "      if (isTRUE(.flag_value(value, spec$name))) parts <- c(parts, spec$flag)",
-            "      next",
-            "    }",
-            "    include <- if (is.null(spec$include)) function(v) !is.null(v) && !identical(v, spec$default) else spec$include",
-            "    if (isTRUE(include(value))) {",
-            "      parts <- c(parts, paste(spec$flag, format_value(value, spec$name)))",
-            "    }",
-            "  }",
-            "  parts",
-            "}",
-            "",
-            "format_value <- function(value, name = NULL) {",
-            '  label <- if (is.null(name)) "value" else name',
-            "  # Shape first, so the checks below cannot land on a value they cannot",
-            "  # answer for. A length > 1 value reached `if (cond)` and raised R's",
-            '  # "the condition has length > 1"; an NA passed every test silently --',
-            "  # grepl() returns FALSE for NA_character_, not NA -- and rendered the",
-            '  # literal string "NA" into the argument string, which the engine then',
-            "  # parsed as a node name or a number. Both are caller mistakes worth",
-            "  # naming. NULL never arrives here: .append_specs only renders a value",
-            "  # its include() predicate accepted, and that requires !is.null(value).",
-            "  if (length(value) != 1L) {",
-            "    stop(",
-            "      sprintf(",
-            '        "%s must be a single value, got length %d.",',
-            "        label,",
-            "        length(value)",
-            "      ),",
-            "      call. = FALSE",
-            "    )",
-            "  }",
-            "  # is.na() is TRUE for NaN too, and the two are not the same mistake. NA is",
-            "  # R's missing marker, with no counterpart in the Python or JS bindings, and",
-            '  # for a string option it renders the token "NA" that the engine accepts as a',
-            "  # perfectly good name -- a silent wrong run, which is this renderer's business.",
-            "  # NaN is a number that Python also hands straight to the engine, which rejects",
-            "  # it by name (\"Cannot parse 'NaN' as argument to option ...\"), so rejecting it",
-            "  # here would make R stricter than the other bindings for no reason a caller",
-            "  # could predict. Reject the first, pass the second on.",
-            "  # is.na() is TRUE for NaN too, so the !is.nan() exception is what separates",
-            "  # the two. It needs no type guard: is.nan() answers FALSE for a character,",
-            "  # factor, logical or Date NA with no warning and no coercion (checked with",
-            "  # warn = 2), and TRUE for a complex NaN -- which is a NaN and belongs on the",
-            "  # NaN side of this rule, so gating on is.numeric() would silently start",
-            "  # rejecting it.",
-            "  if (is.na(value) && !is.nan(value)) {",
-            '    stop(sprintf("%s must not be NA.", label), call. = FALSE)',
-            "  }",
-            '  if (is.logical(value)) return(if (isTRUE(value)) "true" else "false")',
-            "  if (is.numeric(value)) {",
-            "    # trunc(), not as.integer(): as.integer() returns NA above INT_MAX, so",
-            '    # `value == as.integer(value)` was NA and `if (NA)` raised "missing value',
-            '    # where TRUE/FALSE needed" for legal unsigned values such as',
-            "    # seed = 2^31, which the CLI accepts.",
-            "    if (is.integer(value) || (is.finite(value) && value == trunc(value))) {",
-            '      return(sprintf("%.0f", value))',
-            "    }",
-            "    # Shortest representation that reads back as the same double. format()",
-            '    # honours getOption("digits"), which is 7 by default, so markov_time =',
-            "    # 1/7 reached the engine as 0.1428571 -- a different parameter than the",
-            "    # one requested, and a different codelength than Python reports.",
-            "    for (digits in 15:17) {",
-            '      text <- sprintf(paste0("%.", digits, "g"), value)',
-            "      if (!is.na(suppressWarnings(as.numeric(text))) &&",
-            "          as.numeric(text) == value) {",
-            "        return(text)",
-            "      }",
-            "    }",
-            '    return(sprintf("%.17g", value))',
-            "  }",
-            "  # Everything else is quoted on the way out when it needs it, whatever type",
-            "  # produced the text: a character value, but also a factor or a POSIXct,",
-            "  # which arrive with their own as.character() rendering.",
-            "  .quote_arg(as.character(value))",
-            "}",
-            "",
-            "# Write one argument so that the engine reads it back whole. The engine splits",
-            '# its argument string at blanks outside double quotes, and reads "" inside',
-            "# quotes as one quote character.",
-            ".quote_arg <- function(text) {",
-            '  if (nzchar(text) && !grepl("[[:space:]\\"]", text)) {',
-            "    return(text)",
-            "  }",
-            '  paste0("\\"", gsub("\\"", "\\"\\"", text, fixed = TRUE), "\\"")',
-            "}",
-            "",
-            "#' Render an Infomap options list to a CLI argument string",
-            "#'",
-            "#' This is exported for advanced use; most callers should pass options",
-            "#' directly to [Infomap()] or `Infomap$run()`.",
-            "#'",
-            "#' @section Values containing whitespace:",
-            "#' Options reach the engine as one argument string, which the engine splits",
-            "#' at blanks outside double quotes. A value that holds a blank, such as an",
-            "#' output name of two words or a path with a space, is quoted when it is",
-            "#' rendered and arrives whole. A raw `args` string is passed on as written,",
-            "#' so put double quotes around such a value there yourself. Inside quotes,",
-            "#' two double quotes in a row stand for one.",
-            "#'",
-            "#' @param args Optional raw argument string to prepend.",
-            "#' @param opts Options list from [infomap_options()] (or `NULL`).",
-            "#'",
-            "#' @return A single character string of CLI arguments.",
-            "#' @export",
-            "construct_args <- function(args = NULL, opts = NULL) {",
-            "  if (is.null(opts)) opts <- OPTION_DEFAULTS",
-            "  parts <- character(0)",
-            "",
-            "  if (!is.null(opts$include_self_links)) {",
-            "    .Deprecated(",
-            '      new = "no_self_links",',
-            '      package = "infomap",',
-            '      old = "include_self_links",',
-            '      msg = "include_self_links is deprecated; use no_self_links = TRUE to exclude self-links."',
-            "    )",
-            "  }",
-            "",
-            "  for (removed in REMOVED_OPTIONS) {",
-            "    if (!identical(opts[[removed$name]], OPTION_DEFAULTS[[removed$name]])) {",
-            '      .Deprecated(package = "infomap", old = removed$name, msg = removed$msg)',
-            "    }",
-            "  }",
-            "",
-            "  parts <- .append_specs(parts, opts, INPUT_OPTIONS)",
-            "",
-            '  include_self_links <- .flag_value(opts$include_self_links, "include_self_links")',
-            "  if ((!is.null(include_self_links) && !include_self_links) ||",
-            '      isTRUE(.flag_value(opts$no_self_links, "no_self_links"))) {',
-            '    parts <- c(parts, "--no-self-links")',
-            "  }",
-            "",
-            "  parts <- .append_specs(parts, opts, OUTPUT_OPTIONS)",
-            "",
-            "  if (isTRUE(opts$verbosity_level > 1L)) {",
-            '    parts <- c(parts, paste0("-", strrep("v", opts$verbosity_level)))',
-            "  }",
-            "",
-            "  if (!is.null(opts$output)) {",
-            '    parts <- c(parts, paste("--output", paste(opts$output, collapse = ",")))',
-            "  }",
-            "  parts <- .append_specs(parts, opts, ALGORITHM_OPTIONS)",
-            "",
-            '  directed <- .flag_value(opts$directed, "directed")',
-            "  if (!is.null(directed)) {",
-            '    parts <- c(parts, if (directed) "--directed" else "--flow-model undirected")',
-            "  }",
-            "  parts <- .append_specs(parts, opts, ACCURACY_OPTIONS)",
-            "",
-            "  if (!is.null(opts$fast_hierarchical_solution)) {",
-            '    parts <- c(parts, paste0("-", strrep("F", opts$fast_hierarchical_solution)))',
-            "  }",
-            "",
-            '  rendered <- paste(parts, collapse = " ")',
-            "  if (is.null(args) || !nzchar(args)) {",
-            "    rendered",
-            "  } else if (length(parts) == 0L) {",
-            "    args",
-            "  } else {",
-            "    paste(args, rendered)",
-            "  }",
             "}",
             "",
         ]
@@ -1724,15 +1376,7 @@ def generate_ts(catalog: ParameterCatalog) -> str:
         "// Edit src/config/ParameterCatalog.cpp or interfaces/parameters/overrides.json, then run",
         "// make build-binding-options.",
         "",
-        "import {",
-        "  flagValue,",
-        "  integerText,",
-        "  listArgument,",
-        "  numberText,",
-        "  refuseUnknownOptions,",
-        "  repeatedFlag,",
-        "  textArgument,",
-        '} from "./input-values";',
+        'import { argumentText, type OptionKind } from "./argument-text";',
         "",
         "type OutputFormats =",
     ]
@@ -1756,125 +1400,42 @@ def generate_ts(catalog: ParameterCatalog) -> str:
         [
             "}>;",
             "",
-            "const optionNames: readonly string[] = [",
+            "// Each option and how its value is written, in the order they are written.",
+            "const options = {",
             *(
-                f'  "{param.name("ts")}",'
+                f'  {param.name("ts")}: "{_ts_kind(param)}",'
                 for group in GROUPS
                 for param in grouped[group]
             ),
-            *(f'  "{entry.name}",' for entry in about_options),
-            "] satisfies (keyof Arguments)[];",
-            "",
-            "// The types above are checked at compile time only. Each value is checked again",
-            "// here, so that one of another type is refused and not read as something else,",
-            '// such as "false" as true, or an outName of "net --directed" as options.',
+            *(
+                f'  {entry.name}: "{"flag" if entry.type == "boolean" else entry.name}",'
+                for entry in about_options
+            ),
+            "} satisfies Record<keyof Arguments, OptionKind>;",
             "",
             "export default function argumentsToString(args: Arguments) {",
-            "  if (Array.isArray(args)) {",
-            '    throw new TypeError("args must be a string or an object, got an array");',
-            "  }",
-            "  refuseUnknownOptions(args, optionNames);",
-            '  let result = "";',
+            "  return argumentText(args, options);",
+            "}",
             "",
         ]
     )
-
-    def append_result(condition: str, expression: str) -> None:
-        one_line = f"  if ({condition}) result += {expression};"
-        if len(one_line) <= 80:
-            lines.append(one_line)
-            return
-
-        lines.append(f"  if ({condition})")
-        assignment = f"    result += {expression};"
-        if len(assignment) <= 80:
-            lines.append(assignment)
-            return
-
-        lines.append("    result +=")
-        if len(f"      {expression};") <= 80:
-            lines.append(f"      {expression};")
-            return
-        if " + " in expression:
-            left, right = expression.rsplit(" + ", 1)
-            if len(f"      {left} +") <= 80 and len(f"      {right};") <= 80:
-                lines.append(f"      {left} +")
-                lines.append(f"      {right};")
-                return
-        lines.append(f"      {expression};")
-
-    def append_value(name: str, flag: str, writer: str) -> None:
-        condition = f"args.{name} != null"
-        call = f'{writer}(args.{name}, "{name}")'
-        if len(f"      {call};") <= 80:
-            append_result(condition, f'" {flag} " + {call}')
-            return
-        lines.extend(
-            [
-                f"  if ({condition})",
-                "    result +=",
-                f'      " {flag} " +',
-                f"      {writer}(",
-                f"        args.{name},",
-                f'        "{name}",',
-                "      );",
-            ]
-        )
-
-    def append_count(name: str, letter: str) -> None:
-        condition = f"args.{name} != null"
-        call = f'repeatedFlag("{letter}", args.{name}, "{name}")'
-        if len(f"    result += {call};") <= 80:
-            append_result(condition, call)
-            return
-        lines.extend(
-            [
-                f"  if ({condition})",
-                "    result += repeatedFlag(",
-                f'      "{letter}",',
-                f"      args.{name},",
-                f'      "{name}",',
-                "    );",
-            ]
-        )
-
-    for group in GROUPS:
-        for param in grouped[group]:
-            flag = param.flag
-            name = param.name("ts")
-            if param.render_policy == "repeated_short" and flag == "--verbose":
-                append_count(name, "v")
-            elif param.render_policy == "repeated_short":
-                append_count(name, "F")
-            elif param.render_policy == "comma_list":
-                append_value(name, flag, "listArgument")
-            elif not param.required:
-                append_result(f'flagValue(args.{name}, "{name}")', f'" {flag}"')
-            elif param.long_type in {"path", "string"} or param.choices:
-                append_value(name, flag, "textArgument")
-            elif param.long_type == "integer":
-                append_value(name, flag, "integerText")
-            else:
-                append_value(name, flag, "numberText")
-            lines.append("")
-    for entry in about_options:
-        if entry.name == "help":
-            lines.append('  if (args.help === "advanced") result += " -hh";')
-            lines.append('  else if (flagValue(args.help, "help")) result += " -h";')
-        elif entry.name == "version":
-            lines.append(
-                '  if (flagValue(args.version, "version")) result += " --version";'
-            )
-        else:
-            raise RuntimeError(
-                f"Unsupported TypeScript binding-only option: {entry.name}"
-            )
-        lines.append("")
-    lines.extend(["  return result;", "}", ""])
     return "\n".join(lines)
 
 
-def _render_facade_signature(names, index, indent="        ", context="init"):
+def _ts_kind(param) -> str:
+    """How argument-text.ts writes the value of an option."""
+    if param.render_policy == "repeated_short":
+        return param.raw["short"]
+    if param.render_policy == "comma_list":
+        return "list"
+    if not param.required:
+        return "flag"
+    if param.long_type in {"path", "string"} or param.choices:
+        return "text"
+    return "integer" if param.long_type == "integer" else "number"
+
+
+def _render_facade_signature(names, index, indent="        "):
     lines = []
     for name in names:
         if name in _FACADE_ONLY_PARAMS:
@@ -1882,9 +1443,9 @@ def _render_facade_signature(names, index, indent="        ", context="init"):
             default = info["default"]
         else:
             info = index[name]
-            default = info["run_default"] if context == "run" else info["default"]
-            if info.get("tier") == "common":
-                # Provenance over documentation: these five are the ones a caller
+            default = info["default"]
+            if info.get("unset_by_default"):
+                # Provenance over documentation: these are the ones a caller
                 # realistically passes at exactly the default (seed=123,
                 # two_level=False), and the merge has to see that as an override.
                 # The real default stays in the docstring and in Options.
@@ -1893,87 +1454,25 @@ def _render_facade_signature(names, index, indent="        ", context="init"):
     return lines
 
 
-# The release that recorded the advanced-tier facade-kwarg migration (issue
-# #741): kept kwargs get a ``.. versionchanged::`` note, removed/args-only ones
-# a ``.. deprecated::``. Bump alongside the next such pass, if any.
-_ADVANCED_TIER_CHANGED_IN = "2.15"
-
-# Options younger than that release: they never had an entry point that changed,
-# so their docstrings say when they came instead.
-_ADVANCED_TIER_ADDED_IN = {"columnar": "2.17", "non_redundant": "2.17"}
-
-# Parameters whose docstrings already carry their own deprecation text and
-# migration path; the generic advanced-tier directive would be noise on top.
-_SELF_DEPRECATED_PARAMS = {"include_self_links", "pretty"}
-
-_INERT_WITHOUT_OUTDIR_NOTE = (
-    "Has no effect in the Python API unless an output directory is passed "
-    "via `args` (library mode disables file output otherwise; use the "
-    "`write_*` methods to write results)."
-)
-
 _FACADE_OPTIONS_DOC = (
-    "A reusable `Options` object (or a mapping) applied as the base "
-    "configuration; any keyword argument set to a non-default value overrides "
-    "it. This is the canonical, warning-free carrier for the advanced options "
-    "that leave the signature in 3.0."
+    "An `Options` object or a mapping, for any option. A keyword argument "
+    "replaces the same option in it. One that leaves this signature in 3.0 does so "
+    "only when its value is not the default."
 )
-
-# A kept keyword is permanent -- only its entry point relocates to Options in
-# 3.0 -- so its docstring uses ``.. versionchanged::`` rather than
-# ``.. deprecated::``. Marking a still-supported tuning knob "deprecated" makes
-# tools and linters (which read the directive token literally) steer users
-# away from a valid option.
-_ADVANCED_TIER_KEEP_NOTE = "Pass it via `Options`; moves off this signature in 3.0."
-
-
-def _advanced_tier_directive(policy):
-    """The ``(directive, note)`` for an advanced-tier parameter's docstring.
-
-    A ``keep`` parameter stays fully supported and only relocates to
-    ``Options`` in 3.0, so it gets ``versionchanged``. Every other action
-    (``remove``, ``args-only``, ...) drops the keyword from the API, so it
-    gets ``deprecated`` plus its policy ``replacement`` migration path (the
-    #755 acceptance criterion); telling the user to "pass it via Options"
-    would contradict both the policy and render_parameter_policy.py.
-    """
-    action = (policy or {}).get("action", "keep")
-    if action == "keep":
-        return "versionchanged", _ADVANCED_TIER_KEEP_NOTE
-    return "deprecated", (
-        "This keyword leaves the `Infomap` signature in 3.0. " + policy["replacement"]
-    )
 
 
 def _render_facade_docstring_params(names, index):
+    """The parameters that stay on the signatures. `Options` describes the others."""
     lines = []
     for name in names:
         info = index[name]
-        if info["doc"] is None:
+        if info["tier"] != "common":
             continue
+        # The signature has the _UNSET sentinel and not the default, so that the
+        # merge can see an explicitly passed default (see _render_facade_signature).
+        doc = f"{info['doc'].rstrip('.')} (default {info['default']})."
         lines.append(f"        {name} : {info['doc_type']}")
-        doc = info["doc"]
-        if info.get("tier") == "common":
-            # The signature declares these with the _UNSET sentinel so the merge
-            # can see an explicitly passed default (see _render_facade_signature),
-            # which means it no longer shows the real default. State it here
-            # instead. The hand-written infomap.run() docstring does the same for
-            # seed and num_trials ("...for reproducible results (default 123)");
-            # it leaves two_level, directed and markov_time to prose, and this
-            # covers all five uniformly.
-            doc = f"{doc.rstrip('.')} (default {info['default']})."
         lines.extend(wrap_doc(doc, "            "))
-        if info.get("inert_without_outdir"):
-            lines.append("")
-            lines.extend(wrap_doc(_INERT_WITHOUT_OUTDIR_NOTE, "            "))
-        if info.get("tier") == "advanced" and name not in _SELF_DEPRECATED_PARAMS:
-            directive, note = _advanced_tier_directive(info.get("policy"))
-            version = _ADVANCED_TIER_CHANGED_IN
-            if directive == "versionchanged" and name in _ADVANCED_TIER_ADDED_IN:
-                directive, version = "versionadded", _ADVANCED_TIER_ADDED_IN[name]
-            lines.append("")
-            lines.append(f"            .. {directive}:: {version}")
-            lines.extend(wrap_doc(note, "                "))
     return lines
 
 
@@ -1990,9 +1489,21 @@ def generate_facade(catalog: ParameterCatalog) -> str:
     lines.append("    ) -> None:")
     lines.append('        """Create a new Infomap instance.')
     lines.append("")
-    lines.append("        Keyword arguments mirror the Infomap CLI flags. Use")
-    lines.append("        :class:`Options` for a reusable")
-    lines.append("        configuration object and the full parameter reference.")
+    lines.append(
+        "        Every option of :class:`Options` can be given as a keyword argument."
+    )
+    lines.append("")
+    lines.append(f"        .. deprecated:: {DEPRECATION_WAVE_VERSION}")
+    lines.append(
+        "            The keywords that are not described below leave this signature in"
+    )
+    lines.append(
+        "            3.0. Give them in ``options`` instead. :class:`Options` describes"
+    )
+    lines.append(
+        "            them, and says what replaces those that leave it as well."
+    )
+    lines.append("            ``pretty`` has no effect.")
     lines.append("")
     lines.append("        Parameters")
     lines.append("        ----------")
@@ -2008,18 +1519,18 @@ def generate_facade(catalog: ParameterCatalog) -> str:
     lines.extend(_render_facade_docstring_params(names, index))
     lines.append('        """')
     lines.extend(_PRETTY_WARNING_LINES)
-    lines.append('        _warn_advanced_tier_kwargs(locals(), "init")')
+    lines.append("        _warn_advanced_tier_kwargs(locals())")
     lines.append(
-        '        options = _merge_options(options, _explicit_options(locals(), "init"), "init")'
+        "        merged, given = _merge_options(options, _typed_keywords(locals()))"
     )
-    lines.append("        self._init_from_options(args, options)")
+    lines.append("        self._init_from_options(args, merged, given)")
     lines.append("")
     # ---- run ----
     lines.append("    def run(")
     lines.append("        self,")
     lines.append("        args: str | None = None,")
     lines.append("        initial_partition: dict | None = None,")
-    lines.extend(_render_facade_signature(names, index, context="run"))
+    lines.extend(_render_facade_signature(names, index))
     lines.append("        options: Options | Mapping | None = None,")
     lines.append('    ) -> "Result":')
     lines.append('        """Run Infomap.')
@@ -2028,13 +1539,12 @@ def generate_facade(catalog: ParameterCatalog) -> str:
         "        The per-option keyword arguments match :class:`Infomap` and are"
     )
     lines.append("        documented there; :class:`Options` is the full parameter")
-    lines.append("        reference. Reuse a saved configuration by passing")
-    lines.append("        :func:`infomap.run` an ``options=`` carrier.")
+    lines.append("        reference.")
     lines.append("")
     lines.append(
-        "        Boolean flags default to off here and render only when set; a"
+        "        An option given here replaces the one given at construction, for this"
     )
-    lines.append("        flag chosen at construction stays in effect for every run.")
+    lines.append("        run only. Other options keep the values from there.")
     lines.append("")
     lines.append("        Parameters")
     lines.append("        ----------")
@@ -2065,12 +1575,12 @@ def generate_facade(catalog: ParameterCatalog) -> str:
     lines.append("        initial_partition")
     lines.append('        """')
     lines.extend(_PRETTY_WARNING_LINES)
-    lines.append('        _warn_advanced_tier_kwargs(locals(), "run")')
+    lines.append("        _warn_advanced_tier_kwargs(locals())")
     lines.append(
-        '        options = _merge_options(options, _explicit_options(locals(), "run"), "run")'
+        "        merged, given = _merge_options(options, _typed_keywords(locals()))"
     )
     lines.append(
-        "        return self._run_from_options(args, initial_partition, options)"
+        "        return self._run_from_options(args, initial_partition, merged, given)"
     )
     # Blank line before the end marker: ruff format wants one between the last
     # method and the class-body comment, so emitting it keeps the spliced block
@@ -2094,8 +1604,7 @@ def _splice_marker_block(path: Path, block: str) -> str:
 
 
 def outputs(infomap_bin: Path):
-    overrides = load_overrides()
-    catalog = ParameterCatalog(load_parameters(infomap_bin), overrides)
+    catalog = load_catalog(infomap_bin)
     # The policy matrix is rendered from the same catalog and carried as one of
     # the generated outputs, so ``make build-binding-options`` writes it and
     # ``test-binding-options-freshness`` checks it like every other artifact.
@@ -2111,6 +1620,7 @@ def outputs(infomap_bin: Path):
         PYTHON_OUT: generate_python(catalog),
         R_OUT: generate_r(catalog),
         TS_OUT: generate_ts(catalog),
+        JSON_OUT: generate_json(catalog),
         PARAMETER_POLICY_OUT: policy_matrix,
     }
     facade_block = generate_facade(catalog)

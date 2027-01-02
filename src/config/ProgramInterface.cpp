@@ -15,6 +15,8 @@
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
+#include <cstddef>
+#include <exception>
 #include <sstream>
 #include <iomanip>
 #include <algorithm>

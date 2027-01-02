@@ -302,13 +302,8 @@ sacct -j <job-id> --format=JobID,State,ExitCode,Elapsed,MaxRSS
 
 ## Before you scale: a checklist
 
-- Use `--num-threads auto` so the process respects scheduler core
-  allocation without manual forwarding of environment variables.
-- Use the same `--seed`, network file, and algorithm options for all shards.
-  The merge rejects shard files with different network or config
-  fingerprints.
-- Make `--num-trials` the *per-shard* count. Choose non-overlapping
-  `--trial-offset` ranges.
+- Use the same `--seed`, network file, and algorithm options for all shards, and
+  `--trial-offset` ranges that do not overlap.
 - Run a short reference job (a single shard without `--no-final-output`)
   to confirm your build, options, and file paths work before you submit a
   large array.
@@ -317,21 +312,11 @@ sacct -j <job-id> --format=JobID,State,ExitCode,Elapsed,MaxRSS
   pollute the merge result.
 - `infomap.merge` can write only `tree` and `clu` output. Link-bearing formats
   (`ftree`) require a full Infomap run with the original network.
-- Use `--require-complete-trials` when reproducibility matters; the merge
-  warns about gaps without it.
 
 ## API pointers
 
-{func}`infomap.run` takes `num_trials` and `seed` directly; the parallelism
-options `num_threads`, `parallel_trials`, `trial_offset`, and `trial_results` are
-carried via {class}`~infomap.Options` (they leave the bare signature in 3.0, see
-{doc}`/api/deprecations`). {func}`infomap.merge.merge_trial_results` is the
-programmatic equivalent of `python -m infomap.merge`. Read run metrics
-({attr}`~infomap.Result.codelength`, {meth}`~infomap.Result.modules`, …) off the
-{class}`~infomap.Result` — see
-{doc}`/working-with-infomap/results-and-iteration`; the search and flow-model
-options are in {doc}`/working-with-infomap/running-and-options` and the
-{doc}`Options reference </api/options>`.
+{func}`infomap.run`, {class}`infomap.Options` (`num_threads`, `parallel_trials`,
+`trial_offset`, `trial_results`), and {func}`infomap.merge.merge_trial_results`.
 
 ## Going deeper
 

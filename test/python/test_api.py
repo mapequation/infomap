@@ -6,7 +6,6 @@ import infomap as infomap_module
 import infomap._summary as summary_module
 import networkx as nx
 import pytest
-from infomap._bindings import InfomapWrapper
 
 pytestmark = pytest.mark.fast
 
@@ -119,6 +118,34 @@ def test_get_dataframe_supports_states_and_depth_level(
     assert list(depth_df.itertuples(index=False, name=None)) == expected_depth
 
 
+def test_get_dataframe_reads_whole_columns(monkeypatch, make_infomap):
+    pytest.importorskip("pandas")
+
+    im = make_infomap()
+    im.add_links([(0, 1), (1, 2), (2, 0), (2, 3), (3, 4), (4, 5), (5, 3)])
+    im.set_name(1, "one")
+    im.run()
+
+    nodes = [(n.node_id, n.flow, n.path, n.is_leaf) for n in im.get_nodes()]
+    names = [{1: "one"}.get(node_id, node_id) for node_id, *_ in nodes]
+
+    # An attribute that the node table lacks, and a column that is asked for twice
+    dataframe = im.get_dataframe(["flow", "is_leaf", "path", "flow"])
+    assert list(dataframe.columns) == ["flow", "is_leaf", "path", "flow"]
+    assert list(dataframe.itertuples(index=False, name=None)) == [
+        (flow, is_leaf, path, flow) for _, flow, path, is_leaf in nodes
+    ]
+
+    def one_at_a_time(self, *args):
+        raise AssertionError("read from one node at a time")
+
+    monkeypatch.setattr(type(im._core), "iter_leaf_nodes", one_at_a_time)
+    for dataframe in (im.get_dataframe(), im.to_dataframe()):
+        assert list(dataframe["node_id"]) == [node_id for node_id, *_ in nodes]
+        assert list(dataframe["path"]) == [path for _, _, path, _ in nodes]
+        assert list(dataframe["name"]) == names
+
+
 def test_to_dataframe_alias_matches_get_dataframe(make_infomap, example_network_path):
     pytest.importorskip("pandas")
 
@@ -175,7 +202,7 @@ def test_to_dataframe_caches_names_for_name_column(
     im = make_infomap(num_trials=10)
     im.read_file(str(example_network_path("twotriangles.net")))
     im.run()
-    names = dict(im._get_names_impl())
+    names = dict(im.run().names)
     access_count = 0
 
     def fake_names(self):
@@ -183,8 +210,7 @@ def test_to_dataframe_caches_names_for_name_column(
         access_count += 1
         return names
 
-    # to_dataframe reads names through the internal, non-deprecated helper.
-    monkeypatch.setattr(type(im), "_get_names_impl", fake_names)
+    monkeypatch.setattr(type(im._core), "getNames", fake_names, raising=False)
 
     dataframe = im.to_dataframe(columns=["node_id", "name"])
 
@@ -265,13 +291,10 @@ def test_result_summary_stays_valid_after_rerun(make_infomap):
     result = im.run()
 
     before = result.summary()
-    im.run()  # re-run: the Result is now stale, and no longer reads the engine
+    im.run(no_infomap=True)
 
-    # summary reads only the eager snapshot scalars, so it stays valid and
-    # never raises, unlike a walk over the engine from a stale Result.
+    assert im.summary()["top_modules"] != before["num_top_modules"]
     assert result.summary() == before
-    with pytest.raises(infomap_module.StaleResultError):
-        list(result.tree())
 
 
 def test_result_to_series_matches_summary():
@@ -353,62 +376,15 @@ def test_py_typed_marker_is_packaged():
     assert importlib.resources.files("infomap").joinpath("py.typed").is_file()
 
 
-def test_infomap_options_to_args_matches_construct_args():
-    options = infomap_module.InfomapOptions(
-        no_infomap=True,
-        no_file_output=True,
-        output=["json", "tree"],
-        recorded_teleportation=True,
-        variable_markov_time=True,
-        variable_markov_damping=0.42,
-        verbosity_level=3,
-    )
+def test_from_options_gives_the_engine_the_arguments_and_the_options():
+    options = infomap_module.InfomapOptions(num_trials=7, two_level=True)
 
-    rendered = options.to_args(base_args="--existing")
-    expected = infomap_module._construct_args(
-        args="--existing",
-        no_infomap=True,
-        no_file_output=True,
-        output=["json", "tree"],
-        recorded_teleportation=True,
-        variable_markov_time=True,
-        variable_markov_damping=0.42,
-        verbosity_level=3,
-    )
-
-    assert rendered == expected
-
-
-def test_from_options_uses_package_construct_args(monkeypatch):
-    captured = {}
-
-    def fake_construct_args(args=None, **kwargs):
-        captured["args"] = args
-        captured["kwargs"] = kwargs
-        return "--silent"
-
-    init = InfomapWrapper.__init__
-
-    def fake_init(self, args):
-        captured["rendered_args"] = args
-        init(self, args)
-
-    monkeypatch.setattr(infomap_module, "_construct_args", fake_construct_args)
-    monkeypatch.setattr(InfomapWrapper, "__init__", fake_init)
-
-    options = infomap_module.InfomapOptions(
-        silent=True,
-        no_file_output=True,
-        num_trials=7,
-    )
-    im = infomap_module.Infomap.from_options(options, args="--existing")
+    im = infomap_module.Infomap.from_options(options, args="--directed")
 
     assert isinstance(im, infomap_module.Infomap)
-    assert captured["args"] == "--existing"
-    assert captured["rendered_args"] == "--silent"
-    assert captured["kwargs"]["silent"] is True
-    assert captured["kwargs"]["no_file_output"] is True
-    assert captured["kwargs"]["num_trials"] == 7
+    im.add_link(1, 2)
+    args = im.run().provenance()["args"]
+    assert args == "--directed --silent --two-level --num-trials 7"
 
 
 def test_run_with_options_forwards_to_run(monkeypatch):
@@ -518,7 +494,7 @@ def test_infomap_html_repr_shows_run_summary_and_flow(make_infomap):
 def test_infomap_html_repr_escapes_rendered_values(monkeypatch, make_infomap):
     im = make_infomap()
 
-    def fake_summary():
+    def fake_summary(im):
         return {
             "nodes": "<script>",
             "links": 0,
@@ -527,7 +503,7 @@ def test_infomap_html_repr_escapes_rendered_values(monkeypatch, make_infomap):
             "status": "not run",
         }
 
-    monkeypatch.setattr(im, "summary", fake_summary)
+    monkeypatch.setattr(summary_module, "summary_data", fake_summary)
 
     html = im._repr_html_()
 
@@ -547,13 +523,10 @@ def test_top_module_flow_bars_caps_tail_as_other(monkeypatch):
             assert depth == 1
             return [FakeModule(module_id, 1.0) for module_id in range(1, 21)]
 
-    class FakeInfomap:
-        _result = FakeResult()
-
     monkeypatch.setattr(summary_module, "_REPR_MAX_FLOW_FRACTION", 0.5)
     monkeypatch.setattr(summary_module, "_REPR_MAX_MODULES", 4)
 
-    bars = summary_module._top_module_flow_bars(FakeInfomap())
+    bars = summary_module._top_module_flow_bars(FakeResult())
 
     assert len(bars) == 5
     assert [bar["label"] for bar in bars[:-1]] == [

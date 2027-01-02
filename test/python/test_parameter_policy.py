@@ -115,7 +115,7 @@ def test_group_rules_resolve_and_carry_attributes():
     decision = tree.policy("python")
 
     assert decision["action"] == "args-only"
-    assert tree.python_inert_without_outdir() is True
+    assert decision["inertWithoutOutputDir"] is True
     # Other surfaces are untouched by the group.
     assert tree.policy("cli") == {"action": "keep"}
 

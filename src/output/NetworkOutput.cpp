@@ -16,6 +16,8 @@
 #include "../network/Network.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <ostream>
 #include <stdexcept>
 
 namespace infomap {

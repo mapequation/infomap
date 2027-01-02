@@ -1,3 +1,4 @@
+#include "Infomap.h"
 #include "TestUtils.h"
 #include "config/Config.h"
 #include "objective/BiasedMapEquation.h"
@@ -6,8 +7,12 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <fstream>
 #include <map>
+#include <memory>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 

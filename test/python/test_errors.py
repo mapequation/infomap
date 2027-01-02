@@ -201,41 +201,14 @@ def test_higher_order_multilevel_modules_parity(higher_order_run):
     assert type(legacy.value) is type(blessed.value)
 
 
-def test_stale_result_raises_stale_result_error(make_infomap):
+def test_links_of_a_changed_network_raise_stale_result_error(make_infomap):
     im = make_infomap()
     im.add_link(1, 2)
     stale = im.run()
-    im.run()
+    im.add_link(2, 3)
 
-    with pytest.raises(StaleResultError, match="stale Result"):
-        list(stale.tree())
-
-
-def test_stale_result_message_names_the_engine_that_was_re_run():
-    """The message has to name the surface the reader actually re-ran.
-
-    A Result can be bound to a Network as well as to an Infomap, and naming the
-    wrong one sends the reader looking for a re-run that never happened.
-    """
-    network = Network()
-    network.add_links([(0, 1), (1, 2), (2, 0)])
-    stale = run(network, silent=True, seed=1)
-    # This is also the call the message used to recommend as staleness-free: it
-    # re-runs the same network in place, so it reproduces the error it prescribes.
-    run(network, silent=True, seed=2)
-
-    with pytest.raises(StaleResultError, match="this Network was re-run"):
-        list(stale.tree())
-    with pytest.raises(StaleResultError) as excinfo:
-        list(stale.tree())
-    assert "infomap.run()" not in str(excinfo.value)
-
-    im = Infomap(silent=True, seed=1)
-    im.add_links([(0, 1), (1, 2), (2, 0)])
-    stale_engine_result = im.run()
-    im.run()
-    with pytest.raises(StaleResultError, match="this Infomap was re-run"):
-        list(stale_engine_result.tree())
+    with pytest.raises(StaleResultError, match="its network has changed"):
+        stale.links()
 
 
 def test_export_before_run_raises_not_run_error(make_infomap):

@@ -42,7 +42,6 @@ interfaces/R/infomap/src/symbols.rds
 interfaces/R/infomap/R/swig_bindings.R
 
 /README.md
-/npm-pack.json
 /mapequation-infomap-*.tgz
 
 docs/

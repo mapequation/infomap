@@ -54,18 +54,12 @@ def test_stale_result_message_carries_a_remedy():
     im = Infomap()
     im.add_links(_LINKS)
     stale = im.run()
-    im.run()
+    im.add_link(1, 99)
     with pytest.raises(StaleResultError) as excinfo:
-        list(stale.tree())
+        stale.links()
     message = str(excinfo.value)
     assert "stale Result" in message  # original prefix preserved
-    assert "before the re-run" in message
-    # This used to also require the message to name infomap.run() as the
-    # staleness-free alternative. It is not one: run(network) re-runs that same
-    # network in place and bumps the generation, so following the advice
-    # reproduces this error. The remedy has to be one that actually works.
-    assert "infomap.run()" not in message
-    assert "its own engine" in message
+    assert "before you add to the network" in message
 
 
 def test_write_clu_level_aliases_match_and_announce_themselves(tmp_path):

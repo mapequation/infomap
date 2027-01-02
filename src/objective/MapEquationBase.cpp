@@ -8,11 +8,25 @@
  ******************************************************************************/
 
 #include "MapEquationBase.h"
+#include "../config/Config.h"
+#include "../utils/convert.h"
 
+#include <cstddef>
 #include <numeric>
+#include <ostream>
 #include <vector>
 
 namespace infomap {
+
+void MapEquationBase::print(std::ostream& out) const
+{
+  out << getIndexCodelength() << " + " << getModuleCodelength() << " = " << text::toPrecision(getCodelength());
+}
+
+void MapEquationBase::init(const Config& config)
+{
+  recordedTeleportation = m_usesTeleportFlow = config.recordedTeleportation;
+}
 
 void MapEquationBase::useModulesAsNodes(InfoNode& root)
 {

@@ -7,7 +7,6 @@
 ^cran-comments\.md$
 ^CRAN-RELEASE$
 ^src/Makevars\.in$
-^src/Makevars\.win\.in$
 ^src/symbols\.rds$
 ^configure\.win$
 ^bootstrap\.R$

@@ -1,9 +1,13 @@
+#include "Infomap.h"
 #include "TestUtils.h"
 #include "config/Config.h"
 #include "utils/InfomapError.h"
 
 #include <cmath>
+#include <cstddef>
+#include <cstdio>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 

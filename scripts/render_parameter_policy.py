@@ -15,8 +15,6 @@ Usage:  python scripts/render_parameter_policy.py [--binary ./Infomap]
 from __future__ import annotations
 
 import argparse
-import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -25,25 +23,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from parameter_catalog import (
     GROUPS,
     ParameterCatalog,
+    load_catalog,
     resolve_policy_decision,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-OVERRIDES_PATH = REPO_ROOT / "interfaces" / "parameters" / "overrides.json"
 
 SURFACE_LABELS = {"cli": "CLI", "python": "Python", "r": "R", "ts": "JS"}
-
-
-def load_catalog(binary: str) -> ParameterCatalog:
-    output = subprocess.run(
-        [binary, "--print-json-parameters"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    parameters = json.loads(output)["parameters"]
-    overrides = json.loads(OVERRIDES_PATH.read_text(encoding="utf-8"))
-    return ParameterCatalog(parameters, overrides)
 
 
 def format_action(decision: dict[str, str]) -> str:
@@ -157,7 +143,7 @@ def render(catalog: ParameterCatalog) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", default=str(REPO_ROOT / "Infomap"))
+    parser.add_argument("--binary", type=Path, default=REPO_ROOT / "Infomap")
     args = parser.parse_args()
     print(render(load_catalog(args.binary)))
 

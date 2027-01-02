@@ -11,6 +11,7 @@
 #define MODULESPLIT_H_
 
 #include "HierarchyPartition.h"
+#include "LeafPartition.h"
 #include "ModulePieces.h"
 #include "PieceMover.h"
 #include "../../core/IdVector.h"

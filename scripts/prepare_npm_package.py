@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
+"""Add the files that Rollup does not write to the staged npm package."""
 
-import argparse
 import json
 import shutil
 from pathlib import Path
+
+OUTPUT_DIR = Path("dist/npm/package")
 
 KEEP_PACKAGE_FIELDS = [
     "name",
@@ -30,49 +32,28 @@ KEEP_PACKAGE_FIELDS = [
     "peerDependenciesMeta",
 ]
 
-
-def copy_file(source, target_dir, target_name=None):
-    source_path = Path(source)
-    target_path = Path(target_dir) / (target_name or source_path.name)
-    shutil.copy2(source_path, target_path)
+FILES = [
+    "interfaces/js/README.md",
+    "README.rst",
+    "LICENSE_GPLv3.txt",
+    "build/js/infomap.node.mjs",
+    "build/js/infomap.cli.mjs",
+]
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--source-package", default="package.json")
-    parser.add_argument("--readme", default="interfaces/js/README.md")
-    parser.add_argument("--readme-rst", default="README.rst")
-    parser.add_argument("--license", default="LICENSE_GPLv3.txt")
-    parser.add_argument(
-        "--node-module",
-        help="Emscripten Node library artifact to stage (infomap.node.mjs).",
-    )
-    parser.add_argument(
-        "--cli-module",
-        help="Emscripten Node bin artifact to stage (infomap.cli.mjs).",
-    )
-    parser.add_argument("--output-dir", default="dist/npm/package")
-    args = parser.parse_args()
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    output_dir = Path(args.output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    source_package = json.loads(Path(args.source_package).read_text(encoding="utf-8"))
+    source_package = json.loads(Path("package.json").read_text(encoding="utf-8"))
     staged_package = {
         key: source_package[key] for key in KEEP_PACKAGE_FIELDS if key in source_package
     }
-    (output_dir / "package.json").write_text(
+    (OUTPUT_DIR / "package.json").write_text(
         json.dumps(staged_package, indent=2) + "\n", encoding="utf-8"
     )
 
-    copy_file(args.readme, output_dir, "README.md")
-    copy_file(args.readme_rst, output_dir, "README.rst")
-    copy_file(args.license, output_dir, "LICENSE_GPLv3.txt")
-
-    if args.node_module:
-        copy_file(args.node_module, output_dir)
-    if args.cli_module:
-        copy_file(args.cli_module, output_dir)
+    for path in FILES:
+        shutil.copy2(path, OUTPUT_DIR)
 
 
 if __name__ == "__main__":

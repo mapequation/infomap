@@ -1,6 +1,9 @@
+#include "Infomap.h"
 #include "TestUtils.h"
+#include "core/LeafIds.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <map>
 #include <random>
 #include <set>
