@@ -27,9 +27,9 @@ not in this file.
 - `interfaces/js/`: JavaScript package sources and TypeScript sources
 - `interfaces/swig/`: SWIG interface files shared by Python and R bindings
 - `test/`: C++ doctest suites (`test/cpp/`), Python regression tests (`test/python/`), native benchmarks (`test/bench/`), and shared fixtures
-- `examples/cpp/minimal/`: C++ programs that use the static library, run by `make test-cpp-examples`
 - `examples/python/`: executable Python examples used by `make test-python`
 - `examples/R/`: executable R examples used by `make test-r-examples`
+- `examples/cpp/minimal/`: C++ programs that use the static library, run by `make test-cpp-examples`
 - `.github/workflows/`: CI, release, and packaging workflows
 
 ## Source Of Truth
