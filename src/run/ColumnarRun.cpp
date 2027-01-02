@@ -19,7 +19,6 @@
 #include "../utils/Console.h"
 
 #include <algorithm>
-#include <utility>
 
 namespace infomap {
 

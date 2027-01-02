@@ -8,10 +8,12 @@
  ******************************************************************************/
 
 #include "RegroupLadder.h"
+#include "ColumnarMoveLoop.h"
 #include "ColumnarProblem.h"
 #include "ColumnarTwoLevel.h"
 #include "../../core/columnar/ColumnarBoundaryFlow.h"
 #include "../../core/columnar/ColumnarIds.h"
+#include "../../core/IdVector.h"
 
 #include <algorithm>
 #include <numeric>

@@ -11,6 +11,7 @@
 #include "ColumnarProblem.h"
 #include "../../core/columnar/ColumnarIds.h"
 
+#include <cstddef>
 #include <numeric>
 
 namespace infomap {

@@ -1,4 +1,5 @@
 #include "TestUtils.h"
+#include "core/IdVector.h"
 #include "objective/columnar/ColumnarMapEquation.h"
 #include "objective/columnar/MemCorrection.h"
 #include "objective/columnar/MetaCorrection.h"

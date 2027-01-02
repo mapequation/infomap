@@ -14,6 +14,8 @@
 #include "UnitMover.h"
 #include "../../core/columnar/ColumnarLevel.h"
 
+#include <limits>
+
 namespace infomap {
 
 class ColumnarProblem;

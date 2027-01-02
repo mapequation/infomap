@@ -15,6 +15,7 @@
 #include "ModulePartition.h"
 #include "../../core/columnar/ColumnarLevel.h"
 #include "../../core/IdVector.h"
+#include "../../objective/columnar/ColumnarCorrection.h"
 
 #include <utility>
 

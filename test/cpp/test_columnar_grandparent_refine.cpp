@@ -1,9 +1,17 @@
 #include "TestUtils.h"
+#include "core/columnar/ColumnarBoundaryFlow.h"
+#include "core/columnar/ColumnarLevel.h"
+#include "core/columnar/ColumnarStack.h"
+#include "core/IdVector.h"
+#include "objective/columnar/StackCodelength.h"
 #include "search/columnar/ColumnarProblem.h"
+#include "search/columnar/HierarchyPartition.h"
 #include "search/columnar/LayerRefinement.h"
+#include "search/columnar/LeafPartition.h"
 #include "search/columnar/StackScorer.h"
 
 #include <cmath>
+#include <cstddef>
 #include <tuple>
 #include <vector>
 

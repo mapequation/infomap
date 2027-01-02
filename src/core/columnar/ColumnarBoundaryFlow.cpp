@@ -9,6 +9,7 @@
 
 #include "ColumnarBoundaryFlow.h"
 #include "ColumnarIds.h"
+#include "../../utils/Range.h"
 
 #include <algorithm>
 #include <cassert>

@@ -1,10 +1,10 @@
+#include "Infomap.h"
 #include "TestUtils.h"
-#include "objective/columnar/NonRedundantTerms.h"
 #include "config/Config.h"
 
 #include <cmath>
-#include <cstdio>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <vector>
 

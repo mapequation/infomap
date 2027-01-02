@@ -15,6 +15,7 @@
 #include "../../objective/columnar/StackCodelength.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace infomap {
