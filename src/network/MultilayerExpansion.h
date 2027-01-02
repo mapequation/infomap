@@ -56,6 +56,32 @@ bool expandAlike(const Config& a, const Config& b);
 constexpr double minExpandedWeight = 1e-16;
 
 /**
+ * What the links from a state node weigh when it relaxes: its links in its own layer
+ * relax + intra times their weight, and those of its physical node in other layers relax times it.
+ *
+ * Divided by their sum, the weights are the step probabilities. That sum is the out-weight that the
+ * node has in its own layer, since teleportation lands on a node by its weight there (De Domenico
+ * et al. 2015, eq. 4). Undirected links then give the nodes a flow in proportion to their weight,
+ * whatever the teleportation probability.
+ *
+ * A node without links out in its own layer always relaxes. No teleportation is to land on it, but
+ * the walk needs its links to go on, so they weigh next to nothing.
+ */
+struct RelaxedWeights {
+  double relax;
+  double intra;
+  double minWeight; // The expansion drops a link with a step probability below minExpandedWeight
+
+  RelaxedWeights(double relaxRate, double outWeightInLayer, double outWeightInAllLayers)
+  {
+    const double sum = outWeightInLayer > 0.0 ? outWeightInLayer : 1e-12 * outWeightInAllLayers;
+    relax = relaxRate * sum / outWeightInAllLayers;
+    intra = outWeightInLayer > 0.0 ? 1.0 - relaxRate : 0.0;
+    minWeight = minExpandedWeight * sum;
+  }
+};
+
+/**
  * Turns a multilayer network into a state network, with one state node for each physical
  * node in each layer.
  *

@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,"Multilayer networks without given links between the layers, except with --multilayer-relax-by-jsd, --regularized or --to-nodes",,codelength partition levels flow,"The walker teleported to all state nodes alike, not by the weight of the links that each has in its layer (De Domenico et al. 2015, eq. 4), and undirected flow depended on --teleportation-probability. On 22 real networks, 4 to 29 % of the flow moves (median 12 %), and 18 get fewer modules.",,1801

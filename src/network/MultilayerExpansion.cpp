@@ -214,7 +214,7 @@ void MultilayerExpansion::relaxStateNode(const Layer& layer, unsigned int node)
   if (sumOutWeight <= 0)
     return;
 
-  const double relaxRate = m_config.multilayerRelaxRate;
+  const RelaxedWeights weights(m_config.multilayerRelaxRate, layer.links->outWeight(node), sumOutWeight);
   for (const auto& target : m_layers) {
     if (!m_limits.allow(layer.id, target.id))
       continue;
@@ -223,8 +223,8 @@ void MultilayerExpansion::relaxStateNode(const Layer& layer, unsigned int node)
     if (m_config.multilayerRelaxToSelf && !isOwnLayer) {
       // One link to the same physical node, with all the weight that would otherwise be
       // spread over the links the node has in that layer
-      const double weight = relaxRate * outWeightOf(*target.links, physId) / sumOutWeight;
-      if (weight >= minExpandedWeight)
+      const double weight = weights.relax * outWeightOf(*target.links, physId);
+      if (weight >= weights.minWeight)
         addLink(sourceState, m_network.addMultilayerNode({ target.id, physId }), weight);
       continue;
     }
@@ -232,13 +232,11 @@ void MultilayerExpansion::relaxStateNode(const Layer& layer, unsigned int node)
     const OutLinks outLinks = outLinksOf(*target.links, physId);
     if (outLinks.empty())
       continue;
-    double scale = relaxRate / sumOutWeight;
-    if (isOwnLayer)
-      scale += (1.0 - relaxRate) / layer.links->outWeight(node); // not zero, as there are out-links
+    const double scale = isOwnLayer ? weights.relax + weights.intra : weights.relax;
     for (const auto e : outLinks.positions) {
       const unsigned int targetState = m_network.addMultilayerNode({ target.id, outLinks.targetId(e) });
       const double weight = scale * outLinks.weight(e);
-      if (weight >= minExpandedWeight)
+      if (weight >= weights.minWeight)
         addLink(sourceState, targetState, weight);
     }
   }
