@@ -119,7 +119,7 @@ def test_writer_effective_set_matches_catalog_inertness():
     args_only_flags = {
         "--" + name.replace("_", "-")
         for name, spec in _ADVANCED_TIER_KWARGS.items()
-        if spec[2] == "args-only"
+        if spec.action == "args-only"
     }
     expected = {
         snake_name(flag)

@@ -6,6 +6,7 @@ invariants.
 """
 
 import inspect
+import re
 from pathlib import Path
 
 import pytest
@@ -72,59 +73,27 @@ def test_generated_signatures_are_annotated():
     assert run_signature.parameters["num_trials"].annotation is int
 
 
-def test_docstring_deprecation_follows_the_signature_tier():
+def test_docstrings_describe_the_common_options_and_point_to_options():
     from infomap import Infomap
 
-    # The full per-option reference lives once, on Infomap.__init__; Infomap.run
-    # documents only its run-specific params and points back here rather than
-    # duplicating the ~500-line listing on both signatures.
-    doc = Infomap.__init__.__doc__
+    # Options has the reference of every option. The signature describes only the
+    # options that stay on it in 3.0, and says that the others leave.
+    doc = inspect.getdoc(Infomap.__init__)
     assert doc is not None
-    # Both advanced-tier directives are present: kept keywords relocate to
-    # Options (versionchanged), removed/args-only keywords leave the API
-    # (deprecated). See _advanced_tier_directive in the generator.
-    assert ".. versionchanged:: 2.15" in doc
+    described = re.findall(r"^(\w+) : ", doc, re.MULTILINE)
+    assert described == [
+        "args",
+        "options",
+        "two_level",
+        "directed",
+        "markov_time",
+        "seed",
+        "num_trials",
+    ]
     assert ".. deprecated:: 2.15" in doc
-    # Common-tier parameters (#738) carry neither directive: none may appear
-    # between a common param's entry and the next parameter entry.
-    for common, following in [
-        ("seed : ", "num_trials : "),
-        ("num_trials : ", "core_loop_limit : "),
-        ("two_level : ", "flow_model : "),
-        ("directed : ", "recorded_teleportation : "),
-        ("markov_time : ", "variable_markov_time : "),
-    ]:
-        start = doc.index(common)
-        end = doc.index(following, start)
-        segment = doc[start:end]
-        assert ".. deprecated::" not in segment, common
-        assert ".. versionchanged::" not in segment, common
-    # A kept advanced param relocates to Options: versionchanged, NOT
-    # deprecated (marking a permanent tuning knob deprecated misleads).
-    start = doc.index("regularized : ")
-    segment = doc[start : doc.index("regularization_strength : ", start)]
-    assert ".. versionchanged:: 2.15" in segment
-    assert ".. deprecated::" not in segment
-    # An option that is younger than the migration says when it was added.
-    for added, following in [
-        ("non_redundant : ", "seed : "),
-        ("columnar : ", "inner_parallelization : "),
-    ]:
-        start = doc.index(added)
-        segment = doc[start : doc.index(following, start)]
-        assert ".. versionadded:: 2.17" in segment, added
-        assert ".. versionchanged::" not in segment, added
-    # A removed keyword truly leaves the API: deprecated.
-    start = doc.index("silent : ")
-    assert ".. deprecated:: 2.15" in doc[start : doc.index("pretty : ", start)]
-    # Output-artifact params are args-only: deprecated + the inertness note.
-    start = doc.index("output : ")
-    end = doc.index("hide_bipartite_nodes : ", start)
-    assert "Has no effect in the Python API" in doc[start:end]
+    assert ":class:`Options`" in doc
 
-    # Infomap.run does NOT duplicate that reference: it points back to Infomap /
-    # Options for the per-option docs and carries none of the per-param
-    # directives itself.
+    # Infomap.run points back to both, and has no directive of its own.
     assert Infomap.run.__doc__ is not None
     run_doc = " ".join(Infomap.run.__doc__.split())  # collapse wrap for phrase checks
     assert ":class:`Infomap`" in run_doc

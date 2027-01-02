@@ -8,8 +8,10 @@
  ******************************************************************************/
 
 #include "LayerLinks.h"
+#include "../utils/Range.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <numeric>
 
 namespace infomap {

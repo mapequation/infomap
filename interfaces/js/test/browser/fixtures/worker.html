@@ -45,6 +45,21 @@
             throw new Error("--out-name with extra whitespace lost the output");
           }
 
+          // An input file with the name of an output is not read back as one, and a
+          // file can be in a directory.
+          const scored = await infomap.runAsync({
+            network: "#source target\n1 2\n2 1\n2 3\n3 2\n",
+            args: "--cluster-data network.clu --meta-data data/meta.clu --tree --silent",
+            files: {
+              "network.clu": "1 1\n2 1\n3 2\n",
+              "data/meta.clu": "1 1\n2 1\n3 2\n"
+            }
+          });
+
+          if (!scored.tree || "clu" in scored) {
+            throw new Error("the outputs are mixed up with the input files");
+          }
+
           result.textContent = `${output.tree}\n${output.clu}`;
           status.textContent = "ok";
         } catch (error) {

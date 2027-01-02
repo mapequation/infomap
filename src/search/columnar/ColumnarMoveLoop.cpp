@@ -10,7 +10,8 @@
 #include "ColumnarMoveLoop.h"
 #include "ColumnarProblem.h"
 #include "LeafPartition.h"
-#include "../../objective/ColumnarMapEquation.h"
+#include "../../core/columnar/ColumnarBoundaryFlow.h"
+#include "../../objective/columnar/ColumnarMapEquation.h"
 #include "../../utils/FaultInjection.h"
 #include "../../utils/infomath.h"
 

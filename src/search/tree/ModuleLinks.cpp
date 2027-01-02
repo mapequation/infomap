@@ -8,6 +8,8 @@
  ******************************************************************************/
 
 #include "ModuleLinks.h"
+#include "../../core/EdgeScratch.h"
+#include "../../core/InfoEdge.h"
 #include "../PartitionTree.h"
 #include "../../utils/Range.h"
 #include "../../utils/VectorMap.h"

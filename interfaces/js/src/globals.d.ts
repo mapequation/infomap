@@ -8,14 +8,14 @@ declare module "*.worker.js" {
 // inlined (SINGLE_FILE), main() is driven via callMain, and FS is the in-memory
 // filesystem used to stage networks and read results for the library build.
 interface InfomapEmscriptenFS {
-  mkdir(path: string): void;
+  mkdirTree(path: string): void;
   writeFile(
     path: string,
     data: string | ArrayBufferView,
     options?: { canOwn?: boolean },
   ): void;
   readFile(path: string, options: { encoding: "utf8" }): string;
-  readdir(path: string): string[];
+  analyzePath(path: string): { exists: boolean };
 }
 
 interface InfomapEmscriptenModule {

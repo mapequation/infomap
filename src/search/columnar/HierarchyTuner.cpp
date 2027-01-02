@@ -8,13 +8,16 @@
  ******************************************************************************/
 
 #include "HierarchyTuner.h"
+#include "ColumnarMoveLoop.h"
 #include "ColumnarProblem.h"
 #include "ColumnarTwoLevel.h"
 #include "LeafModuleMerge.h"
+#include "LeafPartition.h"
 #include "ModulePieces.h"
 #include "StackScorer.h"
 #include "UnitMover.h"
-#include "../../core/ColumnarIds.h"
+#include "../../core/columnar/ColumnarIds.h"
+#include "../../core/IdVector.h"
 
 #include <utility>
 

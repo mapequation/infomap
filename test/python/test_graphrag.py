@@ -562,19 +562,20 @@ def test_write_graphrag_communities_accepts_a_result(tmp_path):
     assert len(from_result) == len(from_instance) == im.num_nodes
 
 
-def test_write_graphrag_communities_rejects_a_stale_result(tmp_path):
-    from infomap import Infomap, StaleResultError
+def test_write_graphrag_communities_reads_the_result_it_is_given(tmp_path):
+    from infomap import Infomap
     from infomap.graphrag import read_graphrag, write_graphrag_communities
 
     entities_path, relationships_path = _write_graphrag_fixture(tmp_path)
     graph = read_graphrag(entities_path, relationships_path)
     im = Infomap(seed=123, num_trials=1)
     _add_graphrag_links(im, graph)
-    stale = im.run()
-    im.run()  # rebuilds the tree; `stale` is now stale
+    first = im.run()
+    before, _ = write_graphrag_communities(first, graph=graph, output=tmp_path / "a")
+    im.run(no_infomap=True)
 
-    with pytest.raises(StaleResultError):
-        write_graphrag_communities(stale, graph=graph, output=tmp_path / "stale")
+    after, _ = write_graphrag_communities(first, graph=graph, output=tmp_path / "b")
+    assert after.equals(before)
 
 
 def test_run_graphrag_communities_silent_is_deprecated(tmp_path):

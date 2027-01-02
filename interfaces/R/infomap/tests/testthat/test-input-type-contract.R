@@ -291,6 +291,27 @@ test_that("a node weight that is a factor or complex is refused", {
   }
 })
 
+test_that("a negative, missing or infinite node weight is refused", {
+  for (bad in list(-1, -0.05, NA, NaN, Inf)) {
+    im <- contract_infomap()
+    expect_error(
+      im$add_node(1, teleportation_weight = bad),
+      "Node weight must be finite and non-negative",
+      info = format(bad)
+    )
+    expect_error(
+      im$add_state_node(2, 1, teleportation_weight = bad),
+      "Node weight must be finite and non-negative",
+      info = format(bad)
+    )
+    expect_error(
+      im$add_nodes(list(c(3, "c", bad))),
+      "Node weight must be finite and non-negative",
+      info = format(bad)
+    )
+  }
+})
+
 test_that("igraph edge weights of any type are the same weights, or refused", {
   skip_if_not_installed("igraph")
   graph_with <- function(weight) {

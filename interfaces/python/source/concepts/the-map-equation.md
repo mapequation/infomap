@@ -195,14 +195,10 @@ module because naming it shortens the overall code.
 
 ## API pointers
 
-The codelength metrics this chapter defines all live on
-{class}`~infomap.Result`: {attr}`~infomap.Result.codelength`,
-{attr}`~infomap.Result.one_level_codelength`,
-{attr}`~infomap.Result.relative_codelength_savings`, plus
-{attr}`~infomap.Result.num_top_modules` and {meth}`~infomap.Result.modules`;
-see {doc}`/working-with-infomap/results-and-iteration`. {func}`infomap.run`
-takes `two_level=True` for a flat partition, and steers the module count softly
-with `preferred_number_of_modules` (carried via {class}`~infomap.Options`).
+{func}`infomap.run`, {attr}`infomap.Result.codelength`,
+{attr}`infomap.Result.one_level_codelength`,
+{attr}`infomap.Result.relative_codelength_savings`,
+{attr}`infomap.Result.num_top_modules`, and {meth}`infomap.Result.modules`.
 
 ## Going deeper
 

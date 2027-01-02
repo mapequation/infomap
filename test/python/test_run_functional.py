@@ -10,14 +10,13 @@ honours the same run-generation guard as the ``Infomap``-backed one.
 from __future__ import annotations
 
 import sys
-import warnings
 
 import infomap
 import networkx as nx
 import pytest
 from infomap import Infomap, Network
 from infomap._options import LEGACY_SURFACE_WARNING
-from infomap.result import Result, _StaleResultError
+from infomap.result import Result
 
 pytestmark = pytest.mark.fast
 
@@ -130,41 +129,31 @@ def test_network_run_is_silent_by_default(capfd):
     assert _engine_log(capfd) == ""
 
 
-def test_network_run_silent_false_warns():
-    # A Network engine is constructed silent for its whole lifetime (a flag
-    # cannot be switched off per run), so an explicit silent=False warns
-    # instead of being silently ignored. Each fresh Network warns once (the
-    # advisory is once-per-instance, see the guard below), whether run via
-    # net.run() or the functional infomap.run().
-    with pytest.warns(UserWarning, match="silent for its whole lifetime"):
-        Network().add_links(_LINKS).run(
-            options={"silent": False, "num_trials": 1, "seed": 1}
-        )
-
-    with pytest.warns(UserWarning, match="silent for its whole lifetime"):
-        infomap.run(
-            Network().add_links(_LINKS),
-            options={"silent": False, "num_trials": 1, "seed": 1},
-        )
-
-
-def test_network_silent_advisory_warns_once_per_instance():
-    # The silent-for-life advisory is guarded once per Network so a run loop
-    # (e.g. a sweep) does not repeat it every call and train the user to ignore
-    # warnings -- matching the Infomap path's once-per-instance guard.
+def test_network_run_silent_false_prints_engine_log(capfd):
     net = Network().add_links(_LINKS)
-    with pytest.warns(UserWarning, match="silent for its whole lifetime"):
-        net.run(options={"silent": False, "num_trials": 1, "seed": 1})
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")  # any further *advisory* fails the test
-        # The legacy tier is a different contract: silent is a field the 3.0
-        # policy removes, so typing it on every call is announced on every call
-        # (deduplicated per call site by the warnings module under default
-        # filters, like any DeprecationWarning). That tier is asserted in
-        # test_deprecations.py; here it is out of scope, and the class is its
-        # own subclass precisely so it can be named alone (#915).
-        warnings.simplefilter("ignore", LEGACY_SURFACE_WARNING)
-        net.run(options={"silent": False, "num_trials": 1, "seed": 1})
+    assert _engine_log(capfd) == ""
+    net.run(options={"silent": False, "num_trials": 1, "seed": 1})
+    assert _engine_log(capfd) != ""
+    net.run(options={"num_trials": 1, "seed": 1})
+    assert _engine_log(capfd) == ""
+    infomap.run(net, options={"silent": False, "num_trials": 1, "seed": 1})
+    assert _engine_log(capfd) != ""
+
+
+def test_run_can_turn_the_log_on_and_off(capfd):
+    quiet, loud = Infomap(), Infomap(options={"silent": False})
+    for im in (quiet, loud):
+        im.add_links(_LINKS)
+    _engine_log(capfd)
+
+    loud.run(silent=True)
+    quiet.run()
+    assert _engine_log(capfd) == ""
+
+    quiet.run(options=infomap.Options(silent=False))
+    assert _engine_log(capfd) != ""
+    loud.run(options=infomap.Options(seed=1))
+    assert _engine_log(capfd) != ""
 
 
 def test_run_networkx_matches_oo():
@@ -361,7 +350,7 @@ def test_to_networkx_directed_flow_model_exports_digraph():
     assert not isinstance(infomap.to_networkx(undirected), nx.DiGraph)
 
 
-def test_network_result_generation_guard_after_rerun():
+def test_network_result_answers_after_rerun():
     net = Network()
     net.add_links(_LINKS)
     result = net.run(options=_SETTINGS)
@@ -373,13 +362,9 @@ def test_network_result_generation_guard_after_rerun():
     codelength_before = result.codelength
     net.run(options={"silent": True, "seed": 1})
 
-    # Eager scalars captured at run() time remain valid on the stale Result,
-    # and so does its partition.
     assert result.codelength == codelength_before
     assert list(result.nodes()) == nodes_before
-    # A walk over the engine from the stale Result now raises.
-    with pytest.raises(_StaleResultError):
-        list(result.tree())
+    assert sum(1 for node in result.tree() if node.is_leaf) == result.num_nodes
 
 
 def test_run_edge_index_matches_oo():

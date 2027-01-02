@@ -1,3 +1,4 @@
+import type { Job } from "../../src/job";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 const postMessage = vi.fn();
@@ -32,6 +33,15 @@ describe("Infomap", () => {
       .workers[id];
   }
 
+  // The job the last run was given, and the names its outputs are read under
+  function lastJob(): Job {
+    return postMessage.mock.lastCall?.[0];
+  }
+
+  function treePath() {
+    return lastJob().outputs.find(({ key }) => key === "tree")?.path;
+  }
+
   test("converts progress events from worker data output", () => {
     const progress = vi.fn();
     const infomap = new Infomap().on("progress", progress);
@@ -54,14 +64,8 @@ describe("Infomap", () => {
     // missed it, fell back to the network basename, and then every read of the engine's
     // output landed on a file that was never written (#903).
     const infomap = new Infomap();
-    const id = infomap.run({
-      network: "1 2\n",
-      args: "--out-name  mynet -o tree",
-    });
-
-    expect(getWorker(infomap, id).postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ outName: "mynet" }),
-    );
+    infomap.run({ network: "1 2\n", args: "--out-name  mynet -o tree" });
+    expect(treePath()).toBe("/work/mynet.tree");
   });
 
   test("names the input by the last part of a path, as the Node.js run() does", () => {
@@ -74,10 +78,8 @@ describe("Infomap", () => {
     ]) {
       infomap.run({ network: "1 2\n", filename });
 
-      expect(postMessage.mock.lastCall?.[0]).toMatchObject({
-        filename: inputName,
-        outName: "network",
-      });
+      expect(lastJob().argv[0]).toBe(`/work/input/${inputName}`);
+      expect(treePath()).toBe("/work/network.tree");
     }
   });
 
@@ -87,36 +89,27 @@ describe("Infomap", () => {
     // now a loud "no output files found" instead of a silent empty result, on a
     // perfectly valid command line (#903).
     const infomap = new Infomap();
-    const id = infomap.run({
+    infomap.run({
       network: "1 2\n",
       args: "--out-name first -o tree --out-name second",
     });
-
-    expect(getWorker(infomap, id).postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ outName: "second" }),
-    );
+    expect(treePath()).toBe("/work/second.tree");
   });
 
   test("reads a quoted out name with a blank as one argument", () => {
     const infomap = new Infomap();
-    const fromString = infomap.run({
-      network: "1 2\n",
-      args: '--out-name "my run" -o tree',
-    });
-    const fromObject = infomap.run({
-      network: "1 2\n",
-      args: { outName: "my run", output: "tree" },
-    });
-
-    for (const id of [fromString, fromObject]) {
-      expect(getWorker(infomap, id).postMessage).toHaveBeenCalledWith(
-        expect.objectContaining({
-          outName: "my run",
-          arguments: ["--out-name", "my run", "--output", "tree"].map((arg) =>
-            arg === "--output" && id === fromString ? "-o" : arg,
-          ),
-        }),
-      );
+    for (const [args, output] of [
+      ['--out-name "my run" -o tree', "-o"],
+      [{ outName: "my run", output: "tree" }, "--output"],
+    ] as const) {
+      infomap.run({ network: "1 2\n", args });
+      expect(treePath()).toBe("/work/my run.tree");
+      expect(lastJob().argv.slice(2)).toEqual([
+        "--out-name",
+        "my run",
+        output,
+        "tree",
+      ]);
     }
   });
 
@@ -125,23 +118,12 @@ describe("Infomap", () => {
     // Arguments object starts with a space and the out name may be followed by a run
     // of whitespace, so splitting on a single space produced them (#903).
     const infomap = new Infomap();
-    const fromObject = infomap.run({
-      network: "1 2\n",
-      args: { twoLevel: true, silent: true },
-    });
-    const fromString = infomap.run({
-      network: "1 2\n",
-      args: "--out-name  mynet  -o tree",
-    });
-
-    for (const id of [fromObject, fromString]) {
-      const [[message]] = (
-        getWorker(infomap, id).postMessage as unknown as {
-          mock: { calls: [{ arguments: string[] }][] };
-        }
-      ).mock.calls.slice(-1);
-      expect(message.arguments).not.toContain("");
-      expect(message.arguments.every((arg) => arg.length > 0)).toBe(true);
+    for (const args of [
+      { twoLevel: true, silent: true },
+      "--out-name  mynet  -o tree",
+    ]) {
+      infomap.run({ network: "1 2\n", args });
+      expect(lastJob().argv).not.toContain("");
     }
   });
 
@@ -151,30 +133,35 @@ describe("Infomap", () => {
     const files = Object.freeze({ "meta.clu": meta });
     infomap.run({ network: "1 2\n", args: "--meta-data meta.clu", files });
     expect(files["meta.clu"]).toBe(meta);
-    expect(postMessage.mock.lastCall?.[0].files["meta.clu"]).toContain("1 1");
+    expect(lastJob().files["meta.clu"]).toContain("1 1");
+  });
+
+  test("keeps the caller's files apart from the network and the outputs", () => {
+    const infomap = new Infomap();
+    const files = { "network.clu": "1 1\n" };
+    infomap.run({ network: "1 2\n", args: "-c network.clu", files });
+    expect(lastJob().files).toEqual({
+      "/work/input/network.net": "1 2\n",
+      "network.clu": "1 1\n",
+    });
+    expect(lastJob().outputs[0].path).toBe("/work/network.clu");
+    for (const name of ["/work/a.clu", "work/a.clu", "x/../work/input/a"]) {
+      expect(() =>
+        infomap.run({ network: "1 2\n", files: { [name]: "" } }),
+      ).toThrow("reserved /work directory");
+    }
   });
 
   test("tells the worker whether to expect output files", () => {
     const infomap = new Infomap();
-    const withFiles = infomap.run({ network: "1 2\n", args: "-o tree" });
-    expect(getWorker(infomap, withFiles).postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ expectsOutputFiles: true }),
-    );
-
-    const withoutFiles = infomap.run({
-      network: "1 2\n",
-      args: "--no-file-output",
-    });
-    expect(getWorker(infomap, withoutFiles).postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ expectsOutputFiles: false }),
-    );
-
-    // -0 is the short form. postMessage is shared by every mock worker, so read
-    // the last call rather than any call.
-    infomap.run({ network: "1 2\n", args: "-2 -0" });
-    expect(postMessage.mock.lastCall?.[0]).toMatchObject({
-      expectsOutputFiles: false,
-    });
+    for (const [args, expected] of [
+      ["-o tree", true],
+      ["--no-file-output", false],
+      ["-2 -0", false],
+    ] as const) {
+      infomap.run({ network: "1 2\n", args });
+      expect(lastJob().missingOutput !== undefined).toBe(expected);
+    }
   });
 
   test("converts pretty summary output to complete progress", () => {

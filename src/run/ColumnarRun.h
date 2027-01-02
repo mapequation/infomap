@@ -12,6 +12,7 @@
 
 #include "RunnerUpTrees.h"
 #include "SearchEngine.h"
+#include "../network/InitialPartition.h"
 #include "../search/columnar/ColumnarInput.h"
 #include "../search/columnar/ColumnarSearch.h"
 

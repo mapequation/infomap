@@ -10,13 +10,13 @@
 #ifndef PARTITION_TREE_H_
 #define PARTITION_TREE_H_
 
-#include "../config/Config.h"
 #include "../core/EdgeScratch.h"
+#include "../core/InfoEdge.h"
 #include "../core/InfoNode.h"
+#include "../core/LeafIds.h"
 #include "../core/ModuleTree.h"
 #include "../objective/MapEquationBase.h"
 
-#include <algorithm>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -27,6 +27,7 @@ class Network;
 struct NetworkFlow;
 struct LinkStatistics;
 struct ColumnarLevel;
+struct Config;
 
 /**
  * The partition of a network as a tree, with its codelength.
@@ -262,7 +263,7 @@ public:
 
   // The setting, but 0 when the objective has no term for the number of modules. The search must
   // not hold back for a preference that the codelength does not have.
-  unsigned int preferredNumberOfModules() const { return objective().hasParameters() ? m_config.preferredNumberOfModules : 0; }
+  unsigned int preferredNumberOfModules() const;
 
   // ===================================================
   // The network
@@ -279,7 +280,7 @@ public:
 
   // The scale of enter and exit flow. They are built from link flow scaled by the Markov time, so
   // their rounding grows with it, and so does the tolerance of every check on them.
-  double rateScale() const { return std::max(1.0, m_config.markovTime); }
+  double rateScale() const;
 
   bool flowSumsToOne() const noexcept { return m_flowSumsToOne; }
 

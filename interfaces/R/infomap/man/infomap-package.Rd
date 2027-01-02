@@ -8,14 +8,14 @@
 \description{
 Infomap decomposes a network into modules by optimally compressing a
 description of information flows on the network using the Map
-Equation. This package provides an idiomatic R6 facade over the
-SWIG-generated bindings.
+Equation.
 }
 \section{Main entry points}{
 
 \itemize{
 \item \code{\link[=cluster_infomap]{cluster_infomap()}} - one-call clustering for edge lists and igraph graphs.
-\item \code{\link[=Infomap]{Infomap()}} — the user-facing R6 class.
+\item \code{\link[=cluster_infomap_multilayer]{cluster_infomap_multilayer()}} - the same for multilayer networks.
+\item \code{\link[=Infomap]{Infomap()}} — the R6 class, for more control.
 \item \code{\link[=infomap_options]{infomap_options()}} — build a reusable options list.
 \item \code{\link[=as.data.frame.Infomap]{as.data.frame.Infomap()}} — tidy node-level data.frame.
 }

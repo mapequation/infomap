@@ -17,7 +17,7 @@
 #include "../config/Config.h"
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
-#include "../network/ClusterMap.h"
+#include "../network/InitialPartition.h"
 #include "../network/LinkStatistics.h"
 #include "../utils/Random.h"
 
@@ -29,6 +29,7 @@
 
 namespace infomap {
 
+class ClusterMap;
 class Network;
 struct NetworkFlow;
 class ColumnarStack;

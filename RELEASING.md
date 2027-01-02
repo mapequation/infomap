@@ -7,20 +7,11 @@ Public release deliverables are:
 
 - native CLI release assets
 - the `infomap` Python package
-- the `infomap` R package:
-  - source tarball: `infomap_X.Y.Z.tar.gz`
-  - macOS binaries: `infomap_X.Y.Z-rrelease-macos.tgz` and
-    `infomap_X.Y.Z-roldrel-macos.tgz`
-  - Windows binaries: `infomap_X.Y.Z-rrelease-windows.zip` and
-    `infomap_X.Y.Z-roldrel-windows.zip`
+- the `infomap` R package, as source and as macOS and Windows binaries
 - the `@mapequation/infomap` npm package
 - multi-arch Docker images published to GHCR for `linux/amd64` and
   `linux/arm64`
 - the Python documentation site, built from `interfaces/python/source/`
-  and `README.rst` and deployed to GitHub Pages
-
-Internal-supported packages and secondary Docker images are outside the default
-public release flow unless a maintainer explicitly widens the release scope.
 
 ## One-time repository setup
 
@@ -77,9 +68,7 @@ Configure these integrations before the first release:
    - `CITATION.cff` (`version`) — citation metadata
 
    Also confirm `CHANGELOG.md` contains only entries new since the last
-   `vX.Y.Z` tag. If a version field did not move, the issue is in
-   `release-please-config.json` `extra-files`, not in the PR.
-
+   `vX.Y.Z` tag.
    If `result-changes/` has files, merge a small `docs:` PR before you merge
    the release PR. In it, compare the codelengths with the last release over
    some networks and seeds, put the numbers in `result-changes/search.csv`,
@@ -91,9 +80,6 @@ Configure these integrations before the first release:
    The R package is not a separate Release Please component. Release Please
    bumps its committed `DESCRIPTION` version as a generic `extra-files` entry so
    release artifacts and repository metadata stay aligned.
-   `scripts/stage_r_package.py` also resyncs the staged `DESCRIPTION` from
-   `_version.py` whenever `make build-r` or the r-universe `configure` script
-   runs.
 
    Before you merge, run `make bench-correctness` on the release PR's branch.
    It runs a debug build over the benchmark networks and re-scores every
@@ -133,9 +119,6 @@ Configure these integrations before the first release:
      (`infomap-python-docs`), and the mapequation.org website
      (`mapequation.github.io`)
 
-   The R package is also continuously published by r-universe from
-   `master`; the release workflow does not push to r-universe directly.
-
    `workflow_dispatch` for `.github/workflows/release.yml` rebuilds and
    republishes an existing tag. Use it only after you confirm that the target
    version does not already exist on a registry that rejects duplicate
@@ -167,13 +150,10 @@ compile-time gate.
 
 ## R Package Publishing
 
-GitHub Releases ship the R source tarball plus macOS and Windows binaries.
-Linux users install the source tarball or use r-universe. The release workflow
-does not attach Linux R binaries. Unlike the conventional macOS and Windows
-binary channels, `R CMD INSTALL --build` produces Linux artifacts tied to the
-runner's specific R and glibc environment.
-
-The R release filenames are intentionally unique across R versions:
+GitHub Releases ship the R source tarball plus macOS and Windows binaries, with
+a filename of its own for each R version. There is no Linux binary, because
+`R CMD INSTALL --build` ties it to the R and glibc of the runner. Linux users
+install the source tarball or use r-universe.
 
 | Asset | Filename |
 | ----- | -------- |
@@ -184,7 +164,7 @@ The R release filenames are intentionally unique across R versions:
 | Windows, R oldrel | `infomap_X.Y.Z-roldrel-windows.zip` |
 
 r-universe is continuous off `master` and usually publishes within minutes of
-a merged commit. It is separate from the tag-driven GitHub Release flow:
+a merged commit. The release workflow does not push to it:
 
 - Registry source of truth:
   `https://github.com/mapequation/mapequation.r-universe.dev`
@@ -220,22 +200,9 @@ If the proposed bump does not match the commit log
 A deprecated method, property, class, or keyword carries a
 `.. deprecated:: <version>` note in its docstring, keeps working, and returns
 the same values as its non-deprecated replacement. How loudly it warns at
-runtime depends on how the caller reaches it — three tiers, all pinned by
-`test/python/test_deprecations.py` (plus `test/python/test_wrapper_args.py`
+runtime depends on how the caller reaches it. There are three tiers, all pinned
+by `test/python/test_deprecations.py` (plus `test/python/test_wrapper_args.py`
 for the parameters):
-
-The two runtime classes are named once each, as `LEGACY_SURFACE_WARNING` and
-`TYPED_PARAMETER_WARNING` in `interfaces/python/src/infomap/_options.py` (generated
-from `scripts/generate_binding_options.py`). Change them there, not at the call
-sites, and keep them ordered by volume.
-
-Each is a dedicated subclass (`LegacySurfaceWarning(DeprecationWarning)`,
-`TypedParameterWarning(FutureWarning)`), not the built-in class itself. Filters
-match by class hierarchy, so every `-W` spelling on the base class still catches
-them; naming the tier silences that tier alone. That is what the suite does —
-`ignore::infomap._options.LEGACY_SURFACE_WARNING` where a test exercises the
-legacy surface on purpose, rather than `ignore::DeprecationWarning`, which would
-also hide the warnings a test is there to catch.
 
 - **`LEGACY_SURFACE_WARNING`, a `DeprecationWarning`** — the legacy stateful
   surface: the `Result` accessors mirrored on `Infomap` (`get_modules`,
@@ -254,35 +221,36 @@ also hide the warnings a test is there to catch.
   `print_config_fingerprint`) when one is set on `Options` itself — those leave
   `Options` too, so the object the migration points at has to say so. Shown in
   `__main__` under PEP 565, so `python analysis.py` sees it while a library that
-  merely imports Infomap does not. This tier was `PendingDeprecationWarning`
-  until #915: CPython's default filters ignore that class outright, so the
-  removal window reached nobody and the exit criterion it was supposed to
-  satisfy was self-certifying.
+  merely imports Infomap does not. Do not use `PendingDeprecationWarning`:
+  CPython's default filters ignore it, so nobody sees it (#915).
 
-  The removed-field warning fires from `Options.__post_init__`, so every place
-  the package builds an `Options` on its own behalf (merging keyword overrides,
-  the run-context base, the rendered-args funnel, folding in an inferred flow
-  model) runs under `_internal_construction()` from `_options.py`. A new
-  internal funnel that constructs an `Options` from values the caller already
-  supplied must do the same, or the caller hears about one field once per
-  plumbing step and `test_no_self_warnings_on_import_construct_run_repr_summary`
-  fails. A caller's mapping or bare keywords are *not* internal: converting
-  them is where their removed fields get announced.
+  A removed field warns when the caller makes an `Options`, or gives it in a
+  mapping or as a keyword, which all go through `_merge_options()` in
+  `_options.py`. It makes its own `Options` without the warning, as the caller
+  has heard about those values by then.
 - **Docs-only, no runtime warning** — the `add_*` build-from-graph adapters
   (`add_networkx_graph`, `add_scipy_sparse_matrix`, `add_edge_index`,
   `add_igraph_graph`). The `.. deprecated::` note is the only signal.
 - **`TYPED_PARAMETER_WARNING`, a `FutureWarning`** — an explicitly passed
   deprecated *parameter* (`include_self_links`, `pretty`): silently ignoring or
   rewriting an argument the caller actually typed hides a migration they need to
-  make. Shown under every filter, which is where scikit-learn, pandas and NumPy
-  each landed for a scientific audience. It moved up with the tier below it, so
-  the two stay distinct rather than collapsing into one class.
+  make. Shown under every filter, as in scikit-learn, pandas and NumPy.
 
-The R package follows the same policy from the same data: `construct_args()`
-announces an `infomap_options()` field the policy classifies `remove` for R
-(`threads`, `print_config_fingerprint`) with `.Deprecated()` when it is set
-away from its default, and `?infomap_options` carries the note for both
-`remove` and `deprecate` fields — all generated by
+The two classes are named once each, in
+`interfaces/python/src/infomap/_options.py` (generated from
+`scripts/generate_binding_options.py`). Change them there, not at the call
+sites. Each is a subclass of its own (`LegacySurfaceWarning(DeprecationWarning)`,
+`TypedParameterWarning(FutureWarning)`), so a filter can silence one tier alone,
+while a filter on the base class still catches it. Tests that use the legacy
+surface on purpose filter `ignore::infomap._options.LEGACY_SURFACE_WARNING`;
+`ignore::DeprecationWarning` would also hide the warnings that a test is there to
+catch.
+
+The R package follows the same policy from the same data: an option the policy
+classifies `remove` for R (`threads`, `print_config_fingerprint`) is announced
+with `.Deprecated()` when it is set away from its default, and
+`?infomap_options` carries the note for both `remove` and `deprecate` fields.
+What is said is generated by
 `scripts/generate_binding_options.py` from `overrides.json`, so a policy change
 regenerates the R stamps along with the Python ones. `deprecate`-classified R
 fields (`silent`, `verbosity_level`) get the documentation note only until the
@@ -355,8 +323,8 @@ bump PR or in a follow-up:
   `release-please--branches--...` branch) and rerun
   `.github/workflows/release-please.yml` so it rebuilds from the latest
   existing `vX.Y.Z` tag.
-- **Version surfaces out of sync.** One of the four `extra-files` did
-  not move. Fix `release-please-config.json` and rerun release-please;
+- **Version surfaces out of sync.** One of the version fields did not
+  move. Fix `release-please-config.json` and rerun release-please;
   do not patch the PR by hand.
 - **Bump does not match commits.** E.g. only `fix:` commits but a minor
   bump appears. Inspect the log; a stray `feat:` can be hiding, or the
@@ -372,8 +340,7 @@ parallel `notify-mapequation` dispatch refreshes the
 `mapequation/mapequation.github.io` website.
 
 On pull requests, the `docs` job in `.github/workflows/ci.yml` runs
-`make build-docs` to verify the site still builds. CI deploys nothing.
-The `docs/` directory is build output and is not tracked in the repo.
+`make build-docs` to verify that the site still builds. CI deploys nothing.
 This repository has no GitHub Pages site: `mapequation.org/infomap/` is
 served by `mapequation/mapequation.github.io`, and enabling Pages here would
 take that path over.
@@ -415,24 +382,16 @@ If a release only partially succeeds:
 - If GitHub Release assets fail, rerun `.github/workflows/release.yml` with
   `workflow_dispatch` for the same tag to rebuild and re-attach the GitHub
   Release assets before you approve registry publishing.
-- If PyPI fails before any successful publish, fix the configuration problem and
-  rerun `.github/workflows/release.yml` with `workflow_dispatch` for the same
-  tag, or rerun `publish-pypi` in the original workflow if its artifacts are
-  still available.
-- If npm fails before any successful publish, fix the configuration problem and
-  rerun `.github/workflows/release.yml` with `workflow_dispatch` for the same
-  tag, or rerun `publish-npm` in the original workflow if its artifacts are
-  still available.
-- If GHCR publishing fails before any successful publish, fix the configuration
-  problem and rerun `.github/workflows/release.yml` with `workflow_dispatch`
-  for the same tag. If the workflow already published any GHCR tags, inspect
-  the registry state before you rerun it, because the workflow also updates
-  the mutable `latest` and `notebook` tags.
+- If PyPI, npm or GHCR fails before any successful publish, fix the
+  configuration problem and rerun `.github/workflows/release.yml` with
+  `workflow_dispatch` for the same tag. For PyPI and npm you can instead rerun
+  `publish-pypi` or `publish-npm` in the original workflow, if its artifacts are
+  still available. If any GHCR tags were published, inspect the registry before
+  you rerun, because the workflow also updates the mutable `latest` and
+  `notebook` tags.
 - If a registry publish already succeeded, do not delete or rewrite the tag.
   Resume from the remaining failed job and keep the published version.
 
-Reserve manual publish from a local shell for incident recovery only.
-The fallback commands remain in the `Makefile`, but they now build directly from
-the repository root rather than from a staged `build/py` package tree. Treat
-any local publish as an exception and document it in the release notes or issue
-tracker.
+Publish from a local shell only to recover from an incident, and say so in the
+release notes or the issue tracker. For PyPI, upload the release files with
+`python -m twine upload dist/python/*`.

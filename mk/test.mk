@@ -45,19 +45,19 @@ FUZZ_SEED_DIRS ?= test/fixtures/networks test/fixtures/networks/json examples/ne
 # (cluster data input on small fixed networks).
 FUZZ_TARGET ?= intake
 FUZZ_ARGS ?=
-ifeq ($(FUZZ_TARGET),run)
-FUZZ_CORPUS_DIR ?= $(FUZZ_BUILD_DIR)/corpus-run
-FUZZ_ARTIFACT_PREFIX ?= $(FUZZ_BUILD_DIR)/run-
-FUZZ_MAX_LEN ?= 8192
-else ifeq ($(FUZZ_TARGET),cluster)
-FUZZ_CORPUS_DIR ?= $(FUZZ_BUILD_DIR)/corpus-cluster
-FUZZ_ARTIFACT_PREFIX ?= $(FUZZ_BUILD_DIR)/cluster-
-FUZZ_MAX_LEN ?= 4096
-else
-FUZZ_CORPUS_DIR ?= $(FUZZ_BUILD_DIR)/corpus
-FUZZ_ARTIFACT_PREFIX ?= $(FUZZ_BUILD_DIR)/
-FUZZ_MAX_LEN ?= 1048576
-endif
+FUZZ_CORPUS_DIR ?= $(FUZZ_BUILD_DIR)/corpus$(if $(filter-out intake,$(FUZZ_TARGET)),-$(FUZZ_TARGET))
+FUZZ_ARTIFACT_PREFIX ?= $(FUZZ_BUILD_DIR)/$(if $(filter-out intake,$(FUZZ_TARGET)),$(FUZZ_TARGET)-)
+FUZZ_MAX_LEN ?= $(FUZZ_MAX_LEN_$(FUZZ_TARGET))
+# What make fuzz and make coverage share about each target: the longest input, the
+# options, the seeds, and how to write the seeds that are not files in the repository.
+# The last two are given the directory that the seeds are written to.
+FUZZ_MAX_LEN_intake := 1048576
+FUZZ_MAX_LEN_run := 8192
+FUZZ_MAX_LEN_cluster := 4096
+fuzz_options = -timeout=10 -dict=test/fuzz/$(if $(filter cluster,$(1)),cluster,intake).dict
+fuzz_seeds = $(if $(filter intake,$(1)),$(FUZZ_SEED_DIRS),$(2)/seeds-$(1))
+write_seeds_run = sh test/fuzz/seed_run_corpus.sh $(1)/seeds-run $(foreach dir,$(FUZZ_SEED_DIRS),$(wildcard $(dir)/*.net $(dir)/*.json))
+write_seeds_cluster = sh test/fuzz/seed_cluster_corpus.sh $(1)/seeds-cluster test/fuzz/cluster_seeds/* $(wildcard test/fixtures/clusters/*)
 COVERAGE_BUILD_DIR ?= build/coverage
 COVERAGE_CXX ?= clang++
 COVERAGE_CC ?= clang
@@ -89,14 +89,20 @@ NATIVE_BENCHMARK_GENERATED_DIR ?=
 BENCH_CORRECTNESS_BINARY ?= build/bench-correctness/Infomap
 BENCH_CORRECTNESS_ARGS ?=
 
+# Python tells its own path, since CMake on Windows cannot read the one that the shell has.
+CMAKE_PYTHON = $(shell $(PYTHON_FOR_BUILD_CONFIG) -c "import sys; print(sys.executable.replace(chr(92), '/'))")
+
 # Configure a CMake build: $(call cmake_configure,<build dir>,<generator>,<compiler>,<arguments>).
-# An empty generator or compiler leaves the choice to CMake.
+# An empty generator or compiler leaves the choice to CMake. The arguments come last, so
+# they replace what is set here.
 cmake_configure = "$(CMAKE)" -S . -B $(1) $(if $(2),-G $(2)) \
 	$(if $(3),-DCMAKE_CXX_COMPILER=$(3)) \
 	-DCMAKE_CXX_COMPILER_LAUNCHER=$(CCACHE_LAUNCHER) \
 	-DINFOMAP_FEATURES="$(FEATURES)" \
 	-DINFOMAP_EXTRA_CPPFLAGS="$(CPPFLAGS)" \
+	-DINFOMAP_EXTRA_CXX_FLAGS="$(CXXFLAGS)" \
 	-DINFOMAP_EXTRA_LINK_FLAGS="$(LDFLAGS)" \
+	-DPython3_EXECUTABLE="$(CMAKE_PYTHON)" \
 	$(4)
 cmake_bool = $(if $(filter 1,$(1)),ON,OFF)
 
@@ -107,7 +113,6 @@ define configure_native_cmake
 		-DINFOMAP_MODE=$(MODE) \
 		-DINFOMAP_USE_OPENMP=$(call cmake_bool,$(OPENMP)) \
 		-DINFOMAP_NATIVE_ARCH=$(call cmake_bool,$(NATIVE_ARCH)) \
-		-DINFOMAP_EXTRA_CXX_FLAGS="$(CXXFLAGS)" \
 		$(TEST_CMAKE_ARGS))
 endef
 
@@ -129,7 +134,6 @@ configure-cpp-dev: ## Configure a clangd-friendly CMake dev build.
 		-DINFOMAP_MODE=debug \
 		-DINFOMAP_USE_OPENMP=$(call cmake_bool,$(CMAKE_DEV_OPENMP)) \
 		-DINFOMAP_NATIVE_ARCH=$(call cmake_bool,$(NATIVE_ARCH)) \
-		-DINFOMAP_EXTRA_CXX_FLAGS="$(CXXFLAGS)" \
 		-DCMAKE_EXPORT_COMPILE_COMMANDS=ON)
 	@ln -sfn $(CMAKE_DEV_BUILD_DIR)/compile_commands.json compile_commands.json
 
@@ -189,7 +193,6 @@ test-sanitizers: ## Run the C++ test suite under ASan/UBSan.
 		-DINFOMAP_USE_OPENMP=OFF \
 		-DINFOMAP_ENABLE_SANITIZERS=ON \
 		-DINFOMAP_FP_TRAPS=ON \
-		-DINFOMAP_EXTRA_CXX_FLAGS="$(CXXFLAGS)" \
 		$(SANITIZER_CMAKE_ARGS))
 	@"$(CMAKE)" --build $(SANITIZER_BUILD_DIR) --target $(CMAKE_TEST_TARGET) --parallel $(JOBS)
 	@ASAN_OPTS="strict_string_checks=1"; \
@@ -294,22 +297,15 @@ fuzz: ## Build and run a libFuzzer harness (FUZZ_TARGET=intake|run|cluster, Clan
 		-DBUILD_TESTING=OFF \
 		-DINFOMAP_MODE=debug \
 		-DINFOMAP_USE_OPENMP=OFF \
-		-DINFOMAP_BUILD_FUZZERS=ON \
-		-DINFOMAP_EXTRA_CXX_FLAGS="$(CXXFLAGS)")
+		-DINFOMAP_BUILD_FUZZERS=ON)
 	@"$(CMAKE)" --build $(FUZZ_BUILD_DIR) --target fuzz_$(FUZZ_TARGET) --parallel $(JOBS)
 	@mkdir -p $(FUZZ_CORPUS_DIR)
-ifeq ($(FUZZ_TARGET),run)
-	@sh test/fuzz/seed_run_corpus.sh $(FUZZ_BUILD_DIR)/seeds-run $(foreach dir,$(FUZZ_SEED_DIRS),$(wildcard $(dir)/*.net $(dir)/*.json))
-endif
-ifeq ($(FUZZ_TARGET),cluster)
-	@sh test/fuzz/seed_cluster_corpus.sh $(FUZZ_BUILD_DIR)/seeds-cluster test/fuzz/cluster_seeds/* $(wildcard test/fixtures/clusters/*)
-endif
+	@$(call write_seeds_$(FUZZ_TARGET),$(FUZZ_BUILD_DIR))
 	@ASAN_OPTIONS=strict_string_checks=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
 		$(FUZZ_BUILD_DIR)/fuzz_$(FUZZ_TARGET) \
-			-max_total_time=$(FUZZ_SECONDS) -max_len=$(FUZZ_MAX_LEN) -timeout=10 \
-			-dict=test/fuzz/$(if $(filter cluster,$(FUZZ_TARGET)),cluster,intake).dict \
+			-max_total_time=$(FUZZ_SECONDS) -max_len=$(FUZZ_MAX_LEN) $(call fuzz_options,$(FUZZ_TARGET)) \
 			-artifact_prefix=$(FUZZ_ARTIFACT_PREFIX) -print_final_stats=1 $(FUZZ_ARGS) \
-			$(FUZZ_CORPUS_DIR) $(if $(filter run cluster,$(FUZZ_TARGET)),$(FUZZ_BUILD_DIR)/seeds-$(FUZZ_TARGET),$(FUZZ_SEED_DIRS))
+			$(FUZZ_CORPUS_DIR) $(call fuzz_seeds,$(FUZZ_TARGET),$(FUZZ_BUILD_DIR))
 
 # A one-off coverage map (#1171): which branches no test, CLI check, Python
 # test or fuzz input reaches. Not a gate. Clang source-based coverage over a
@@ -326,7 +322,6 @@ coverage: ## Build a one-off llvm-cov coverage map of src/ (tests, CLI, fuzz).
 		-DINFOMAP_USE_OPENMP=$(call cmake_bool,$(COVERAGE_OPENMP)) \
 		-DINFOMAP_ENABLE_COVERAGE=ON \
 		-DINFOMAP_BUILD_FUZZERS=$(if $(filter-out 0,$(COVERAGE_FUZZ_SECONDS)),ON,OFF) \
-		-DINFOMAP_EXTRA_CXX_FLAGS="$(CXXFLAGS)" \
 		$(TEST_CMAKE_ARGS))
 	@"$(CMAKE)" --build $(COVERAGE_BUILD_DIR) --target $(CMAKE_TEST_TARGET) \
 		$(if $(filter-out 0,$(COVERAGE_FUZZ_SECONDS)),fuzz_intake fuzz_run fuzz_cluster,) --parallel $(JOBS)
@@ -336,19 +331,18 @@ coverage: ## Build a one-off llvm-cov coverage map of src/ (tests, CLI, fuzz).
 		"$(CTEST)" --test-dir $(COVERAGE_BUILD_DIR) --output-on-failure $(CTEST_ARGS) \
 		|| printf "%s\n" "coverage: some tests failed; the report covers what ran."
 ifneq ($(COVERAGE_FUZZ_SECONDS),0)
-	@sh test/fuzz/seed_run_corpus.sh $(COVERAGE_BUILD_DIR)/seeds-run $(foreach dir,$(FUZZ_SEED_DIRS),$(wildcard $(dir)/*.net $(dir)/*.json))
-	@sh test/fuzz/seed_cluster_corpus.sh $(COVERAGE_BUILD_DIR)/seeds-cluster test/fuzz/cluster_seeds/* $(wildcard test/fixtures/clusters/*)
+	@$(call write_seeds_run,$(COVERAGE_BUILD_DIR))
+	@$(call write_seeds_cluster,$(COVERAGE_BUILD_DIR))
 	@for target in intake run cluster; do \
-		case $$target in \
-			intake) seeds="$(FUZZ_SEED_DIRS)"; dict=intake; max_len=1048576 ;; \
-			run) seeds=$(COVERAGE_BUILD_DIR)/seeds-run; dict=intake; max_len=8192 ;; \
-			cluster) seeds=$(COVERAGE_BUILD_DIR)/seeds-cluster; dict=cluster; max_len=4096 ;; \
+		case $$target in $(foreach target,intake run cluster,\
+			($(target)) seeds="$(call fuzz_seeds,$(target),$(COVERAGE_BUILD_DIR))"; \
+				options="-max_len=$(FUZZ_MAX_LEN_$(target)) $(call fuzz_options,$(target))" ;;) \
 		esac; \
 		mkdir -p $(COVERAGE_BUILD_DIR)/corpus-$$target $(COVERAGE_BUILD_DIR)/artifacts; \
 		printf "%s\n" "coverage: fuzzing $$target for $(COVERAGE_FUZZ_SECONDS)s"; \
 		LLVM_PROFILE_FILE="$(abspath $(COVERAGE_BUILD_DIR))/profiles/fuzz-$$target-%p.profraw" \
 			$(COVERAGE_BUILD_DIR)/fuzz_$$target -max_total_time=$(COVERAGE_FUZZ_SECONDS) \
-			-max_len=$$max_len -timeout=10 -dict=test/fuzz/$$dict.dict \
+			$$options \
 			-artifact_prefix=$(COVERAGE_BUILD_DIR)/artifacts/$$target- $(COVERAGE_FUZZ_ARGS) \
 			$(COVERAGE_BUILD_DIR)/corpus-$$target $$seeds > $(COVERAGE_BUILD_DIR)/fuzz-$$target.log 2>&1 \
 			|| printf "%s\n" "coverage: fuzz_$$target exited non-zero, see $(COVERAGE_BUILD_DIR)/fuzz-$$target.log"; \

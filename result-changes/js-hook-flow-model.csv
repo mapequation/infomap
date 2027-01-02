@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,"JavaScript: run() of useInfomap() with flowModel when the hook was given directed, or with directed: false when it was given flowModel",--directed --flow-model,codelength partition flow,"The flow model given to run() was ignored without a warning, and that of the hook was used. The Infomap class and the Node run() take the options of one run only and were right.",,1868
