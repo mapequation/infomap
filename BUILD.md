@@ -132,11 +132,10 @@ FEATURES=regularized-multilayer make dev-python-install
 
 `scripts/build_config.py` defines the feature names.
 
-For the maintained CMake-based native test target, pass feature names through
-`TEST_CMAKE_ARGS`:
+The C++ tests take the same variable:
 
 ```bash
-make test-native TEST_CMAKE_ARGS='-DINFOMAP_FEATURES=feature-x'
+FEATURES=regularized-multilayer make test-native
 ```
 
 To add a new feature flag:
@@ -149,7 +148,7 @@ To add a new feature flag:
 Feature flags are compile-time build inputs, not runtime API options.
 `--version` and Python `infomap.build_info()` report enabled features from
 build-config metadata. `scripts/build_config.py` is the source of truth for
-feature names, compile definitions, dependencies, and conflicts.
+feature names and compile definitions.
 
 ## Python package
 

@@ -44,6 +44,5 @@ jobs:
           ls "$llvm_lib"/libomp.so "$llvm_lib"/libarcher.so
           make test-tsan CMAKE_GENERATOR=Ninja TSAN_CXX=clang++ \
             TSAN_ARCHER_LIB="$llvm_lib/libarcher.so" \
-            LDFLAGS="-L$llvm_lib -Wl,-rpath,$llvm_lib" \
-            TSAN_CMAKE_ARGS="-DPython3_EXECUTABLE=$(python -c 'from pathlib import Path; import sys; print(Path(sys.executable).as_posix())')"
+            LDFLAGS="-L$llvm_lib -Wl,-rpath,$llvm_lib"
         shell: bash
