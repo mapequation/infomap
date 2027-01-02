@@ -10,8 +10,6 @@
 #include "PostProcessingLog.h"
 #include "../utils/Console.h"
 #include "../utils/Log.h"
-#include "../utils/convert.h"
-#include "../utils/formatters.h"
 
 namespace infomap {
 
@@ -26,22 +24,19 @@ void PostProcessingLog::open()
   if (m_isOpen)
     return;
   m_isOpen = true;
-  Console console;
-  Log::print(0, "\n{}Post-processing{}{} started {}{}\n", console.cyan(), console.reset(), console.dim(), m_startDate, console.reset());
+  Console::started("Post-processing", m_startDate);
 }
 
 void PostProcessingLog::step(const char* label, const std::string& message)
 {
   open();
-  Console().status(label, message);
+  Console::status(label, message);
 }
 
 void PostProcessingLog::close(double codelength)
 {
-  if (!m_isOpen)
-    return;
-  Console console;
-  Log::print(0, "\n{}Done{} post-processing in {:.9g}s | codelength {}\n", console.green(), console.reset(), m_timer.getElapsedTimeInSec(), text::toPrecision(codelength));
+  if (m_isOpen)
+    Console::done("post-processing", m_timer.getElapsedTimeInSec(), codelength);
 }
 
 } // namespace infomap

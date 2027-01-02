@@ -9,7 +9,6 @@
 
 #include "PerLevelCodelength.h"
 #include "../core/InfoNode.h"
-#include "../utils/Console.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
@@ -70,9 +69,9 @@ namespace {
         fmt::to_string(stat.numModules),
         fmt::to_string(stat.numLeafNodes),
         std::move(averageChildDegree),
-        Console::fixed(stat.indexLength),
-        Console::fixed(stat.leafLength),
-        Console::fixed(codelength),
+        text::toFixed(stat.indexLength, 6),
+        text::toFixed(stat.leafLength, 6),
+        text::toFixed(codelength, 6),
     } };
   }
 

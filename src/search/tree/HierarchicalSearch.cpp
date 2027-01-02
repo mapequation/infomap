@@ -163,7 +163,7 @@ namespace {
         codelengthAfter += module.codelength();
       }
     }
-    Console::detail(1, "fine-tune bottom modules: improvement {:g}% {} codelength {}", (codelengthBefore < 1e-16 ? 0.0 : (codelengthBefore - codelengthAfter) / codelengthBefore * 100), Console::arrow(), logText(codelengthAfter));
+    Console::detail(1, "fine-tune bottom modules: improvement {:g}% {} codelength {}", savedPercent(codelengthBefore, codelengthAfter), Console::arrow(), logText(codelengthAfter));
   }
 
   void refineTree(PartitionSearch& search)

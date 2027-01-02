@@ -153,7 +153,7 @@ void PartitionSearch::run()
 
 std::string PartitionSearch::codelengthText() const
 {
-  return isLogVisible() ? text::stringify(m_tree.objective()) : std::string();
+  return Log::isVisible() ? text::stringify(m_tree.objective()) : std::string();
 }
 
 void PartitionSearch::setActiveNetworkFromChildrenOfRoot()

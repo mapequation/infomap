@@ -43,7 +43,7 @@ namespace {
 
     void endPass(const PartitionSearch& search, unsigned int numSweeps)
     {
-      if (isLogVisible())
+      if (Log::isVisible())
         m_passes.push_back(fmt::format(FMT_STRING("{}*{}"), search.activeNetwork().size(), numSweeps));
       Log::print(3, "{} done! -> codelength {} in {} modules.\n", m_passStart, search.codelengthText(), search.numActiveModules());
     }
@@ -63,7 +63,7 @@ namespace {
 
 void TwoLevelSearch::run()
 {
-  Console().section("Optimization");
+  Console::section("Optimization");
   SearchProgress progress("Two-level");
 
   findTopModules();

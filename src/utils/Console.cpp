@@ -8,9 +8,11 @@
  ******************************************************************************/
 
 #include "Console.h"
+#include "Date.h"
 #include "Log.h"
 #include "convert.h"
 #include "format.h"
+#include "formatters.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -25,157 +27,46 @@ namespace infomap {
 
 namespace {
 
-  bool consoleSupportsAnsi()
+  bool isTerminal()
   {
-    // isatty(STDOUT) and TERM are fixed for the process lifetime — probe once.
-    static const bool terminalIsAnsiCapable = [] {
 #if defined(_WIN32) || defined(__EMSCRIPTEN__)
-      return false;
+    return false;
 #else
+    // The same for as long as the process lives
+    static const bool isCapable = [] {
       const char* term = std::getenv("TERM");
       return ::isatty(STDOUT_FILENO) && term != nullptr && std::string(term) != "dumb";
-#endif
     }();
+    return isCapable;
+#endif
+  }
 
-    if (!terminalIsAnsiCapable)
-      return false;
+  // The environment and the stream of the log can change between two lines. A log that goes
+  // elsewhere than to the standard output gets no escapes, also if that is a terminal.
+  bool usesAnsi()
+  {
+    return isTerminal() && std::getenv("NO_COLOR") == nullptr && Log::isWritingToStdout();
+  }
 
-    // NO_COLOR can be set/unset after the first probe (tests, embedders), so honor
-    // it per call — a cheap getenv, and it keeps behavior order-independent.
-    if (std::getenv("NO_COLOR") != nullptr)
-      return false;
-
-    // Console text is routed through infomap::Log, whose sink can be redirected
-    // away from stdout (Log::setOutputStream — R's Rprintf bridge, the binding
-    // streams, test capture buffers). Only emit ANSI when Log actually writes to
-    // the process stdout; otherwise escapes would leak into the redirected sink
-    // even though STDOUT itself is a tty. The stdout-identity comparison lives in
-    // Log.cpp so this file stays free of direct std-stream usage (stream policy).
-    return Log::isWritingToStdout();
+  std::string statusLine(const std::string& label, const std::string& value)
+  {
+    return fmt::format(FMT_STRING("  {} {:<14}{}"), Console::bullet(), label, value);
   }
 
 } // namespace
 
-Console::Console() : m_ansi(consoleSupportsAnsi()) {}
-
-void Console::section(const std::string& title) const
+Console::Style Console::style()
 {
-  Log::print(0, "\n{}{}{}{}\n", cyan(), bold(), title, reset());
+  if (!usesAnsi())
+    return { "", "", "", "", "", "" };
+  return { "\033[0m", "\033[1m", "\033[2m", "\033[36m", "\033[32m", "\033[33m" };
 }
 
-void Console::metric(const std::string& label, const std::string& value) const
-{
-  // {:<30} == std::left << std::setw(30) (min width, left-justified, space fill).
-  // The label (and its padding) is dimmed; reset() lands before the value.
-  Log::print(0, "  {}{:<30}{}{}\n", dim(), label, reset(), value);
-}
+const char* Console::bullet() { return usesAnsi() ? "•" : "-"; }
 
-std::string Console::statusLine(const std::string& label, const std::string& value) const
-{
-  return fmt::format(FMT_STRING("  {} {:<14}{}"), bullet(), label, value);
-}
+const char* Console::branch() { return usesAnsi() ? "╰─" : "  "; }
 
-void Console::status(const std::string& label, const std::string& value) const
-{
-  Log::print(0, "{}\n", statusLine(label, value));
-}
-
-Console::Progress Console::progress(const std::string& label) const
-{
-  return Progress(label);
-}
-
-Console::Progress::Progress(std::string label) : m_label(std::move(label)) {}
-
-Console::Progress::Progress(Progress&& other) noexcept
-    : m_console(other.m_console), m_label(std::move(other.m_label)), m_live(other.m_live)
-{
-  other.m_live = false;
-}
-
-Console::Progress::~Progress()
-{
-  // If updates were drawn but finish() was never reached (e.g. an early return
-  // or exception), commit a newline so following output doesn't glue onto the
-  // dangling in-place line.
-  if (m_live)
-    Log::write(0, "\n");
-}
-
-void Console::Progress::update(const std::string& value)
-{
-  // In-place redraw: carriage return, the line body, then clear-to-end-of-line
-  // (\033[K) to wipe any leftover from a longer value. Only on a TTY, as the
-  // escapes would corrupt a file, and at verbosity 0, as verbose mode has its
-  // detailed per-step lines, which a live line would clobber.
-  if (!m_console.m_ansi || !Log::isVisible(0, 0))
-    return;
-  Log::print(0, "\r{}\033[K", m_console.statusLine(m_label, value));
-  Log::getOutputStream().flush();
-  m_live = true;
-}
-
-void Console::Progress::finish(const std::string& value)
-{
-  // Freeze into the permanent status line, visible at verbosity 0 and above.
-  // Overwrite the live line in place (\r ... \033[K) only if update() actually
-  // drew one (m_live); otherwise — verbose mode, or finish() called without a
-  // prior update() — emit the plain line, identical to status(), with no stray
-  // carriage-return / clear sequence.
-  if (m_console.m_ansi && m_live)
-    Log::print(0, "\r{}\033[K\n", m_console.statusLine(m_label, value));
-  else
-    Log::print(0, "{}\n", m_console.statusLine(m_label, value));
-  m_live = false;
-}
-
-std::string Console::styleNote(const std::string& message)
-{
-  // Keeps the recognizable "  -> " marker (greppable; byte-identical to the
-  // previous verbose notes in plain mode) but dims the arrow in a terminal so
-  // verbose diagnostics share the level-0 pretty vocabulary.
-  Console c;
-  return fmt::format(FMT_STRING("  {}->{} {}\n"), c.dim(), c.reset(), message);
-}
-
-std::string Console::styleWarn(const std::string& message)
-{
-  // Warnings get their own marker (yellow "Warning:") instead of the note
-  // arrow, so they stand apart from informational notes.
-  Console c;
-  return fmt::format(FMT_STRING("  {}Warning:{} {}\n"), c.yellow(), c.reset(), message);
-}
-
-std::string Console::styleDetail(const std::string& message)
-{
-  // Indent 4 (one step below the indent-2 status/metric tier) and dim, so the
-  // bright section headers and • bullets stay the visual spine and trace reads
-  // as subordinate. Plain mode keeps the indent, drops the dim.
-  Console c;
-  return fmt::format(FMT_STRING("    {}{}{}\n"), c.dim(), message, c.reset());
-}
-
-void Console::vNote(unsigned int level, fmt::string_view format, fmt::format_args args)
-{
-  Log::write(level, styleNote(fmt::vformat(format, args)));
-}
-
-void Console::vWarn(unsigned int level, fmt::string_view format, fmt::format_args args)
-{
-  Log::write(level, styleWarn(fmt::vformat(format, args)));
-}
-
-void Console::vDetail(unsigned int level, fmt::string_view format, fmt::format_args args)
-{
-  Log::write(level, styleDetail(fmt::vformat(format, args)));
-}
-
-std::string Console::arrow()
-{
-  // Same TTY/ANSI gate as bullet()/branch() (probed once, cached), so the
-  // optimization status lines degrade to "->" when piped or on a dumb terminal.
-  return consoleSupportsAnsi() ? "→" : "->";
-}
+const char* Console::arrow() { return usesAnsi() ? "→" : "->"; }
 
 std::string Console::percent(double value)
 {
@@ -184,12 +75,102 @@ std::string Console::percent(double value)
   return fmt::format(FMT_STRING("{}%"), text::toFixed(value, 2));
 }
 
-std::string Console::fixed(double value, unsigned int precision)
+void Console::section(const std::string& title)
 {
-  // {:.{}f} reproduces std::fixed << std::setprecision(precision) byte-for-byte
-  // (verified across edge cases); see scripts/check_cpp_stream_policy.py for why
-  // formatting goes through fmt rather than iostreams.
-  return fmt::format(FMT_STRING("{:.{}f}"), value, precision);
+  const Style s = style();
+  Log::print(0, "\n{}{}{}{}\n", s.cyan, s.bold, title, s.reset);
+}
+
+void Console::metric(const std::string& label, const std::string& value)
+{
+  const Style s = style();
+  Log::print(0, "  {}{:<30}{}{}\n", s.dim, label, s.reset, value);
+}
+
+void Console::vMetric(const std::string& label, fmt::string_view format, fmt::format_args args)
+{
+  metric(label, fmt::vformat(format, args));
+}
+
+void Console::status(const std::string& label, const std::string& value)
+{
+  Log::print(0, "{}\n", statusLine(label, value));
+}
+
+void Console::vStatus(const std::string& label, fmt::string_view format, fmt::format_args args)
+{
+  status(label, fmt::vformat(format, args));
+}
+
+void Console::started(const std::string& title, const Date& date)
+{
+  const Style s = style();
+  Log::print(0, "\n{}{}{}{} started {}{}\n", s.cyan, title, s.reset, s.dim, date, s.reset);
+}
+
+void Console::done(const std::string& title, double seconds, double codelength)
+{
+  const Style s = style();
+  Log::print(0, "\n{}Done{} {} in {:.9g}s | codelength {}\n", s.green, s.reset, title, seconds, text::toPrecision(codelength));
+}
+
+void Console::vNote(unsigned int level, fmt::string_view format, fmt::format_args args)
+{
+  const Style s = style();
+  Log::print(level, "  {}->{} {}\n", s.dim, s.reset, fmt::vformat(format, args));
+}
+
+void Console::vWarn(unsigned int level, fmt::string_view format, fmt::format_args args)
+{
+  const Style s = style();
+  Log::print(level, "  {}Warning:{} {}\n", s.yellow, s.reset, fmt::vformat(format, args));
+}
+
+void Console::vDetail(unsigned int level, fmt::string_view format, fmt::format_args args)
+{
+  const Style s = style();
+  Log::print(level, "    {}{}{}\n", s.dim, fmt::vformat(format, args), s.reset);
+}
+
+Console::Progress::Progress(std::string label) : m_label(std::move(label))
+{
+  if (isLive())
+    draw("working…");
+}
+
+Console::Progress::~Progress()
+{
+  // An exception can end the phase before finish(). What comes next is then not to go on the same line.
+  if (m_isDrawn)
+    Log::write(0, "\n");
+}
+
+bool Console::Progress::isLive()
+{
+  return Log::isVisible(0, 0) && usesAnsi();
+}
+
+void Console::Progress::draw(const std::string& value)
+{
+  // Back to the start of the line, and clear what a longer value has left at the end
+  Log::print(0, "\r{}\033[K", statusLine(m_label, value));
+  Log::getOutputStream().flush();
+  m_isDrawn = true;
+}
+
+void Console::Progress::vUpdate(fmt::string_view format, fmt::format_args args)
+{
+  draw("working… " + fmt::vformat(format, args));
+}
+
+void Console::Progress::vFinish(fmt::string_view format, fmt::format_args args)
+{
+  const std::string line = statusLine(m_label, fmt::vformat(format, args));
+  if (m_isDrawn)
+    Log::print(0, "\r{}\033[K\n", line);
+  else
+    Log::print(0, "{}\n", line);
+  m_isDrawn = false;
 }
 
 } // namespace infomap

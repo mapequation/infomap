@@ -388,7 +388,7 @@ void PartitionSearch::scoreNewTree(std::size_t numLevels)
   initActivePartition();
 
   m_tree.scoreTree();
-  Console().status("Initial", fmt::format(FMT_STRING("codelength {:g}, {} levels, {} top modules"), m_tree.getHierarchicalCodelength(), numLevels, m_tree.numTopModules()));
+  Console::status("Initial", "codelength {:g}, {} levels, {} top modules", m_tree.getHierarchicalCodelength(), numLevels, m_tree.numTopModules());
 }
 
 } // namespace infomap

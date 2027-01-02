@@ -111,7 +111,7 @@ namespace {
 
   void printWritten(const OutputArtifact& artifact)
   {
-    Console().status("Output", fmt::format(FMT_STRING("{} -> {}"), artifact.label, artifact.filename));
+    Console::status("Output", "{} -> {}", artifact.label, artifact.filename);
   }
 
 } // namespace
@@ -135,7 +135,7 @@ void writeResultArtifacts(const PartitionResult& result, unsigned int trial)
     return;
   }
   for (const auto& summary : summarizeOutputFiles(artifacts))
-    Console().status("Output", summary);
+    Console::status("Output", summary);
 }
 
 } // namespace infomap

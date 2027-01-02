@@ -191,14 +191,26 @@ TEST_CASE("Console formats plain output without ANSI and clamps tiny percentages
   setenv("NO_COLOR", "1", 1);
 #endif
 
-  infomap::Console console;
-  console.section("Flow");
-  console.metric("Model", "directed");
-  console.status("Recursive", infomap::Console::percent(-1.0e-12));
+  infomap::Console::section("Flow");
+  infomap::Console::metric("Model", "directed");
+  infomap::Console::metric("Nodes", "{} of {}", 1, 2);
+  // A text that is given alone is no format string
+  infomap::Console::metric("Input", "{}.net");
+  infomap::Console::status("Recursive", infomap::Console::percent(-1.0e-12));
+  {
+    infomap::Console::Progress progress("Two-level");
+    progress.update("{} modules", 3);
+    progress.finish("{} modules", 2);
+  }
+  infomap::Console::done("trial 1/1", 0.25, 1.5);
 
-  CHECK(output.str().find("\033[") == std::string::npos);
-  CHECK(output.str().find("Flow") != std::string::npos);
-  CHECK(output.str().find("0%") != std::string::npos);
+  CHECK(output.str() == "\nFlow\n"
+                        "  Model                         directed\n"
+                        "  Nodes                         1 of 2\n"
+                        "  Input                         {}.net\n"
+                        "  - Recursive     0%\n"
+                        "  - Two-level     2 modules\n"
+                        "\nDone trial 1/1 in 0.25s | codelength 1.5\n");
   CHECK(infomap::Console::percent(-1.55696863e-14) == "0%");
 
 #ifndef _WIN32
