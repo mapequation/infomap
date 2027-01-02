@@ -156,14 +156,13 @@ javascript:
   # output into the tracked interfaces/parameters/policy.md, so it is a generator
   # input like the two above and must trigger the freshness gate.
   - "scripts/render_parameter_policy.py"
-  # Three of the five artifacts that gate owns live outside interfaces/js, so a PR
+  # Three of the six artifacts that gate owns live outside interfaces/js, so a PR
   # hand-editing one of them would skip this lane and merge without the check that
   # exists to catch exactly that. Listed here rather than moving the gate, because
   # this lane already builds the core binary the gate needs.
   - "interfaces/python/src/infomap/_options.py"
   - "interfaces/python/src/infomap/_facade.py"
   - "interfaces/R/infomap/R/options.R"
-  - "scripts/generate_js_metadata.py"
   - "scripts/prepare_npm_package.py"
   - ".github/actions/setup-js-build/action.yml"
   - ".github/workflows/_js-package.yml"

@@ -311,7 +311,7 @@ Keep local maintainer builds on the same emsdk version that CI uses: `5.0.5`.
 What each target does:
 
 - `make build-js-metadata` refreshes the tracked metadata under
-  `interfaces/js/generated/`
+  `interfaces/js/generated/`, and the option APIs that are generated with it
 - `make build-js` builds the worker and stages the public npm package in
   `dist/npm/package/`
 - `make test-js-metadata` verifies that the tracked metadata is fresh
