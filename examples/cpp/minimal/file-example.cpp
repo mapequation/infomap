@@ -29,7 +29,7 @@
 #include <Infomap.h>
 
 // The path has the module of the node on each level, and last its place in the finest module
-void printPaths(infomap::InfomapWrapper& infomap)
+void printPaths(infomap::Infomap& infomap)
 {
   std::cout << "\nTree:\n#path nodeId\n";
 
@@ -48,16 +48,16 @@ int main()
   std::string inputFilename = "../../networks/ninetriangles.net";
   std::cout << "Cluster '" << inputFilename << "'...\n";
 
-  infomap::InfomapWrapper infomapWrapper("-v");
+  infomap::Infomap im("-v");
 
-  infomapWrapper.network().readInputData(inputFilename);
+  im.network().readInputData(inputFilename);
 
-  infomapWrapper.run();
+  im.run();
 
-  std::cout << "Done. Codelength: " << infomapWrapper.codelength() << " in "
-            << infomapWrapper.numTopModules() << " top modules and "
-            << infomapWrapper.numLevels() << " levels\n";
-  printPaths(infomapWrapper);
+  std::cout << "Done. Codelength: " << im.codelength() << " in "
+            << im.numTopModules() << " top modules and "
+            << im.numLevels() << " levels\n";
+  printPaths(im);
 
-  std::cout << "\nWrote " << infomapWrapper.writeTree("ninetriangles.tree") << "\n";
+  std::cout << "\nWrote " << im.writeTree("ninetriangles.tree") << "\n";
 }

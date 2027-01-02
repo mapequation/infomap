@@ -27,7 +27,7 @@
 #include <iostream>
 #include <Infomap.h>
 
-void printModules(infomap::InfomapWrapper& infomap)
+void printModules(infomap::Infomap& infomap)
 {
   std::cout << "\nModules:\n#nodeId moduleId\n";
 
@@ -37,10 +37,10 @@ void printModules(infomap::InfomapWrapper& infomap)
 
 int main()
 {
-  infomap::InfomapWrapper infomapWrapper("--two-level --meta-data-rate 0.3");
+  infomap::Infomap im("--two-level --meta-data-rate 0.3");
 
   // Two triangles, joined by the link between 0 and 3
-  auto& network = infomapWrapper.network();
+  auto& network = im.network();
   network.addLink(0, 1);
   network.addLink(0, 2);
   network.addLink(1, 2);
@@ -57,8 +57,8 @@ int main()
   network.addMetaData(4, 3);
   network.addMetaData(5, 3);
 
-  infomapWrapper.run();
+  im.run();
 
-  std::cout << "Done. Codelength: " << infomapWrapper.codelength() << "\n";
-  printModules(infomapWrapper);
+  std::cout << "Done. Codelength: " << im.codelength() << "\n";
+  printModules(im);
 }

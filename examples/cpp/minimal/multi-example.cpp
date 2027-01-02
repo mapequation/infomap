@@ -27,7 +27,7 @@
 #include <iostream>
 #include <Infomap.h>
 
-void printModules(infomap::InfomapWrapper& infomap)
+void printModules(infomap::Infomap& infomap)
 {
   std::cout << "\nModules:\n#layerId nodeId moduleId\n";
 
@@ -37,15 +37,15 @@ void printModules(infomap::InfomapWrapper& infomap)
 
 int main()
 {
-  infomap::InfomapWrapper infomapWrapper("--two-level --num-trials 2");
+  infomap::Infomap im("--two-level --num-trials 2");
 
   // from { layer, node } to { layer, node }, weight
-  auto& network = infomapWrapper.network();
+  auto& network = im.network();
   network.addMultilayerLink({ 2, 1 }, { 1, 2 }, 1.0);
   network.addMultilayerLink({ 1, 2 }, { 2, 1 }, 1.0);
   network.addMultilayerLink({ 3, 2 }, { 2, 3 }, 1.0);
 
-  infomapWrapper.run();
+  im.run();
 
-  printModules(infomapWrapper);
+  printModules(im);
 }

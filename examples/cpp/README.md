@@ -46,7 +46,7 @@ lists them.
 
 ## What to know about the API
 
-- `infomap::InfomapWrapper` in `Infomap.h` takes the same flags as the command
+- `infomap::Infomap` in `Infomap.h` takes the same flags as the command
   line program. Add `--silent` to turn off the log on standard output.
 - Build the network with the functions of `network()`. The network holds only
   what you add to it. The flow belongs to the run.

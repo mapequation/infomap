@@ -27,7 +27,7 @@
 #include <iostream>
 #include <Infomap.h>
 
-void printModules(infomap::InfomapWrapper& infomap)
+void printModules(infomap::Infomap& infomap)
 {
   std::cout << "\nModules:\n#nodeId moduleId flow\n";
 
@@ -38,10 +38,10 @@ void printModules(infomap::InfomapWrapper& infomap)
 int main()
 {
   // The same flags as on the command line
-  infomap::InfomapWrapper infomapWrapper("--two-level --num-trials 2");
+  infomap::Infomap im("--two-level --num-trials 2");
 
   // Two triangles, joined by the link between 0 and 3
-  auto& network = infomapWrapper.network();
+  auto& network = im.network();
   network.addLink(0, 1);
   network.addLink(0, 2);
   network.addLink(1, 2);
@@ -50,8 +50,8 @@ int main()
   network.addLink(4, 5);
   network.addLink(0, 3);
 
-  infomapWrapper.run();
+  im.run();
 
-  std::cout << "Done. Codelength: " << infomapWrapper.codelength() << "\n";
-  printModules(infomapWrapper);
+  std::cout << "Done. Codelength: " << im.codelength() << "\n";
+  printModules(im);
 }

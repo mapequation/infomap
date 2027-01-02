@@ -27,7 +27,7 @@
 #include <iostream>
 #include <Infomap.h>
 
-void printModules(infomap::InfomapWrapper& infomap)
+void printModules(infomap::Infomap& infomap)
 {
   std::cout << "\nModules:\n#stateId physicalId moduleId\n";
 
@@ -37,9 +37,9 @@ void printModules(infomap::InfomapWrapper& infomap)
 
 int main()
 {
-  infomap::InfomapWrapper infomapWrapper("--two-level --num-trials 2");
+  infomap::Infomap im("--two-level --num-trials 2");
 
-  auto& network = infomapWrapper.network();
+  auto& network = im.network();
   // state id, physical id
   network.addStateNode(0, 0);
   network.addStateNode(1, 0);
@@ -57,7 +57,7 @@ int main()
   network.addLink(4, 5);
   network.addLink(0, 3);
 
-  infomapWrapper.run();
+  im.run();
 
-  printModules(infomapWrapper);
+  printModules(im);
 }
