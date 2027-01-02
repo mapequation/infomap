@@ -149,6 +149,25 @@ Targeted checks:
 - Single JavaScript unit test: `npm run test:unit -- -t "name pattern"`
 - JavaScript typecheck only: `npm run typecheck`
 
+## C++ Tests In A Refactor
+
+When a refactor breaks a C++ test of how the engine works inside, remove the
+test instead of rewriting it for the new code. The tests that compare the flow
+and the codelength with an independent reference hold for any design and run
+with both search engines, so they find most faults of this kind.
+
+Keep the test, and adapt it, when:
+
+- it compares with a reference (`test_flow_oracle.cpp`, `test_search_oracle.cpp`)
+- it is about threads, memory or interrupts
+- it is the only test of something a user notices: a result, an error, an
+  option, or a file that is read or written
+- the code is behind a build feature, which the Python tests do not reach
+- only a name or an include changes
+
+Name the removed tests in the pull request, each with what still covers it.
+A test that fails because a result changed is never removed: find out why first.
+
 ## Formatting And Linting
 
 `make check` runs the lint and format gates (`ruff`, `clang-format`, `biome`,
