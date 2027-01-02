@@ -11,7 +11,6 @@
 #define NETWORK_INPUT_PARSER_H_
 
 #include "CsrLinks.h"
-#include "LayerNodes.h"
 #include "StateNode.h"
 
 #include <string>
@@ -38,8 +37,6 @@ namespace input {
 
   // `row` is for the error if the link does not go between the two kinds of nodes
   void addBipartiteLink(Network& network, const LinkTriple& link, const std::string& row);
-
-  void addMultilayerLink(Network& network, LayerNode source, LayerNode target, double weight);
 
 } // namespace input
 } // namespace infomap

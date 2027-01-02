@@ -210,7 +210,7 @@ namespace input {
         LayerNode target;
         if (!parseUnsigned(p, source.layer) || !parseUnsigned(p, source.node) || !parseUnsigned(p, target.layer) || !parseUnsigned(p, target.node))
           throw std::runtime_error(fmt::format(FMT_STRING("Can't parse multilayer link data from line '{}'"), line));
-        addMultilayerLink(network, source, target, parseLinkWeight(p, line));
+        network.addMultilayerLink(source, target, parseLinkWeight(p, line));
 
         progress.layers.insert(source.layer);
         progress.layers.insert(target.layer);
@@ -457,13 +457,6 @@ namespace input {
     if ((link.source >= startId) == (link.target >= startId))
       throw std::runtime_error(fmt::format(FMT_STRING("Bipartite link '{}' must cross bipartite start id {}."), row, startId));
     network.addLink(link.source, link.target, link.weight);
-  }
-
-  void addMultilayerLink(Network& network, LayerNode source, LayerNode target, double weight)
-  {
-    if (network.config().regularized)
-      throw std::runtime_error("Regularized multilayer flow requires *Intra/*Inter input; explicit *Multilayer input is not supported with --regularized.");
-    network.addMultilayerLink(source, target, weight);
   }
 
 } // namespace input

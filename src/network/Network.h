@@ -22,6 +22,7 @@
 #include "StateLinks.h"
 #include "StateNode.h"
 
+#include <cmath>
 #include <map>
 #include <memory>
 #include <set>
@@ -206,6 +207,10 @@ public:
   // Multilayer
   unsigned int numLayers() const { return static_cast<unsigned int>(m_layers.size()); }
   const std::set<unsigned int>& layers() const { return m_layers; }
+  // The weight of the link from a state node to its physical node in another layer that the prior of
+  // the regularized flow adds. ln(L) / L keeps the L layers of the node connected.
+  double interLayerPrior(unsigned int numLayersOfNode) const { return m_interLayerPriorWeight * std::log(numLayersOfNode) / numLayersOfNode; }
+  void setInterLayerPriorWeight(double weight) { m_interLayerPriorWeight = weight; }
 
   /**
    * Parse network data from file and generate network
@@ -343,6 +348,10 @@ private:
   unsigned int m_numInterLayerLinks = 0;
   unsigned int m_numIntraLayerLinks = 0;
 
+  // The weight of the links between layers in the prior of the regularized flow, relative to
+  // interLayerPrior() with strength 1 and links of weight 1
+  double m_interLayerPriorWeight = 0.0;
+
   unsigned int m_multilayerStateIdBitShift = 0;
 
   // Meta data
@@ -381,6 +390,10 @@ private:
   InputIdentity readFile(Read read);
 
   void startExpansionOver();
+  // For a network with the links given between state nodes, which the regularized flow needs a prior
+  // to: take the links as the input to an expansion, and put them back as they were
+  void takeLinksAsMultilayerInput();
+  void restoreLinksFrom(MultilayerInput input);
   // The links within and between the layers, to take apart
   MultilayerInput inputToExpand();
   void addLinksExpandedFrom(MultilayerInput& input);

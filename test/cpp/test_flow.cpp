@@ -213,9 +213,10 @@ AnalyticMultilayerFlow analyticRegularizedMultilayerFlow(const std::vector<Multi
       teleportWeight[i] = sumUIn.at(layer) > 0 ? uIn[i] / sumUIn.at(layer) : 1.0 / numNodesInLayer.at(layer);
     }
     // A node in a single layer has no inter-layer prior: ln(1) = 0.
-    interOutWeight[i] = numLayersForNode < 2 ? 0.0 : interStrength * meanLinkWeight * std::log(static_cast<double>(numLayersForNode));
+    // The other layers get a link each of weight ln(L) / L.
+    interOutWeight[i] = interStrength * meanLinkWeight * std::log(static_cast<double>(numLayersForNode)) * (numLayersForNode - 1) / numLayersForNode;
     for (unsigned int j = 0; j < numStates; ++j) {
-      if (states[j].physicalId == states[i].physicalId) {
+      if (j != i && states[j].physicalId == states[i].physicalId) {
         interTargets[i].push_back(j);
       }
     }
@@ -370,6 +371,179 @@ void checkRegularizedMultilayerFlow(InfomapWrapper& im, const AnalyticMultilayer
   CHECK(numStates == expectedStateFlows.size());
 }
 
+struct LayerLink {
+  unsigned int sourceLayer = 0;
+  unsigned int source = 0;
+  unsigned int targetLayer = 0;
+  unsigned int target = 0;
+  double weight = 0.0;
+};
+
+using Matrix = std::vector<std::vector<double>>;
+
+// The regularized flow from the full matrix of weights between all state nodes, with nodes 1 to N in
+// all layers 1 to L. The prior within a layer has weight ln(N) / (L N) c_ij between each pair of
+// nodes. A coupling has its weight spread over the links that the node has in the other layer. The
+// prior from a node to each other layer has weight ln(L) / L times the mean link weight, spread over
+// the links and the prior in that layer. The walk takes the last kind in two steps, of which the
+// first, to the node itself in the other layer, is not a visit but may change module.
+void checkFlowOfTransitionMatrix(InfomapWrapper& im, unsigned int numLayers, unsigned int numNodes, std::vector<LayerLink> within, std::vector<LayerLink> couplings, std::vector<LayerLink> across, bool isUndirected)
+{
+  if (isUndirected) {
+    for (auto* links : { &within, &couplings, &across }) {
+      const auto given = *links;
+      for (const auto& link : given) {
+        if (link.sourceLayer != link.targetLayer || link.source != link.target)
+          links->push_back({ link.targetLayer, link.target, link.sourceLayer, link.source, link.weight });
+      }
+    }
+  }
+  const auto numStates = numLayers * numNodes;
+  const auto stateOf = [&](unsigned int layer, unsigned int node) { return (layer - 1) * numNodes + node - 1; };
+  const auto layerOf = [&](unsigned int state) { return state / numNodes; };
+  Matrix weight(numStates, std::vector<double>(numStates, 0.0));
+  Matrix numLinks = weight;
+  double sumWeight = 0.0;
+  for (const auto* links : { &within, &across }) {
+    for (const auto& link : *links) {
+      weight[stateOf(link.sourceLayer, link.source)][stateOf(link.targetLayer, link.target)] += link.weight;
+      sumWeight += link.weight;
+    }
+  }
+  double sumLinks = 0.0;
+  for (unsigned int i = 0; i < numStates; ++i) {
+    for (unsigned int j = 0; j < numStates; ++j) {
+      numLinks[i][j] = weight[i][j] > 0 ? 1.0 : 0.0;
+      sumLinks += numLinks[i][j];
+    }
+  }
+
+  // Steps within a layer, with the prior
+  Matrix inLayer(numStates, std::vector<double>(numStates, 0.0));
+  for (unsigned int layer = 0; layer < numLayers; ++layer) {
+    const auto first = layer * numNodes;
+    std::vector<double> meanOut(numNodes, 0.0);
+    std::vector<double> meanIn(numNodes, 0.0);
+    double strength = 0.0;
+    double degree = 0.0;
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      double out = 0.0;
+      double in = 0.0;
+      double outDegree = 0.0;
+      double inDegree = 0.0;
+      for (unsigned int j = 0; j < numNodes; ++j) {
+        out += weight[first + i][first + j];
+        in += weight[first + j][first + i];
+        outDegree += numLinks[first + i][first + j];
+        inDegree += numLinks[first + j][first + i];
+      }
+      strength += out;
+      degree += outDegree;
+      meanOut[i] = outDegree > 0 ? out / outDegree : 0.0;
+      meanIn[i] = inDegree > 0 ? in / inDegree : 0.0;
+    }
+    // An unobserved node takes the smallest mean of the others
+    for (auto* means : { &meanOut, &meanIn }) {
+      double smallest = std::numeric_limits<double>::max();
+      for (const double mean : *means)
+        smallest = mean > 0 ? std::min(smallest, mean) : smallest;
+      std::replace(means->begin(), means->end(), 0.0, smallest);
+    }
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      for (unsigned int j = 0; j < numNodes; ++j)
+        inLayer[first + i][first + j] = weight[first + i][first + j] + std::log(numNodes) / (numLayers * numNodes) * degree / strength * meanOut[i] * meanIn[j];
+    }
+  }
+
+  // Steps between the layers that the input gives
+  Matrix given = weight;
+  for (unsigned int i = 0; i < numStates; ++i) {
+    for (unsigned int j = 0; j < numStates; ++j) {
+      if (layerOf(i) == layerOf(j))
+        given[i][j] = 0.0;
+    }
+  }
+  for (const auto& coupling : couplings) {
+    const auto there = stateOf(coupling.targetLayer, coupling.source);
+    const auto first = stateOf(coupling.targetLayer, 1);
+    const double out = std::accumulate(weight[there].begin() + first, weight[there].begin() + first + numNodes, 0.0);
+    for (unsigned int j = first; out > 0 && j < first + numNodes; ++j)
+      given[stateOf(coupling.sourceLayer, coupling.source)][j] += coupling.weight * weight[there][j] / out;
+  }
+
+  const double prior = std::log(numLayers) / numLayers * sumWeight / sumLinks;
+  std::vector<double> flow(numStates, 1.0 / numStates);
+  Matrix coupled; // The flow of the first of the two steps, and that of the visits
+  Matrix visits;
+  for (unsigned int iteration = 0; iteration < 2000; ++iteration) {
+    coupled.assign(numStates, std::vector<double>(numStates, 0.0));
+    visits = coupled;
+    std::vector<double> flowInLayer(numStates, 0.0);
+    std::vector<double> outInLayer(numStates, 0.0);
+    for (unsigned int i = 0; i < numStates; ++i) {
+      outInLayer[i] = std::accumulate(inLayer[i].begin(), inLayer[i].end(), 0.0);
+      const double out = outInLayer[i] + std::accumulate(given[i].begin(), given[i].end(), 0.0) + (numLayers - 1) * prior;
+      flowInLayer[i] += flow[i] * outInLayer[i] / out;
+      for (unsigned int j = i % numNodes; j < numStates; j += numNodes) {
+        if (j == i)
+          continue;
+        coupled[i][j] = flow[i] * prior / out;
+        flowInLayer[j] += coupled[i][j];
+      }
+      for (unsigned int j = 0; j < numStates; ++j)
+        visits[i][j] = flow[i] * given[i][j] / out;
+    }
+    std::fill(flow.begin(), flow.end(), 0.0);
+    for (unsigned int i = 0; i < numStates; ++i) {
+      for (unsigned int j = 0; j < numStates; ++j) {
+        visits[i][j] += flowInLayer[i] * inLayer[i][j] / outInLayer[i];
+        flow[j] += visits[i][j];
+      }
+    }
+  }
+
+  // Modules that split both the layers and the copies of a node
+  const auto moduleOf = [&](unsigned int state) { return (layerOf(state) + state % numNodes / 2) % 2; };
+  std::vector<unsigned int> layerIds;
+  std::vector<unsigned int> nodeIds;
+  std::vector<unsigned int> moduleIds;
+  for (unsigned int i = 0; i < numStates; ++i) {
+    layerIds.push_back(layerOf(i) + 1);
+    nodeIds.push_back(i % numNodes + 1);
+    moduleIds.push_back(moduleOf(i) + 1);
+  }
+  im.setMultilayerInitialPartition(layerIds, nodeIds, moduleIds);
+  im.run();
+  infomap::test::checkRunSanity(im);
+  REQUIRE(im.numTopModules() == 2);
+
+  unsigned int numLeafs = 0;
+  for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it, ++numLeafs)
+    CHECK((*it).data.flow == doctest::Approx(flow[stateOf((*it).layerId, (*it).physicalId)]).epsilon(1e-8));
+  CHECK(numLeafs == numStates);
+
+  std::array<double, 2> enter {};
+  std::array<double, 2> exit {};
+  std::array<double, 2> flowOfModule {};
+  std::map<std::pair<unsigned int, unsigned int>, double> flowInModule;
+  for (unsigned int i = 0; i < numStates; ++i) {
+    flowOfModule[moduleOf(i)] += flow[i];
+    flowInModule[{ moduleOf(i), i % numNodes }] += flow[i];
+    for (unsigned int j = 0; j < numStates; ++j) {
+      if (moduleOf(i) != moduleOf(j)) {
+        exit[moduleOf(i)] += coupled[i][j] + visits[i][j];
+        enter[moduleOf(j)] += coupled[i][j] + visits[i][j];
+      }
+    }
+  }
+  double codelength = plogp(enter[0] + enter[1]);
+  for (unsigned int m = 0; m < 2; ++m)
+    codelength += plogp(exit[m] + flowOfModule[m]) - plogp(enter[m]) - plogp(exit[m]);
+  for (const auto& it : flowInModule)
+    codelength -= plogp(it.second);
+  CHECK(im.codelength() == doctest::Approx(codelength).epsilon(1e-8));
+}
+
 std::array<double, 3> solve3x3(std::array<std::array<double, 3>, 3> coefficients, std::array<double, 3> rhs)
 {
   for (unsigned int pivot = 0; pivot < 3; ++pivot) {
@@ -400,11 +574,10 @@ RegularizedMultilayerEgoFlow analyticRegularizedMultilayerEgoFlow()
   constexpr double numLayers = 2.0;
   constexpr double intraOutWeightPerState = 2.0;
 
-  // Current implementation of the manuscript prior strengths:
-  // gamma_intra out-weight = log(N_phys) / L, and each state has L vertical
-  // inter-layer prior links with weight log(L) / L, for total log(L).
+  // The prior within a layer has out-weight log(N_phys) / L, and that between the layers a link of
+  // weight log(L) / L to the node in each other layer.
   const double intraPriorOutWeight = std::log(numPhysicalNodes) / numLayers;
-  const double interPriorOutWeight = std::log(numLayers);
+  const double interPriorOutWeight = std::log(numLayers) * (numLayers - 1.0) / numLayers;
 
   const double alpha = intraPriorOutWeight / (intraPriorOutWeight + intraOutWeightPerState);
   const double beta = 1.0 - alpha;
@@ -418,10 +591,10 @@ RegularizedMultilayerEgoFlow analyticRegularizedMultilayerEgoFlow()
   //
   // The two-step model first moves unrecorded vertical flow to counterparts, then
   // redistributes recorded intralayer prior flow within each layer.
-  const double presentBaseFromY = 1.0 - alphaInterPresent / 2.0;
-  const double presentBaseFromZ = alphaInterAbsent / 2.0;
-  const double absentBaseFromY = alphaInterPresent / 2.0;
-  const double absentBaseFromZ = 1.0 - alphaInterAbsent / 2.0;
+  const double presentBaseFromY = 1.0 - alphaInterPresent;
+  const double presentBaseFromZ = alphaInterAbsent;
+  const double absentBaseFromY = alphaInterPresent;
+  const double absentBaseFromZ = 1.0 - alphaInterAbsent;
 
   const std::array<double, 3> layerTeleportFlowCoefficients = {
       alpha,
@@ -1051,11 +1224,11 @@ TEST_CASE("Multilayer skip-absent-nodes needs a prior to restrict [fast][core][f
 
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 // examples/networks/multilayer_intra_inter.net -- a network we ship -- used to fail
-// its flow-imbalance check under --regularized (#1019). Its layers hold 3 of the 5
+// its flow-imbalance check under --regularized (#1019). Its layers were given 3 of the 5
 // physical nodes each, while the flow model spread teleportation over all 5, so each
 // layer kept only 3/5 of the teleport flow it handed out and the rest vanished. The
-// model now reads the per-layer node count off the state network it is given, which
-// is what an *Intra/*Inter input builds: nodes only where the data puts them.
+// model now reads the per-layer node count off the state network it is given, and
+// --multilayer-skip-absent-nodes tells whether that is all nodes or those with links.
 //
 // The throw itself has to stay reachable as an error the caller can handle:
 // calcDirectedRegularizedMultilayerFlow was noexcept, so a throw called
@@ -1064,22 +1237,25 @@ TEST_CASE("Multilayer skip-absent-nodes needs a prior to restrict [fast][core][f
 // the whole test binary rather than failing an assertion.
 TEST_CASE("Regularized multilayer flow balances over each layer's own nodes [fast][core][flow]")
 {
-  InfomapWrapper im(infomap::test::defaultFlags("--regularized --two-level"));
-  im.readInputData(infomap::test::repoPath("examples/networks/multilayer_intra_inter.net"));
+  for (const bool skipAbsentNodes : { false, true }) {
+    CAPTURE(skipAbsentNodes);
+    InfomapWrapper im(infomap::test::defaultFlags(std::string("--regularized --two-level") + (skipAbsentNodes ? " --multilayer-skip-absent-nodes" : "")));
+    im.readInputData(infomap::test::repoPath("examples/networks/multilayer_intra_inter.net"));
 
-  CHECK_NOTHROW(im.run());
-  infomap::test::checkRunSanity(im);
+    CHECK_NOTHROW(im.run());
+    infomap::test::checkRunSanity(im);
 
-  // Only the 6 (node, layer) pairs the input mentions, and i is the one node in both
-  // layers. Flow summing to 1 is what the imbalance check would have caught.
-  double sumFlow = 0.0;
-  unsigned int numStates = 0;
-  for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
-    sumFlow += (*it).data.flow;
-    ++numStates;
+    // The input mentions 6 (node, layer) pairs, and i is the one node in both layers.
+    // Flow summing to 1 is what the imbalance check would have caught.
+    double sumFlow = 0.0;
+    unsigned int numStates = 0;
+    for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
+      sumFlow += (*it).data.flow;
+      ++numStates;
+    }
+    CHECK(numStates == (skipAbsentNodes ? 6 : 10));
+    CHECK(sumFlow == doctest::Approx(1.0).epsilon(1e-12));
   }
-  CHECK(numStates == 6);
-  CHECK(sumFlow == doctest::Approx(1.0).epsilon(1e-12));
 }
 
 TEST_CASE("Regularized multilayer flow without self-links sums to 1 and balances each state (#1363) [fast][core][flow]")
@@ -1155,6 +1331,90 @@ TEST_CASE("Regularized multilayer ego flow matches analytic prior-strength sampl
                          : expected.absentPeripheralStateFlow;
 
     CHECK(node.data.flow == doctest::Approx(expectedFlow).epsilon(1e-10));
+  }
+}
+
+TEST_CASE("Regularized multilayer flow with links between the layers matches the transition matrix [fast][core][flow]")
+{
+  // Links within the layers, among them a node without out-links and one that is in the last layer
+  // only
+  const std::vector<LayerLink> within {
+    { 1, 1, 1, 2, 2.0 }, { 1, 2, 1, 3, 1.0 }, { 1, 3, 1, 1, 0.5 },
+    { 2, 1, 2, 3, 1.0 }, { 2, 3, 2, 2, 3.0 }, { 2, 2, 2, 1, 1.0 }, { 2, 2, 2, 3, 0.5 },
+    { 3, 4, 3, 1, 0.25 }, { 3, 2, 3, 4, 6.0 }, { 3, 1, 3, 2, 1.0 },
+  };
+  // From a node to itself in another layer, to follow the links it has there. Node 4 has none in
+  // layer 1, so the last one leads from there only if the links are undirected.
+  const std::vector<LayerLink> couplings { { 1, 1, 2, 1, 1.5 }, { 2, 2, 1, 2, 0.5 }, { 1, 1, 3, 1, 0.1 }, { 3, 4, 1, 4, 2.0 } };
+  // To any node in another layer, among them to the node itself
+  const std::vector<LayerLink> across { { 1, 1, 2, 3, 4.0 }, { 2, 1, 3, 1, 0.1 }, { 3, 2, 1, 2, 7.0 }, { 3, 3, 1, 4, 1.0 } };
+
+  for (const bool isUndirected : { false, true }) {
+    CAPTURE(isUndirected);
+    const std::string flags = std::string("--regularized --two-level --no-infomap ") + (isUndirected ? "" : "--directed");
+    SUBCASE("none are given")
+    {
+      InfomapWrapper im(infomap::test::defaultFlags(flags));
+      for (const auto& link : within)
+        im.addMultilayerIntraLink(link.sourceLayer, link.source, link.target, link.weight);
+      checkFlowOfTransitionMatrix(im, 3, 4, within, {}, {}, isUndirected);
+    }
+    SUBCASE("couplings are given")
+    {
+      for (const std::string relaxToSelf : { "", " --multilayer-relax-to-self" }) {
+        InfomapWrapper im(infomap::test::defaultFlags(flags + relaxToSelf));
+        for (const auto& link : within)
+          im.addMultilayerIntraLink(link.sourceLayer, link.source, link.target, link.weight);
+        for (const auto& link : couplings)
+          im.addMultilayerInterLink(link.sourceLayer, link.source, link.targetLayer, link.weight);
+        checkFlowOfTransitionMatrix(im, 3, 4, within, couplings, {}, isUndirected);
+      }
+    }
+    SUBCASE("links between state nodes are given")
+    {
+      InfomapWrapper im(infomap::test::defaultFlags(flags));
+      for (const auto* links : { &within, &across }) {
+        for (const auto& link : *links)
+          im.addMultilayerLink(link.sourceLayer, link.source, link.targetLayer, link.target, link.weight);
+      }
+      checkFlowOfTransitionMatrix(im, 3, 4, within, {}, across, isUndirected);
+    }
+  }
+}
+
+TEST_CASE("A multilayer network runs again with and without the regularized flow [fast][core][flow][lifecycle]")
+{
+  // Each run is compared with the same run on a new network
+  struct Run {
+    double codelength;
+    std::map<std::pair<unsigned int, unsigned int>, double> flow;
+  };
+  const auto run = [](InfomapWrapper& im, const std::string& flags) {
+    im.run("--two-level --no-infomap " + flags);
+    Run result { im.codelength(), {} };
+    for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
+      // A node that only the prior put in its layer is there without links in the runs after
+      if ((*it).data.flow > 0)
+        result.flow[{ (*it).layerId, (*it).physicalId }] = (*it).data.flow;
+    }
+    return result;
+  };
+  for (const std::string network : { "multilayer.net", "multilayer_intra_inter.net", "multilayer_intra.net" }) {
+    CAPTURE(network);
+    const auto path = infomap::test::repoPath("examples/networks/" + network);
+    InfomapWrapper im(infomap::test::defaultFlags());
+    im.readInputData(path);
+    for (const std::string flags : { "--regularized", "", "--regularized --directed", "--directed", "", "--regularized --regularization-strength 3", "--regularized" }) {
+      CAPTURE(flags);
+      InfomapWrapper fresh(infomap::test::defaultFlags());
+      fresh.readInputData(path);
+      const auto expected = run(fresh, flags);
+      const auto again = run(im, flags);
+      CHECK(again.codelength == doctest::Approx(expected.codelength).epsilon(1e-10));
+      REQUIRE(again.flow.size() == expected.flow.size());
+      for (const auto& it : expected.flow)
+        CHECK(again.flow.at(it.first) == doctest::Approx(it.second).epsilon(1e-10));
+    }
   }
 }
 

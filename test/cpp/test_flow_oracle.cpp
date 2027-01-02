@@ -132,24 +132,6 @@ namespace test {
     }
 
     Input multilayerNetwork(Dice& dice) { return multilayerNetwork(dice, true); }
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-    // With links whose mean weight is one, with directions and without
-    Input multilayerNetworkOfUnitWeights(Dice& dice)
-    {
-      Input input = multilayerNetwork(dice, false);
-      const std::vector<Link> links = input.links;
-      input.links.clear();
-      std::map<std::pair<unsigned int, unsigned int>, double> weights;
-      for (const Link& link : links)
-        weights[std::minmax(link.from, link.to)] += link.weight;
-      double sum = 0.0;
-      for (const auto& weight : weights)
-        sum += weight.second;
-      for (const auto& weight : weights)
-        input.links.push_back({ weight.first.first, weight.first.second, weight.second * static_cast<double>(weights.size()) / sum });
-      return input;
-    }
-#endif
 
     // The same, with a way around each layer, but for the nodes there without out-links
     Input connectedMultilayerNetwork(Dice& dice)
@@ -453,7 +435,6 @@ namespace test {
   }
 
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-  // With a mean link weight of one, as Infomap does not take it into the prior between the layers
   TEST_CASE("Flow oracle: regularized multilayer networks [fast][core][flow][oracle]")
   {
     const std::vector<std::pair<std::string, LayerPriors>> settings = {
@@ -471,8 +452,8 @@ namespace test {
             input.links = withoutSelfLinks(input.links);
           return regularizedMultilayerFlow(walked(input, isUndirected), input.nodes, priors);
         };
-        // One with self-links takes them for links between the layers (#1471)
-        compare(multilayerNetworkOfUnitWeights, flags, model);
+        // A self-link counts as one between the layers (#1471)
+        compare([](Dice& dice) { return multilayerNetwork(dice, false); }, flags, model);
       }
     }
   }

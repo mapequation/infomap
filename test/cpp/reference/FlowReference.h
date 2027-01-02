@@ -472,9 +472,9 @@ namespace reference {
   /**
    * The regularized flow of a network with links within its layers only.
    *
-   * There are two priors. One links each state node to those of the same physical node in all its L
-   * layers, with a total weight of ln(L) times the mean weight of the links. The other is that of the regularized flow, within each
-   * layer, with the connectivity ln(N) / (L N).
+   * There are two priors. One links each state node to that of the same physical node in each of its
+   * L - 1 other layers, with the connectivity ln(L) / L and the mean weight of the links. The other is
+   * that of the regularized flow, within each layer, with the connectivity ln(N) / (L N).
    *
    * A step has two parts. First the walk goes between the layers with a probability in proportion to
    * the weight of the first prior against all weight from the state node. Then it goes on within the
@@ -502,11 +502,11 @@ namespace reference {
     Matrix betweenLayers(n); // Without staying
     for (std::size_t a = 0; a < n; ++a) {
       const double numLayers = numLayersOf[nodes[a].physicalId];
-      const double betweenWeight = priors.betweenLayers * meanWeight * std::log(numLayers);
+      const double betweenWeight = priors.betweenLayers * meanWeight * std::log(numLayers) / numLayers * (numLayers - 1);
       const double rate = betweenWeight / (betweenWeight + withinLayers.weight.rowSum(a) + priorLinks.weight.rowSum(a));
       for (std::size_t b = 0; b < n; ++b) {
-        if (nodes[a].physicalId == nodes[b].physicalId && numLayers > 1 && (priors.haveSelfLinks || a != b))
-          betweenLayers(a, b) = rate / (priors.haveSelfLinks ? numLayers : numLayers - 1);
+        if (nodes[a].physicalId == nodes[b].physicalId && a != b)
+          betweenLayers(a, b) = rate / (numLayers - 1);
         firstPart(a, b) = betweenLayers(a, b) + (a == b ? 1 - rate : 0.0);
       }
     }

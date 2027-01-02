@@ -24,13 +24,19 @@ namespace infomap {
 struct Config;
 class Network;
 
-// A multilayer network as entered: the links within each layer, and the links from a node
-// in one layer to the same node in another
+// A multilayer network as entered: the links within each layer, the links from a node in one
+// layer to the same node in another, and those from a node in one layer to any node in another
 struct MultilayerInput {
   std::map<unsigned int, LayerLinks> layers;
   std::map<LayerNode, std::map<unsigned int, double>> interLinks;
+  std::map<LayerNode, std::map<LayerNode, double>> crossLinks;
+  // Set if the links were given between state nodes: the state nodes, also those without links.
+  // Then the links between the layers are given too, even if there are none.
+  std::vector<LayerNode> stateNodes;
 
-  bool empty() const { return layers.empty() && interLinks.empty(); }
+  bool empty() const { return layers.empty() && interLinks.empty() && crossLinks.empty(); }
+  bool isGivenByStateNodes() const { return !stateNodes.empty(); }
+  bool givesLinksBetweenLayers() const { return !interLinks.empty() || !crossLinks.empty() || isGivenByStateNodes(); }
 
   void add(MultilayerInput other)
   {
@@ -40,12 +46,19 @@ struct MultilayerInput {
       for (const auto& link : it.second)
         interLinks[it.first][link.first] += link.second;
     }
+    for (const auto& it : other.crossLinks) {
+      for (const auto& link : it.second)
+        crossLinks[it.first][link.first] += link.second;
+    }
+    stateNodes.insert(stateNodes.end(), other.stateNodes.begin(), other.stateNodes.end());
   }
 
   void clear()
   {
     layers.clear();
     interLinks.clear();
+    crossLinks.clear();
+    stateNodes.clear();
   }
 };
 
@@ -98,6 +111,7 @@ private:
 
   // Given links between the layers
   void expandGivenInterLinks();
+  void addGivenInterLinks();
   void addIntraLayerLinks();
   // Spread over the links the node has in the target layer, in proportion to their weights
   void addInterLayerLink(LayerNode source, unsigned int targetLayer, double weight);
@@ -122,13 +136,11 @@ private:
   // By ascending layer, as the layers are kept in one array
   std::map<const Layer*, Similarities> similarLayers(unsigned int physId) const;
   void expandRegularized();
-  // The mean weight of the links within the layers, or 1 if there are none
+  // The mean weight of the links between nodes, or 1 if there are none
   double meanLinkWeight() const;
-  // interLayerWeight is the weight of the prior links from a state node to those in other layers,
-  // relative to ln(number of layers of the node)
-  void addRegularizedLinks(const Layer& layer, unsigned int physId, const std::vector<unsigned int>& layersOfNode, double interLayerWeight);
-  // The physical nodes that the prior takes a layer to have
-  std::vector<unsigned int> nodesHeldBy(const LayerLinks& links) const;
+  void addRegularizedLinks(const Layer& layer, unsigned int physId, const std::vector<unsigned int>& layersOfNode);
+  // The physical nodes that the prior takes each layer to have
+  std::vector<std::vector<unsigned int>> nodesOfLayers() const;
 
   void addLink(unsigned int sourceState, unsigned int targetState, double weight);
   void printRelaxation() const;

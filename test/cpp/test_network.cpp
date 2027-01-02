@@ -289,18 +289,43 @@ TEST_CASE("Network rejects malformed multilayer fixture lines [fast][core][parse
       std::runtime_error);
 }
 
-TEST_CASE("Network rejects explicit multilayer input with regularized flow [fast][core][parser]")
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+TEST_CASE("Regularized flow refuses links given in two ways [fast][core][multilayer]")
 {
-  Config config;
-  config.silent = true;
-  config.regularized = true;
-  Network network(config);
-
+  Network network(Config("--silent --directed --regularized", false));
+  network.addMultilayerIntraLink(1, 1, 2, 1.0);
+  network.addMultilayerLink({ 1, 1 }, { 2, 2 }, 1.0);
   CHECK_THROWS_WITH_AS(
-      network.readInputData(infomap::test::repoPath("test/fixtures/networks/multilayer.net")),
-      "Regularized multilayer flow requires *Intra/*Inter input; explicit *Multilayer input is not supported with --regularized.",
+      network.postProcessInputData(),
+      doctest::Contains("Regularized multilayer flow requires all links to be given in the same way"),
       std::runtime_error);
 }
+
+TEST_CASE("The prior between layers spans the nodes that links between layers name [fast][core][multilayer]")
+{
+  // Layer 1 holds nodes 1 and 2, and node 1 is in layer 2 by a link to it there only
+  for (const bool skipAbsentNodes : { false, true }) {
+    CAPTURE(skipAbsentNodes);
+    const std::string flags = std::string("--silent --directed --regularized") + (skipAbsentNodes ? " --multilayer-skip-absent-nodes" : "");
+    for (const std::string given : { "intra and inter", "multilayer" }) {
+      CAPTURE(given);
+      Network network(Config(flags, false));
+      if (given == "multilayer") {
+        network.addMultilayerLink({ 1, 1 }, { 1, 2 }, 1.0);
+        network.addMultilayerLink({ 1, 1 }, { 2, 1 }, 1.0);
+      } else {
+        network.addMultilayerIntraLink(1, 1, 2, 1.0);
+        network.addMultilayerInterLink({ 1, 1 }, 2, 1.0);
+      }
+      network.postProcessInputData();
+      CHECK(network.numNodes() == (skipAbsentNodes ? 3 : 4));
+      CHECK(network.numLayers() == 2);
+      CHECK(network.layerNodes().find({ 2, 1 }) != nullptr);
+      CHECK((network.layerNodes().find({ 2, 2 }) == nullptr) == skipAbsentNodes);
+    }
+  }
+}
+#endif
 
 TEST_CASE("multilayer-relax-to-self couples diagonal nodes in the simulated path [fast][core][multilayer]")
 {
@@ -556,14 +581,14 @@ TEST_CASE("a one-sided relax limit leaves the other direction unlimited across g
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 TEST_CASE("regularized relaxation couples layers with gapped ids [fast][core][multilayer]")
 {
-  // Every state links to its own node in every layer, its own layer included,
-  // besides its intra-layer out-links (#1322).
+  // Every state links to its own node in every other layer, besides its
+  // intra-layer out-links (#1322).
   Network network(Config("--silent --directed --regularized", false));
   addGappedLayers(network);
   network.postProcessInputData();
 
   using Counts = std::map<std::pair<unsigned int, unsigned int>, unsigned int>;
-  CHECK(linksPerLayerPair(network) == Counts { { { 1, 1 }, 4 + 3 }, { { 1, 7 }, 3 }, { { 7, 1 }, 3 }, { { 7, 7 }, 4 + 3 } });
+  CHECK(linksPerLayerPair(network) == Counts { { { 1, 1 }, 4 }, { { 1, 7 }, 3 }, { { 7, 1 }, 3 }, { { 7, 7 }, 4 } });
 }
 #endif
 

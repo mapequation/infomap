@@ -73,6 +73,7 @@ void Network::clear()
   m_numPhysicalNodesFound = 0;
   m_physNodesAreReleased = false;
   m_bipartiteStartId = 0;
+  m_interLayerPriorWeight = 0.0;
   m_layers.clear();
 
   m_multilayerInput.clear();
@@ -481,6 +482,9 @@ void Network::postProcessInputData()
 
 void Network::generateStateNetworkFromMultilayer()
 {
+  if (m_config.regularized && isMultilayerNetwork() && m_input.haveStateLinks)
+    takeLinksAsMultilayerInput();
+
   const bool haveOtherSettings = m_isExpanded && !expandAlike(m_config, m_expandedWith);
   if (m_multilayerInput.empty() && !haveOtherSettings)
     return;
@@ -495,12 +499,17 @@ void Network::generateStateNetworkFromMultilayer()
   } else {
     startExpansionOver();
   }
-  if (m_multilayerInput.layers.empty())
+  if (m_multilayerInput.layers.empty() && m_multilayerInput.crossLinks.empty())
     return;
+  if (m_multilayerInput.isGivenByStateNodes() && !m_config.regularized) {
+    restoreLinksFrom(std::move(m_multilayerInput));
+    m_multilayerInput.clear();
+    return;
+  }
 
   MultilayerInput input = inputToExpand();
 
-  m_haveSimulatedInterLayerLinks = input.interLinks.empty();
+  m_haveSimulatedInterLayerLinks = !input.givesLinksBetweenLayers();
   if (m_config.isUndirectedFlow()) {
     // The links between the layers are directed, so the undirdir model is replaced by the
     // directed one. The others keep the links within the layers as given.
@@ -514,6 +523,50 @@ void Network::generateStateNetworkFromMultilayer()
   m_multilayerInput.clear();
   m_expandedWith = m_config;
   m_isExpanded = true;
+}
+
+void Network::takeLinksAsMultilayerInput()
+{
+  // The links within the layers and those between state nodes would be summed, and which of them
+  // are from the prior would be lost
+  if (m_isExpanded || !m_multilayerInput.empty() || m_layerNodes.size() != m_nodes.size())
+    throw std::runtime_error("Regularized multilayer flow requires all links to be given in the same way: within the layers and from a node to itself in another layer (*Intra/*Inter), or between nodes in layers (*Multilayer). Build the network again with one of them.");
+
+  const std::unordered_set<unsigned int> madeForEarlierRun(m_expandedNodes.begin(), m_expandedNodes.end());
+  std::vector<LayerNode> nodes; // By index, as the links have them
+  nodes.reserve(m_nodes.size());
+  for (const auto& it : m_nodes) {
+    nodes.push_back({ it.second.layerId, it.second.physicalId });
+    if (madeForEarlierRun.count(it.first) == 0)
+      m_multilayerInput.stateNodes.push_back(nodes.back());
+  }
+  forEachLink([&](unsigned int s, unsigned int t, double weight) {
+    if (nodes[s].layer == nodes[t].layer)
+      m_multilayerInput.layers[nodes[s].layer].add(nodes[s].node, nodes[t].node, weight);
+    else
+      m_multilayerInput.crossLinks[nodes[s]][nodes[t]] += weight;
+  });
+  m_input.haveStateLinks = false;
+}
+
+void Network::restoreLinksFrom(MultilayerInput input)
+{
+  for (auto& it : input.layers) {
+    it.second.build();
+    const auto& links = it.second;
+    for (unsigned int s = 0; s < links.numNodes(); ++s) {
+      for (const auto e : links.rows().row(s))
+        addMultilayerLink({ it.first, links.nodeId(s) }, { it.first, links.nodeId(links.rows().target(e)) }, links.rows().weight(e));
+    }
+  }
+  for (const auto& it : input.crossLinks) {
+    for (const auto& link : it.second)
+      addMultilayerLink(it.first, link.first, link.second);
+  }
+  m_isExpanded = false;
+  m_input.isExpanded = false;
+  m_input.isDirected = false; // which only the expansion sets
+  m_haveSimulatedInterLayerLinks = false;
 }
 
 void Network::startExpansionOver()

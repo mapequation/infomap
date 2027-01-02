@@ -65,10 +65,10 @@ MultilayerExpansion::NumLinks MultilayerExpansion::expand()
 #endif
   prepareLayers();
 
-  if (!m_input.interLinks.empty()) {
-    expandGivenInterLinks();
-  } else if (m_config.regularized) {
+  if (m_config.regularized) {
     expandRegularized();
+  } else if (m_input.givesLinksBetweenLayers()) {
+    expandGivenInterLinks();
   } else if (m_config.multilayerRelaxByJensenShannonDivergence) {
     expandByLayerSimilarity();
   } else {
@@ -91,6 +91,30 @@ void MultilayerExpansion::prepareLayers()
   const bool isUndirected = m_config.isUndirectedFlow();
   if (isUndirected)
     Console::detail(1, "expanding undirected links to directed");
+
+  // The prior spans the layers without links within them too
+  if (m_config.regularized) {
+    for (const auto& node : m_input.stateNodes)
+      m_input.layers[node.layer];
+    for (const auto& it : m_input.interLinks) {
+      m_input.layers[it.first.layer];
+      for (const auto& link : it.second)
+        m_input.layers[link.first];
+    }
+    for (const auto& it : m_input.crossLinks) {
+      m_input.layers[it.first.layer];
+      for (const auto& link : it.second)
+        m_input.layers[link.first.layer];
+    }
+  }
+
+  if (isUndirected) {
+    const auto links = m_input.crossLinks;
+    for (const auto& it : links) {
+      for (const auto& link : it.second)
+        m_input.crossLinks[link.first][it.first] += link.second;
+    }
+  }
 
   m_layers.reserve(m_input.layers.size());
   for (auto& layer : m_input.layers) {
@@ -133,8 +157,19 @@ void MultilayerExpansion::expandGivenInterLinks()
 {
   Console::detail(1, "generating state network from multilayer networks with inter-layer links");
   addIntraLayerLinks();
+  addGivenInterLinks();
+}
 
+void MultilayerExpansion::addGivenInterLinks()
+{
   Console::detail(1, "connecting layers");
+  for (const auto& it : m_input.crossLinks) {
+    const unsigned int source = m_network.addMultilayerNode(it.first);
+    for (const auto& link : it.second) {
+      const unsigned int target = m_network.addMultilayerNode(link.first);
+      addLink(source, target, link.second);
+    }
+  }
   for (const auto& it : m_input.interLinks) {
     const LayerNode& source = it.first;
     m_network.addMultilayerNode(source); // also without a link to add
@@ -165,14 +200,15 @@ void MultilayerExpansion::addIntraLayerLinks()
 void MultilayerExpansion::addInterLayerLink(LayerNode source, unsigned int targetLayer, double weight)
 {
   // Without out-links in the target layer there is nothing to spread the link over. With
-  // relax-to-self the flow would be lost there, as it follows those links onward.
+  // relax-to-self the flow would be lost there, as it follows those links onward. The regularized
+  // flow takes a link to the node itself in another layer to be of the prior, so it spreads them.
   const Layer* target = findLayer(targetLayer);
   const OutLinks outLinks = target == nullptr ? OutLinks {} : outLinksOf(*target->links, source.node);
   if (outLinks.empty())
     return;
 
   const unsigned int sourceState = m_network.addMultilayerNode(source);
-  if (m_config.multilayerRelaxToSelf) {
+  if (m_config.multilayerRelaxToSelf && !m_config.regularized) {
     addLink(sourceState, m_network.addMultilayerNode({ targetLayer, source.node }), weight);
     return;
   }
@@ -382,57 +418,99 @@ double MultilayerExpansion::divergence(const OutLinks& links1, double outWeight1
 
 void MultilayerExpansion::expandRegularized()
 {
-  Console::detail(1, "generating regularized state network from multilayer networks with simulated inter-layer links");
+  const bool haveGivenLinks = m_input.givesLinksBetweenLayers();
+  Console::detail(1, "generating regularized state network from multilayer networks with links between the layers from the prior");
   Console::detail(1, "{} networks and {} physical nodes", m_layers.size(), m_network.physicalNodes().size());
-  m_limits.print();
-  if (m_limits.haveLimit())
-    throw std::runtime_error("Relax limits not implemented for regularized flow");
-
-  std::vector<std::vector<unsigned int>> nodesOfLayer;
-  std::map<unsigned int, std::vector<unsigned int>> layersOfNode;
-  for (const auto& layer : m_layers) {
-    nodesOfLayer.push_back(nodesHeldBy(*layer.links));
-    for (const unsigned int physId : nodesOfLayer.back())
-      layersOfNode[physId].push_back(layer.id);
+  if (!haveGivenLinks) {
+    m_limits.print();
+    if (m_limits.haveLimit())
+      throw std::runtime_error("Relax limits not implemented for regularized flow");
   }
-  const double interLayerWeight = m_config.regularizationStrength * m_config.interRegularizationStrength * meanLinkWeight();
+
+  const auto nodesOfLayer = nodesOfLayers();
+  std::map<unsigned int, std::vector<unsigned int>> layersOfNode;
   for (std::size_t i = 0; i < m_layers.size(); ++i) {
     for (const unsigned int physId : nodesOfLayer[i])
-      addRegularizedLinks(m_layers[i], physId, layersOfNode[physId], interLayerWeight);
+      layersOfNode[physId].push_back(m_layers[i].id);
   }
+  m_network.setInterLayerPriorWeight(m_config.regularizationStrength * m_config.interRegularizationStrength * meanLinkWeight());
+  for (std::size_t i = 0; i < m_layers.size(); ++i) {
+    for (const unsigned int physId : nodesOfLayer[i])
+      addRegularizedLinks(m_layers[i], physId, layersOfNode[physId]);
+  }
+  if (haveGivenLinks)
+    addGivenInterLinks();
 }
 
 double MultilayerExpansion::meanLinkWeight() const
 {
   double sumWeight = 0.0;
   std::size_t numLinks = 0;
+  const auto add = [&](double weight, bool isSelfLink) {
+    if (weight < minExpandedWeight || (isSelfLink && m_config.noSelfLinks))
+      return;
+    sumWeight += weight;
+    ++numLinks;
+  };
   for (const auto& layer : m_layers) {
     const auto& rows = layer.links->rows();
     for (unsigned int node = 0; node < layer.links->numNodes(); ++node) {
-      for (const auto e : rows.row(node)) {
-        if (rows.weight(e) < minExpandedWeight || (m_config.noSelfLinks && rows.target(e) == node))
-          continue;
-        sumWeight += rows.weight(e);
-        ++numLinks;
-      }
+      for (const auto e : rows.row(node))
+        add(rows.weight(e), rows.target(e) == node);
     }
+  }
+  // Not the links from a node to itself in another layer: they couple the layers, and it is the
+  // links to other nodes that say how much a link weighs
+  for (const auto& it : m_input.crossLinks) {
+    for (const auto& link : it.second)
+      add(link.second, false);
   }
   return numLinks > 0 ? sumWeight / static_cast<double>(numLinks) : 1.0;
 }
 
-std::vector<unsigned int> MultilayerExpansion::nodesHeldBy(const LayerLinks& links) const
+std::vector<std::vector<unsigned int>> MultilayerExpansion::nodesOfLayers() const
 {
-  if (m_config.multilayerSkipAbsentNodes)
-    return links.nodeIds();
-  // A node is assumed to be in every layer, and unobserved where it has no links
-  std::vector<unsigned int> physIds;
-  physIds.reserve(m_network.physicalNodes().size());
-  for (const auto& physNode : m_network.physicalNodes())
-    physIds.push_back(physNode.first);
-  return physIds;
+  if (!m_config.multilayerSkipAbsentNodes) {
+    // A node is assumed to be in every layer, and unobserved where it has no links
+    std::vector<unsigned int> physIds;
+    physIds.reserve(m_network.physicalNodes().size());
+    for (const auto& physNode : m_network.physicalNodes())
+      physIds.push_back(physNode.first);
+    return std::vector<std::vector<unsigned int>>(m_layers.size(), physIds);
+  }
+
+  std::vector<std::vector<unsigned int>> nodesOfLayer;
+  nodesOfLayer.reserve(m_layers.size());
+  for (const auto& layer : m_layers)
+    nodesOfLayer.push_back(layer.links->nodeIds());
+  if (!m_input.givesLinksBetweenLayers())
+    return nodesOfLayer;
+
+  // A link to or from the node in the layer tells that it is there too
+  const auto add = [&](const LayerNode& node) {
+    const auto layer = static_cast<std::size_t>(firstLayerFrom(node.layer) - m_layers.begin());
+    nodesOfLayer[layer].push_back(node.node);
+  };
+  for (const auto& node : m_input.stateNodes)
+    add(node);
+  for (const auto& it : m_input.interLinks) {
+    add(it.first);
+    for (const auto& link : it.second)
+      add({ link.first, it.first.node });
+  }
+  for (const auto& it : m_input.crossLinks) {
+    add(it.first);
+    for (const auto& link : it.second)
+      add(link.first);
+  }
+  for (auto& physIds : nodesOfLayer) {
+    std::sort(physIds.begin(), physIds.end());
+    physIds.erase(std::unique(physIds.begin(), physIds.end()), physIds.end());
+  }
+  return nodesOfLayer;
 }
 
-void MultilayerExpansion::addRegularizedLinks(const Layer& layer, unsigned int physId, const std::vector<unsigned int>& layersOfNode, double interLayerWeight)
+void MultilayerExpansion::addRegularizedLinks(const Layer& layer, unsigned int physId, const std::vector<unsigned int>& layersOfNode)
 {
   const unsigned int sourceState = m_network.addMultilayerNode({ layer.id, physId });
   const OutLinks outLinks = outLinksOf(*layer.links, physId);
@@ -444,18 +522,12 @@ void MultilayerExpansion::addRegularizedLinks(const Layer& layer, unsigned int p
     ++m_numLinks.intraLayer;
   }
 
-  // The prior links the node across the layers that hold it, with a total strength of ln(number of
-  // layers) links of the mean weight, so that it does not matter which unit the weights are in. A
-  // node in one layer only has nothing to link to.
-  const std::size_t numLayers = layersOfNode.size();
-  if (numLayers < 2)
-    return;
-  const auto numTargets = m_config.noSelfLinks ? numLayers - 1 : numLayers;
-  const double weight = interLayerWeight * std::log(static_cast<double>(numLayers)) / static_cast<double>(numTargets);
+  // The prior links the node to itself in each other layer that holds it. A link to itself in its
+  // own layer would be no step to another layer, but one more self-link.
+  const double weight = m_network.interLayerPrior(static_cast<unsigned int>(layersOfNode.size()));
   for (const unsigned int targetLayer : layersOfNode) {
-    if (m_config.noSelfLinks && targetLayer == layer.id)
-      continue;
-    addLink(sourceState, m_network.addMultilayerNode({ targetLayer, physId }), weight);
+    if (targetLayer != layer.id)
+      addLink(sourceState, m_network.addMultilayerNode({ targetLayer, physId }), weight);
   }
 }
 

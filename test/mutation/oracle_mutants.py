@@ -274,9 +274,9 @@ MUTANTS = [
     Mutant(
         "F13",
         LAYERS,
-        "/ static_cast<double>(numTargets);",
-        "/ static_cast<double>(numLayers);",
-        "regularized multilayer: a prior between layers that counts the own layer",
+        "    if (targetLayer != layer.id)\n      addLink(",
+        "    addLink(",
+        "regularized multilayer: a prior between layers that links to the own layer",
     ),
     Mutant(
         "F14",

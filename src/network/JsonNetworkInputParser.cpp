@@ -485,7 +485,7 @@ namespace input {
         case JsonMultilayerMode::Full:
           if (layers.size() != 2)
             throw std::runtime_error("multilayer 'full' edge requires exactly two layer ids");
-          addMultilayerLink(m_network, { layers[0], link.source }, { layers[1], link.target }, link.weight);
+          m_network.addMultilayerLink({ layers[0], link.source }, { layers[1], link.target }, link.weight);
           break;
         case JsonMultilayerMode::Intra:
           if (layers.size() != 1)
