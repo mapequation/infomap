@@ -377,7 +377,7 @@ namespace input {
     {
       if (isExpected)
         return;
-      Log() << "\n";
+      Log::write(0, "\n");
       Console::note(0, "{}", note);
     }
 

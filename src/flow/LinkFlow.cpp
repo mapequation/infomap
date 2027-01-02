@@ -53,7 +53,7 @@ namespace flow {
     void warnAboutNodeFlowSum(double sumFlow, const FlowWorkspace& data)
     {
       const bool haveDefaultWeights = infomath::isEqual(sumFlow, data.numNodes) && infomath::isEqual(data.nodeFlow[0], 1);
-      Log() << "\n";
+      Log::write(0, "\n");
       if (haveDefaultWeights)
         Console::warn(0, "Node flow sums to the number of nodes; was node flow provided, or are default node weights being used? Normalizing.");
       else

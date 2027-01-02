@@ -34,7 +34,7 @@ template <typename Objective>
 void OptimizerFor<Objective>::initPartition()
 {
   const auto& network = m_search.activeNetwork();
-  Log(4).print("Optimizer::initPartition() with {} nodes...\n", network.size());
+  Log::print(4, "Optimizer::initPartition() with {} nodes...\n", network.size());
 
   const auto numNodes = static_cast<unsigned int>(network.size());
   reserveModuleFlow();

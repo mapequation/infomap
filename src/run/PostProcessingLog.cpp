@@ -11,12 +11,13 @@
 #include "../utils/Console.h"
 #include "../utils/Log.h"
 #include "../utils/convert.h"
+#include "../utils/formatters.h"
 
 namespace infomap {
 
 PostProcessingLog::PostProcessingLog()
 {
-  if (Log(1).isVisible())
+  if (Log::isVisible(1))
     open();
 }
 
@@ -26,9 +27,7 @@ void PostProcessingLog::open()
     return;
   m_isOpen = true;
   Console console;
-  Log() << "\n"
-        << console.cyan() << "Post-processing" << console.reset()
-        << console.dim() << " started " << m_startDate << console.reset() << "\n";
+  Log::print(0, "\n{}Post-processing{}{} started {}{}\n", console.cyan(), console.reset(), console.dim(), m_startDate, console.reset());
 }
 
 void PostProcessingLog::step(const char* label, const std::string& message)
@@ -42,10 +41,7 @@ void PostProcessingLog::close(double codelength)
   if (!m_isOpen)
     return;
   Console console;
-  Log() << "\n"
-        << console.green() << "Done" << console.reset()
-        << " post-processing in " << m_timer.getElapsedTimeInSec() << "s"
-        << " | codelength " << text::toPrecision(codelength) << "\n";
+  Log::print(0, "\n{}Done{} post-processing in {:.9g}s | codelength {}\n", console.green(), console.reset(), m_timer.getElapsedTimeInSec(), text::toPrecision(codelength));
 }
 
 } // namespace infomap

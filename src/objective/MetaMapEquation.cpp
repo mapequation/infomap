@@ -123,7 +123,7 @@ void MetaMapEquation::initMetaNodes(InfoNode& root)
   const MetaCollection* ofFirstChild = metaCollectionOf(*root.firstChild());
   if (ofFirstChild != nullptr && !ofFirstChild->empty())
     return;
-  Log(3) << "MetaMapEquation::initMetaNodes()...\n";
+  Log::write(3, "MetaMapEquation::initMetaNodes()...\n");
   // The children come before their parent
   for (InfoNode& node : root.postOrder()) {
     if (!node.isRoot() && (node.isLeaf() || metaCollectionOf(node) != nullptr))
@@ -133,7 +133,7 @@ void MetaMapEquation::initMetaNodes(InfoNode& root)
 
 void MetaMapEquation::initPartitionOfMetaNodes(const std::vector<InfoNode*>& nodes)
 {
-  Log(4) << "MetaMapEquation::initPartitionOfMetaNodes()...\n";
+  Log::write(4, "MetaMapEquation::initPartitionOfMetaNodes()...\n");
   m_moduleMeta.assign(nodes.size(), ModuleMeta());
 
   for (InfoNode* node : nodes) {

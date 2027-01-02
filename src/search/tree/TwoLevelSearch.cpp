@@ -22,7 +22,6 @@
 
 #include <algorithm>
 #include <limits>
-#include <ostream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -38,14 +37,15 @@ namespace {
     {
       if (m_initialCodelength.empty())
         m_initialCodelength = search.codelengthText();
-      Log(3).print("Level {} (codelength: {}): Moving {} nodes... ", level, search.codelengthText(), search.activeNetwork().size()) << std::flush;
+      if (Log::isVisible(3))
+        m_passStart = fmt::format(FMT_STRING("Level {} (codelength: {}): Moving {} nodes..."), level, search.codelengthText(), search.activeNetwork().size());
     }
 
     void endPass(const PartitionSearch& search, unsigned int numSweeps)
     {
       if (isLogVisible())
         m_passes.push_back(fmt::format(FMT_STRING("{}*{}"), search.activeNetwork().size(), numSweeps));
-      Log(3).print("done! -> codelength {} in {} modules.\n", search.codelengthText(), search.numActiveModules());
+      Log::print(3, "{} done! -> codelength {} in {} modules.\n", m_passStart, search.codelengthText(), search.numActiveModules());
     }
 
     void printSummary(const PartitionSearch& search, unsigned int iteration) const
@@ -56,6 +56,7 @@ namespace {
 
   private:
     std::string m_initialCodelength;
+    std::string m_passStart;
     std::vector<std::string> m_passes; // "<nodes>*<sweeps>"
   };
 } // namespace
@@ -140,7 +141,7 @@ void TwoLevelSearch::tuneTopModules(SearchProgress& progress)
 
 void TwoLevelSearch::tuneAndMerge(const char* name, unsigned int (TwoLevelSearch::*tune)())
 {
-  Log(3) << "\n";
+  Log::write(3, "\n");
   const unsigned int numEffectiveLoops = (this->*tune)();
   if (numEffectiveLoops == 0) {
     Console::detail(1, 3, "{}: no improvement", name);
@@ -234,7 +235,7 @@ void TwoLevelSearch::findTopModules()
 
 void TwoLevelSearch::findTopModulesRepeatedly()
 {
-  Log(3).print("\nIteration {}:\n", m_tuneIterationIndex + 1);
+  Log::print(3, "\nIteration {}:\n", m_tuneIterationIndex + 1);
   PassLog passes;
   const bool startsFromLeafNodes = m_tuneIterationIndex == 0 && m_search.isMainSearch() && !m_tree.haveModules();
   const unsigned int maxLevels = m_config.levelAggregationLimit == 0 ? std::numeric_limits<unsigned int>::max() : m_config.levelAggregationLimit;
@@ -311,7 +312,7 @@ bool TwoLevelSearch::isPassWorthKeeping() const
 void TwoLevelSearch::undoPass()
 {
   m_search.optimizer().restoreConsolidatedCodelength();
-  Log(3).print("-> Restored to codelength {} in {} modules.\n", m_search.codelengthText(), m_tree.numTopModules());
+  Log::print(3, "-> Restored to codelength {} in {} modules.\n", m_search.codelengthText(), m_tree.numTopModules());
 }
 
 // The first pass joins the leaf nodes in small modules, and the levels that follow merge
@@ -493,7 +494,7 @@ unsigned int TwoLevelSearch::fineTune()
 
   moveLeafNodesToTopModules();
 
-  Log(3).print(" -> moved to codelength {} in {} existing modules. Try tuning...\n", m_search.codelengthText(), m_search.numActiveModules());
+  Log::print(3, " -> moved to codelength {} in {} existing modules. Try tuning...\n", m_search.codelengthText(), m_search.numActiveModules());
 
   leaveOutSettledLeafs();
   const unsigned int numEffectiveLoops = m_search.optimizer().optimizeActiveNetwork(sweepRules());
@@ -501,10 +502,10 @@ unsigned int TwoLevelSearch::fineTune()
   if (numEffectiveLoops == 0) {
     // Also after a gain below the threshold, as the tree does not get the moves behind it
     m_search.optimizer().restoreConsolidatedCodelength();
-    Log(4) << "Fine-tune didn't improve solution, restoring last.\n";
+    Log::write(4, "Fine-tune didn't improve solution, restoring last.\n");
   } else {
     rebuildTopModules("fine-tuning");
-    Log(4).print("Fine-tune done in {} effective loops to codelength {} in {} modules.\n", numEffectiveLoops, m_search.codelengthText(), m_tree.numTopModules());
+    Log::print(4, "Fine-tune done in {} effective loops to codelength {} in {} modules.\n", numEffectiveLoops, m_search.codelengthText(), m_tree.numTopModules());
   }
 
   return numEffectiveLoops;
@@ -540,7 +541,7 @@ unsigned int TwoLevelSearch::coarseTune()
 {
   requireTwoLevelTree("coarseTune");
 
-  Log(4) << "Coarse-tune...\nPartition each module in sub-modules for coarse tune...\n";
+  Log::write(4, "Coarse-tune...\nPartition each module in sub-modules for coarse tune...\n");
   const Log::ScopedMute mute;
   m_subModules.searchTopModules();
   replaceTopModulesBySubModules();
@@ -550,20 +551,20 @@ unsigned int TwoLevelSearch::coarseTune()
   m_search.setActiveNetworkFromChildrenOfRoot();
   m_search.initPartitionFrom(former.modules, former.flow);
   const double formerCodelength = m_search.getCodelength();
-  Log(4).print("Tune sub-modules from codelength {} in {} modules... \n", m_search.codelengthText(), m_search.numActiveModules());
+  Log::print(4, "Tune sub-modules from codelength {} in {} modules... \n", m_search.codelengthText(), m_search.numActiveModules());
   unsigned int numEffectiveLoops = m_search.optimizer().optimizeActiveNetwork(sweepRules());
-  Log(4).print("Tuned sub-modules in {} effective loops to codelength {} in {} modules.\n", numEffectiveLoops, m_search.codelengthText(), m_search.numActiveModules());
+  Log::print(4, "Tuned sub-modules in {} effective loops to codelength {} in {} modules.\n", numEffectiveLoops, m_search.codelengthText(), m_search.numActiveModules());
 
   // A loop that doesn't shorten the code has still moved sub-modules, and can lengthen it
   // by more than the loops before it gained.
   if (numEffectiveLoops == 0 || m_search.getCodelength() > formerCodelength) {
     numEffectiveLoops = 0;
     m_search.initPartitionFrom(former.modules, former.flow);
-    Log(4) << "Coarse-tune didn't improve solution, restoring last.\n";
+    Log::write(4, "Coarse-tune didn't improve solution, restoring last.\n");
   }
   m_search.consolidateModules(OldModules::Replace);
   checkInvariants(m_tree, "coarse-tuning");
-  Log(4).print("Consolidated tuned sub-modules to codelength {} in {} modules.\n", m_search.codelengthText(), m_tree.numTopModules());
+  Log::print(4, "Consolidated tuned sub-modules to codelength {} in {} modules.\n", m_search.codelengthText(), m_tree.numTopModules());
   return numEffectiveLoops;
 }
 
@@ -573,7 +574,7 @@ void TwoLevelSearch::replaceTopModulesBySubModules()
   m_search.setActiveNetworkFromLeafs();
   m_search.initPartitionFrom(m_subModules.subModuleOfEachLeaf());
   m_search.consolidateModules(OldModules::Replace);
-  Log(4).print("Consolidated {} sub-modules to codelength {}\n", m_tree.numTopModules(), m_search.codelengthText());
+  Log::print(4, "Consolidated {} sub-modules to codelength {}\n", m_tree.numTopModules(), m_search.codelengthText());
 }
 
 TwoLevelSearch::FormerModules TwoLevelSearch::formerModules() const

@@ -265,7 +265,7 @@ unsigned int OptimizerFor<Objective>::commitMoves()
 
   const auto numMoved = static_cast<unsigned int>(m_movedNodes.size());
   const unsigned int numProposals = numMoved + counts.numInvalidTarget + counts.numRejected;
-  Log(3).print("Inner-parallelization proposals: {}, accepted: {} (fast: {}), skipped after invalid target: {}, rejected by recheck: {}\n", numProposals, numMoved, counts.numUntouched, counts.numInvalidTarget, counts.numRejected);
+  Log::print(3, "Inner-parallelization proposals: {}, accepted: {} (fast: {}), skipped after invalid target: {}, rejected by recheck: {}\n", numProposals, numMoved, counts.numUntouched, counts.numInvalidTarget, counts.numRejected);
   return numMoved;
 }
 

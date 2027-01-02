@@ -185,7 +185,7 @@ TEST_CASE("Console formats plain output without ANSI and clamps tiny percentages
 {
   std::ostringstream output;
   infomap::Log::setOutputStream(output);
-  infomap::Log::init(0, false, 9);
+  infomap::Log::init(0, false);
 
 #ifndef _WIN32
   setenv("NO_COLOR", "1", 1);
@@ -205,7 +205,7 @@ TEST_CASE("Console formats plain output without ANSI and clamps tiny percentages
   unsetenv("NO_COLOR");
 #endif
   infomap::Log::setOutputStream(std::cout);
-  infomap::Log::init(0, false, 9);
+  infomap::Log::init(0, false);
 }
 
 TEST_CASE("Log output is level-gated and respects verbosity and silent [fast][core][utils][io]")
@@ -214,10 +214,10 @@ TEST_CASE("Log output is level-gated and respects verbosity and silent [fast][co
   infomap::Log::setOutputStream(output);
 
   // Verbosity 0: level-0 lines show, level>=1 (verbose) lines are hidden.
-  infomap::Log::init(0, false, 9);
-  infomap::Log() << "base";
-  infomap::Log(1) << "verbose";
-  infomap::Log() << "important";
+  infomap::Log::init(0, false);
+  infomap::Log::write(0, "base");
+  infomap::Log::write(1, "verbose");
+  infomap::Log::write(0, "important");
   CHECK(output.str().find("base") != std::string::npos);
   CHECK(output.str().find("verbose") == std::string::npos);
   CHECK(output.str().find("important") != std::string::npos);
@@ -225,20 +225,46 @@ TEST_CASE("Log output is level-gated and respects verbosity and silent [fast][co
   // Verbosity 1: level-1 diagnostics now layer on top additively.
   output.str("");
   output.clear();
-  infomap::Log::init(1, false, 9);
-  infomap::Log(1) << "verbose";
+  infomap::Log::init(1, false);
+  infomap::Log::write(1, "verbose");
   CHECK(output.str().find("verbose") != std::string::npos);
 
   // Silent: nothing is emitted on any channel.
   output.str("");
   output.clear();
-  infomap::Log::init(0, true, 9);
-  infomap::Log() << "base";
-  infomap::Log() << "important";
+  infomap::Log::init(0, true);
+  infomap::Log::write(0, "base");
+  infomap::Log::write(0, "important");
   CHECK(output.str().empty());
 
   infomap::Log::setOutputStream(std::cout);
-  infomap::Log::init(0, false, 9);
+  infomap::Log::init(0, false);
+}
+
+TEST_CASE("A log sink gets whole lines with their level [fast][core][utils][io]")
+{
+  class Sink : public infomap::LogSink {
+  public:
+    void writeLine(unsigned int level, const std::string& line) override { lines.emplace_back(level, line); }
+    std::vector<std::pair<unsigned int, std::string>> lines;
+  };
+
+  Sink sink;
+  infomap::Log::setSink(&sink);
+  infomap::Log::init(1, false);
+  infomap::Log::write(0, "\nfirst\nsecond\n");
+  infomap::Log::print(1, "{} of {}\n", 1, 2);
+  infomap::Log::print(2, "hidden\n");
+  {
+    const infomap::Log::ScopedMute mute;
+    infomap::Log::write(0, "muted\n");
+  }
+  infomap::Log::write(0, "without a newline");
+  infomap::Log::setSink(nullptr);
+  infomap::Log::init(0, false);
+
+  const std::vector<std::pair<unsigned int, std::string>> expected = { { 0, "" }, { 0, "first" }, { 0, "second" }, { 1, "1 of 2" }, { 0, "without a newline" } };
+  CHECK(sink.lines == expected);
 }
 
 TEST_CASE("Random keeps the standard library distribution by default [fast][core][utils]")
