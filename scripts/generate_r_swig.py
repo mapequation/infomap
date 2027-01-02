@@ -45,6 +45,8 @@ if __name__ == "__main__":
         swig_outputs.main(
             "R",
             "infomap.R",
+            wrapper_out="interfaces/R/generated/infomap.R",
+            cpp_out="interfaces/R/generated/infomap_wrap.cpp",
             patch_wrapper=scrub_invocation_comment,
             patch_cpp=patch_r_init_symbol_visibility,
         )
