@@ -14,7 +14,7 @@
 #include "RunSummary.h"
 #include "RunWarnings.h"
 #include "../config/Config.h"
-#include "../network/InputFile.h"
+#include "../network/InputIdentity.h"
 #include "../search/PartitionInput.h"
 #include "../search/SearchInvariants.h"
 #include "../core/InfoNode.h"

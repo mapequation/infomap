@@ -12,7 +12,7 @@
 
 #include "../config/Config.h"
 #include "InitialPartition.h"
-#include "InputFile.h"
+#include "InputIdentity.h"
 #include "LayerNodes.h"
 #include "MultilayerExpansion.h"
 #include "StateNetwork.h"

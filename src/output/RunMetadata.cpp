@@ -12,6 +12,7 @@
 #include "JsonText.h"
 #include "OutputPlan.h"
 #include "RunMetadataJson.h"
+#include "../network/InputFile.h"
 #include "../version.h"
 
 #include <iomanip>

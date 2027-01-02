@@ -7,6 +7,7 @@
 #include "network/LayerNodes.h"
 #include "network/Network.h"
 #include "network/InputFile.h"
+#include "network/InputIdentity.h"
 #include "network/InputNumbers.h"
 #include "network/InputRows.h"
 #include "network/NetworkInputParser.h"

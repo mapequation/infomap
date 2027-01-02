@@ -9,6 +9,7 @@
 
 #include "NetworkBuilder.h"
 #include "InitialPartition.h"
+#include "InputFile.h"
 #include "Network.h"
 #include "JsonNetworkInputParser.h"
 #include "NetworkInputParser.h"
