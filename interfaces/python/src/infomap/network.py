@@ -215,37 +215,80 @@ class Network(_NetworkBuilder, _NetworkWritersMixin):
     ) -> Network:
         """Build a :class:`Network` from a NetworkX graph.
 
-        Loads ``g`` via the same adapter :meth:`Infomap.add_networkx_graph`
-        uses. The ``{internal_id: label}`` mapping is stored on
-        :attr:`node_id_to_label`. Pass ``meta_attribute`` to use a node
-        attribute as Infomap metadata (values are encoded to integers, so
-        string categories work).
+        The ids the nodes got are in :attr:`node_id_to_label`, as ``{node_id: label}``.
+        Labels that are integers from 0 and up are the ids themselves. If any label is
+        something else, all nodes are numbered. A string label becomes the name of its
+        node. The links are directed when the graph is, unless the run has another
+        ``flow_model``. Parallel edges are added together, and self-loops are kept.
 
-        ``node_id_attribute`` names the node attribute holding the physical
-        node id (implying a state network) and ``layer_id_attribute`` the one
-        holding the layer id (implying a multilayer network) -- the
-        ``*_attribute`` spelling ``meta_attribute`` already uses.
+        Parameters
+        ----------
+        g : networkx.Graph
+        weight : str or None, optional
+            Edge attribute with the weights, ``"weight"`` by default. An edge without it
+            has weight 1, and with ``None`` all do. When no edge has it but the edges
+            have other numeric attributes, a :class:`UserWarning` names them.
+        node_id_attribute : str, optional
+            Node attribute with the physical node. A graph that has it is a state
+            network.
+        layer_id_attribute : str, optional
+            Node attribute with the layer. A graph that has both is a multilayer
+            network.
+        multilayer_inter_intra_format : bool, optional
+            With ``True``, the default, a link of a multilayer network goes between two
+            nodes of a layer or between two layers of the same physical node, as with
+            :meth:`add_multilayer_intra_link` and :meth:`add_multilayer_inter_link`.
+            Other links raise a :class:`ValueError`. With ``False`` the links are used
+            as they are, as with :meth:`add_multilayer_link`.
+        meta_attribute : str, optional
+            Node attribute with categories for the map equation with metadata. They can
+            be strings, and are numbered in the order they come. Nodes without one are
+            skipped. Raises a :class:`ValueError` if no node has the attribute.
+        node_id, layer_id : str, optional
+            .. deprecated:: 2.16
+                The former names of ``node_id_attribute`` and ``layer_id_attribute``.
+                They emit a :class:`DeprecationWarning` and leave in 3.0.
 
-        .. deprecated:: 2.16
-            ``node_id`` and ``layer_id`` are the pre-2.16 spellings of
-            ``node_id_attribute`` and ``layer_id_attribute``; they emit a
-            :class:`DeprecationWarning` and leave in 3.0. (``node_id`` read as
-            the singular of ``node_ids``, a different parameter.)
+        Examples
+        --------
+        >>> import networkx as nx
+        >>> from infomap import Network
+        >>> network = Network.from_networkx(nx.Graph([("a", "b"), ("a", "c")]))
+        >>> network.node_id_to_label
+        {0: 'a', 1: 'b', 2: 'c'}
 
-        The ``weight`` parameter -- the edge-data key to read, or ``None`` to
-        treat every edge as unit weight -- matches networkx's own ``weight``
-        argument. Each sibling constructor names its weight parameter after its
-        own source library, so the spelling differs by design:
-        :meth:`from_igraph` ``edge_weights`` / ``vertex_weights``,
-        :meth:`from_scipy_sparse_matrix` ``weighted``, :meth:`from_edge_index`
-        ``edge_weight``.
+        A state network, where two nodes of the graph are the physical node 1:
 
-        An edge without the ``weight`` key gets weight 1. When no edge has it
-        but the edges carry other numeric data -- a graph built with
-        ``nx.from_pandas_edgelist(df, edge_attr="passengers")``, say -- a
-        :class:`UserWarning` names those keys, because the run would otherwise
-        be unweighted without a sign. Name the key to use it, or pass
-        ``weight=None`` to run unweighted on purpose.
+        >>> graph = nx.Graph([("a", "b"), ("a", "c"), ("b", "c")])
+        >>> graph.add_edges_from([("d", "e"), ("d", "f"), ("e", "f")])
+        >>> physical = {"a": 1, "b": 2, "c": 3, "d": 1, "e": 4, "f": 5}
+        >>> nx.set_node_attributes(graph, physical, "node_id")
+        >>> result = Network.from_networkx(graph).run()
+        >>> for node in result.nodes(states=True):
+        ...     print(node.state_id, node.node_id, node.module_id)
+        0 1 1
+        1 2 1
+        2 3 1
+        3 1 2
+        4 4 2
+        5 5 2
+
+        A multilayer network, with one node in the graph per node and layer:
+
+        >>> graph = nx.Graph()
+        >>> graph.add_node(11, node_id=1, layer_id=1)
+        >>> graph.add_node(21, node_id=2, layer_id=1)
+        >>> graph.add_node(22, node_id=2, layer_id=2)
+        >>> graph.add_node(32, node_id=3, layer_id=2)
+        >>> graph.add_edge(11, 21, weight=2)
+        >>> graph.add_edge(22, 32)
+        >>> result = Network.from_networkx(graph).run()
+        >>> for node in sorted(result.nodes(states=True), key=lambda node: node.state_id):
+        ...     print(node.state_id, node.layer_id, node.node_id, node.module_id)
+        11 1 1 1
+        21 1 2 1
+        22 2 2 2
+        32 2 3 2
         """
         from .io.networkx import add_networkx_graph as _add_networkx_graph
 
@@ -293,34 +336,41 @@ class Network(_NetworkBuilder, _NetworkWritersMixin):
     ) -> Network:
         """Build a :class:`Network` from a python-igraph graph.
 
-        Loads ``g`` via the same adapter :meth:`Infomap.add_igraph_graph` uses.
-        The ``{internal_id: label}`` mapping is stored on
-        :attr:`node_id_to_label`. Pass ``meta_attribute`` to use a vertex
-        attribute as Infomap metadata (values are encoded to integers, so
-        string categories work).
+        The nodes have the vertex indices as ids, and the vertex attribute ``name`` as
+        names. :attr:`node_id_to_label` has both. The links are directed when the graph
+        is, unless the run has another ``flow_model``.
 
-        ``node_id_attribute`` names the vertex attribute holding the physical
-        node id (implying a state network) and ``layer_id_attribute`` the one
-        holding the layer id (implying a multilayer network).
-
-        .. deprecated:: 2.16
-            ``node_id`` and ``layer_id`` are the pre-2.16 spellings of
-            ``node_id_attribute`` and ``layer_id_attribute``; they emit a
-            :class:`DeprecationWarning` and leave in 3.0.
-
-        The ``edge_weights`` / ``vertex_weights`` parameters match
-        python-igraph's own ``Graph.community_infomap(edge_weights,
-        vertex_weights)`` names. Each sibling constructor names its weight
-        parameter after its own source library, so the spelling differs by
-        design: :meth:`from_networkx` ``weight``,
-        :meth:`from_scipy_sparse_matrix` ``weighted``, :meth:`from_edge_index`
-        ``edge_weight``.
-
-        With ``edge_weights=None`` a ``"weight"`` edge attribute is read when
-        the graph has one, and every edge gets weight 1 otherwise. In that
-        case a :class:`UserWarning` names any other numeric edge attributes,
-        because the run would otherwise be unweighted without a sign; name the
-        attribute to use it.
+        Parameters
+        ----------
+        g : igraph.Graph
+        edge_weights : str, sequence, or None, optional
+            Edge attribute with the weights, or one weight per edge. With ``None``, the
+            default, the attribute ``"weight"`` is used if the graph has it, and every
+            edge has weight 1 otherwise. In that case a :class:`UserWarning` names any
+            other numeric edge attributes.
+        vertex_weights : None, optional
+            Not supported yet. It is here as ``Graph.community_infomap`` has it.
+        node_id_attribute : str, optional
+            Vertex attribute with the physical node. A graph that has it is a state
+            network.
+        layer_id_attribute : str, optional
+            Vertex attribute with the layer. A graph that has both is a multilayer
+            network.
+        multilayer_inter_intra_format : bool, optional
+            With ``True``, the default, a link of a multilayer network goes between two
+            nodes of a layer or between two layers of the same physical node, as with
+            :meth:`add_multilayer_intra_link` and :meth:`add_multilayer_inter_link`.
+            Other links raise a :class:`ValueError`. With ``False`` the links are used
+            as they are, as with :meth:`add_multilayer_link`.
+        meta_attribute : str, optional
+            Vertex attribute with categories for the map equation with metadata. They
+            can be strings, and are numbered in the order they come. Vertices without
+            one are skipped. Raises a :class:`ValueError` if the attribute does not
+            exist.
+        node_id, layer_id : str, optional
+            .. deprecated:: 2.16
+                The former names of ``node_id_attribute`` and ``layer_id_attribute``.
+                They emit a :class:`DeprecationWarning` and leave in 3.0.
         """
         from .io.igraph import add_igraph_graph as _add_igraph_graph
 
@@ -365,32 +415,23 @@ class Network(_NetworkBuilder, _NetworkWritersMixin):
     ) -> Network:
         """Build a :class:`Network` from a SciPy sparse adjacency matrix.
 
-        Loads ``A`` via the same adapter
-        :meth:`Infomap.add_scipy_sparse_matrix` uses. The
-        ``{internal_id: label}`` mapping is stored on
-        :attr:`node_id_to_label`.
-
-        ``node_labels`` gives the matrix rows external labels, one per row;
-        without it the row indices are the node ids.
-
-        .. deprecated:: 2.16
-            ``node_ids`` is the pre-2.16 spelling of ``node_labels``; it emits a
-            :class:`DeprecationWarning` and leaves in 3.0. (It read as the
-            plural of ``node_id`` on the graph constructors, which names an
-            attribute rather than a sequence.)
-
-        ``directed`` defaults to ``False``: a symmetric adjacency is the common
-        undirected case, so ``A[i, j]`` and ``A[j, i]`` are folded together.
-        This per-format default differs across the constructors --
-        :meth:`from_networkx` and :meth:`from_igraph` infer directedness from
-        the graph, while :meth:`from_edge_index` defaults to ``directed=True``.
-
-        ``weighted`` -- use the matrix values as weights, else treat every
-        nonzero entry as weight 1 -- is a local name: ``scipy.sparse.csgraph``
-        has no such flag. Each sibling constructor names its weight parameter
-        after its own source library, so the spelling differs by design:
-        :meth:`from_networkx` ``weight``, :meth:`from_igraph` ``edge_weights`` /
-        ``vertex_weights``, :meth:`from_edge_index` ``edge_weight``.
+        Parameters
+        ----------
+        A : scipy.sparse matrix or array
+            A square matrix, where ``A[i, j]`` is the link from row ``i`` to column
+            ``j``.
+        directed : bool, optional
+            With ``False``, the default, ``A[i, j]`` and ``A[j, i]`` are the same link.
+        weighted : bool, optional
+            With ``True``, the default, the values are the link weights. With ``False``
+            every entry that is not zero has weight 1.
+        node_labels : sequence, optional
+            A label for each row, kept in :attr:`node_id_to_label`. The row indices are
+            the node ids either way.
+        node_ids : sequence, optional
+            .. deprecated:: 2.16
+                The former name of ``node_labels``. It emits a
+                :class:`DeprecationWarning` and leaves in 3.0.
         """
         from .io.scipy import add_scipy_sparse_matrix as _add_scipy_sparse_matrix
 
@@ -424,35 +465,28 @@ class Network(_NetworkBuilder, _NetworkWritersMixin):
         node_labels: Any = None,
         node_ids: Any = _UNSET,
     ) -> Network:
-        """Build a :class:`Network` from a PyG-style edge index.
+        """Build a :class:`Network` from an edge index as in PyTorch Geometric.
 
-        Loads ``edge_index`` via the same adapter
-        :meth:`Infomap.add_edge_index` uses. The ``{internal_id: label}``
-        mapping is stored on :attr:`node_id_to_label`.
-
-        ``node_labels`` gives the nodes external labels, one per node index;
-        without it the indices are the node ids.
-
-        .. deprecated:: 2.16
-            ``node_ids`` is the pre-2.16 spelling of ``node_labels``; it emits a
-            :class:`DeprecationWarning` and leaves in 3.0.
-
-        ``directed`` defaults to ``True``: a PyG ``edge_index`` is directed by
-        convention -- each column is a ``source -> target`` edge, and undirected
-        graphs store both directions explicitly. This per-format default differs
-        across the constructors -- :meth:`from_networkx` and :meth:`from_igraph`
-        infer directedness from the graph, while
-        :meth:`from_scipy_sparse_matrix` defaults to ``directed=False``.
-        Leaving ``directed`` out emits a :class:`UserWarning`, because the same
-        edges as a list of ``(source, target)`` pairs run undirected: pass
-        ``directed=True`` or ``directed=False`` to say which reading you mean.
-
-        The ``edge_weight`` parameter -- a 1-D array with one value per edge, or
-        ``None`` for unit weights -- matches PyTorch Geometric's ``edge_weight``
-        name. Each sibling constructor names its weight parameter after its own
-        source library, so the spelling differs by design: :meth:`from_networkx`
-        ``weight``, :meth:`from_igraph` ``edge_weights`` / ``vertex_weights``,
-        :meth:`from_scipy_sparse_matrix` ``weighted``.
+        Parameters
+        ----------
+        edge_index : array-like
+            Two rows, with the source of each edge in the first and its target in the
+            second.
+        edge_weight : array-like, optional
+            One weight per edge. Without it every edge has weight 1.
+        num_nodes : int, optional
+            The number of nodes. Give it to keep nodes without edges at the end.
+        directed : bool, optional
+            PyTorch Geometric has directed edges, and both directions of an undirected
+            graph, so the default is ``True``. Leaving it out emits a
+            :class:`UserWarning`, as the same edges as a list of pairs are undirected.
+        node_labels : sequence, optional
+            A label for each node, kept in :attr:`node_id_to_label`. The indices are the
+            node ids either way.
+        node_ids : sequence, optional
+            .. deprecated:: 2.16
+                The former name of ``node_labels``. It emits a
+                :class:`DeprecationWarning` and leaves in 3.0.
         """
         from .io.edge_index import add_edge_index as _add_edge_index
 
@@ -571,35 +605,10 @@ class Network(_NetworkBuilder, _NetworkWritersMixin):
     ) -> Result:
         """Run Infomap on this network and return a :class:`Result`.
 
-        This is a thin convenience wrapper: ``net.run(**kw)`` is equivalent to
-        ``infomap.run(net, **kw)``, the canonical entry point. It accepts the
-        same keywords.
-
-        Parameters
-        ----------
-        options : Options, mapping, or None, optional
-            Configuration rendered to Infomap CLI flags for this run.
-        seed, num_trials, two_level, directed, markov_time : optional
-            The five common-tier engine options, accepted directly here to match
-            :func:`infomap.run` and :meth:`infomap.Infomap.run`. A supplied value
-            overrides the ``options`` carrier.
-        args : str, optional
-            Raw Infomap arguments prepended before the rendered options.
-        initial_partition : mapping, optional
-            Initial module assignment for this run only, keyed by internal node
-            id (``{node_or_state_id: module_id}``) or, for a multilayer network,
-            ``{(layer_id, node_id): module_id}``. The internal ids are the ones
-            you built the network with (the values of :attr:`node_id_to_label`).
-        **overrides
-            Any other Infomap engine option, as a keyword argument, forwarded
-            to :class:`Options` and matching :func:`infomap.run`. Convenient for
-            a one-off; for a reusable or validated configuration prefer
-            ``options=Options(...)``, the canonical carrier and full reference.
-
-        Returns
-        -------
-        Result
-            An immutable snapshot of the run.
+        The same as ``infomap.run(network, ...)``, and takes the same arguments. See
+        :func:`infomap.run`. The keys of ``initial_partition`` are node ids, which are
+        the keys of :attr:`node_id_to_label`, or ``(layer_id, node_id)`` for a
+        multilayer network.
         """
         from ._run import _warn_inert_output_options
 
@@ -632,12 +641,7 @@ class Network(_NetworkBuilder, _NetworkWritersMixin):
         return self
 
     def set_bipartite_start_id(self, start_id: int) -> Network:
-        """Set the bipartite start id, returning ``self`` for fluent chaining.
-
-        The chainable form of the :attr:`bipartite_start_id` setter, so a
-        bipartite network can be built in a single expression alongside the
-        ``add_*`` verbs.
-        """
+        """Set :attr:`bipartite_start_id`, and return ``self`` so calls can be chained."""
         self._input.setBipartiteStartId(start_id)
         return self
 

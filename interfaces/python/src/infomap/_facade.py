@@ -585,130 +585,10 @@ class Infomap(_NetworkBuilder, _InfomapResultsMixin, _InfomapWritersMixin):
         multilayer_inter_intra_format=True,
         meta_attribute=None,
     ):
-        """Add a NetworkX graph.
+        """Add a NetworkX graph, and return ``{node_id: label}``.
 
-        Uses weighted links if present on the `weight` attribute.
-        Treats the graph as a state network if the `node_id` attribute
-        is present and as a multilayer network if also the `layer_id`
-        attribute is present on the nodes.
-
-        Examples
-        --------
-
-        >>> import networkx as nx
-        >>> from infomap import Infomap
-        >>> G = nx.Graph([("a", "b"), ("a", "c")])
-        >>> im = Infomap()
-        >>> mapping = im.add_networkx_graph(G)
-        >>> mapping
-        {0: 'a', 1: 'b', 2: 'c'}
-        >>> result = im.run()
-        >>> for node in result.nodes():
-        ...     print(node.node_id, node.module_id, node.flow, mapping[node.node_id])
-        0 1 0.5 a
-        1 1 0.25 b
-        2 1 0.25 c
-
-        Usage with a state network
-
-        >>> import networkx as nx
-        >>> from infomap import Infomap
-        >>> G = nx.Graph()
-        >>> G.add_node("a", node_id=1)
-        >>> G.add_node("b", node_id=2)
-        >>> G.add_node("c", node_id=3)
-        >>> G.add_node("d", node_id=1)
-        >>> G.add_node("e", node_id=4)
-        >>> G.add_node("f", node_id=5)
-        >>> G.add_edge("a", "b")
-        >>> G.add_edge("a", "c")
-        >>> G.add_edge("b", "c")
-        >>> G.add_edge("d", "e")
-        >>> G.add_edge("d", "f")
-        >>> G.add_edge("e", "f")
-        >>> im = Infomap()
-        >>> mapping = im.add_networkx_graph(G)
-        >>> mapping
-        {0: 'a', 1: 'b', 2: 'c', 3: 'd', 4: 'e', 5: 'f'}
-        >>> result = im.run()
-        >>> for node in result.nodes(states=True):
-        ...     print(node.state_id, node.node_id, node.module_id, node.flow)
-        0 1 1 0.16666666666666666
-        1 2 1 0.16666666666666666
-        2 3 1 0.16666666666666666
-        3 1 2 0.16666666666666666
-        4 4 2 0.16666666666666666
-        5 5 2 0.16666666666666666
-
-        Usage with a multilayer network
-
-        >>> import networkx as nx
-        >>> from infomap import Infomap
-        >>> G = nx.Graph()
-        >>> G.add_node(11, node_id=1, layer_id=1)
-        >>> G.add_node(21, node_id=2, layer_id=1)
-        >>> G.add_node(22, node_id=2, layer_id=2)
-        >>> G.add_node(32, node_id=3, layer_id=2)
-        >>> G.add_edge(11, 21, weight=2)
-        >>> G.add_edge(22, 32)
-        >>> im = Infomap()
-        >>> mapping = im.add_networkx_graph(G)
-        >>> result = im.run()
-        >>> for node in sorted(result.nodes(states=True), key=lambda n: n.state_id):
-        ...     print(node.state_id, node.module_id, f"{node.flow:.2f}", node.node_id, node.layer_id)
-        11 1 0.28 1 1
-        21 1 0.28 2 1
-        22 2 0.22 2 2
-        32 2 0.22 3 2
-
-        Notes
-        -----
-        Transforms non-int labels to unique int ids.
-        Assumes that all nodes are of the same type.
-        If node type is string, they are added as names
-        to Infomap.
-        If the NetworkX graph is directed (``nx.DiGraph``), and no flow
-        model has been specified in the constructor, this method
-        sets the ``directed`` flag to ``True``.
-
-        Parameters
-        ----------
-        g : nx.Graph
-            A NetworkX graph.
-        weight : str, optional
-            Key to look up link weight in edge data if present. Default
-            ``"weight"``.
-        node_id : str, optional
-            Node attribute for physical node ids, implying a state network.
-        layer_id : str, optional
-            Node attribute for layer ids, implying a multilayer network.
-        multilayer_inter_intra_format : bool, optional
-            Use intra/inter format to simulate inter-layer links. Default
-            ``True``.
-        meta_attribute : str, optional
-            Node attribute to read categorical metadata from, for use with
-            the meta-data map equation. Values are encoded to integers in
-            first-seen order and set as Infomap metadata; nodes with missing
-            values are skipped. Raises :class:`ValueError` if the attribute
-            is not set on any node.
-
-        Returns
-        -------
-        dict
-            Dict with the internal node ids as keys and original labels as
-            values.
-
-        Notes
-        -----
-        Directedness is auto-detected via ``g.is_directed()`` (see above). The
-        graph-library adapters diverge on this: networkx and igraph auto-detect,
-        :meth:`add_scipy_sparse_matrix` defaults ``directed=False``, and
-        :meth:`add_edge_index` defaults ``directed=True``. They also name their
-        weight parameter differently: networkx ``weight``, igraph
-        ``edge_weights``, scipy ``weighted`` (bool), edge_index ``edge_weight``.
-
-        Parallel edges in an ``nx.MultiGraph``/``nx.MultiDiGraph`` are each
-        forwarded to ``add_link`` and self-loops are passed through.
+        :meth:`Network.from_networkx` describes the arguments. ``node_id`` and
+        ``layer_id`` are ``node_id_attribute`` and ``layer_id_attribute`` there.
 
         .. deprecated:: 2.15
             Use :meth:`Network.from_networkx` or ``infomap.run(graph)``.
@@ -725,34 +605,10 @@ class Infomap(_NetworkBuilder, _InfomapResultsMixin, _InfomapWritersMixin):
         return self.node_id_to_label
 
     def add_scipy_sparse_matrix(self, A, directed=False, weighted=True, node_ids=None):
-        """Add links and nodes from a SciPy sparse adjacency matrix.
+        """Add the links of a sparse matrix, and return ``{node_id: label}``.
 
-        Parameters
-        ----------
-        A : scipy.sparse matrix or array
-            Square sparse adjacency matrix.
-        directed : bool, optional
-            Interpret ``A[i, j]`` as a directed edge from row ``i`` to column
-            ``j``. Default ``False``.
-        weighted : bool, optional
-            Use sparse matrix values as link weights. If ``False``, every
-            nonzero entry is treated as weight ``1.0``. Default ``True``.
-        node_ids : sequence, optional
-            External node ids in matrix row order. If omitted, ``0..n-1`` is
-            used.
-
-        Returns
-        -------
-        dict
-            Dict with internal integer node ids as keys and external node ids
-            as values.
-
-        Notes
-        -----
-        Unlike the networkx/igraph adapters (which auto-detect directedness via
-        ``is_directed()``), this adapter defaults ``directed=False`` and names
-        its weight control ``weighted`` (a bool). :meth:`add_edge_index` instead
-        defaults ``directed=True``.
+        :meth:`Network.from_scipy_sparse_matrix` describes the arguments. ``node_ids``
+        is ``node_labels`` there.
 
         .. deprecated:: 2.15
             Use :meth:`Network.from_scipy_sparse_matrix` or
@@ -775,37 +631,11 @@ class Infomap(_NetworkBuilder, _InfomapResultsMixin, _InfomapWritersMixin):
         directed: bool | None = True,
         node_ids=None,
     ):
-        """Add links and nodes from a PyG-style edge index.
+        """Add the links of an edge index, and return ``{node_id: label}``.
 
-        Parameters
-        ----------
-        edge_index : array-like
-            Two-row edge index where row 0 contains source node ids and row 1
-            contains target node ids.
-        edge_weight : array-like, optional
-            One-dimensional edge weights with one value per edge. If omitted,
-            every edge is treated as weight ``1.0``.
-        num_nodes : int, optional
-            Total number of nodes. Pass this to preserve isolated nodes.
-        directed : bool, optional
-            Interpret edges as directed. Default ``True``. ``None`` does so too,
-            and warns that the direction was not given.
-        node_ids : sequence, optional
-            External node ids in internal node order. If omitted, ``0..n-1`` is
-            used.
-
-        Returns
-        -------
-        dict
-            Dict with internal integer node ids as keys and external node ids
-            as values.
-
-        Notes
-        -----
-        Unlike the networkx/igraph adapters (which auto-detect directedness via
-        ``is_directed()``), this adapter defaults ``directed=True`` and names its
-        weight parameter ``edge_weight``. :meth:`add_scipy_sparse_matrix` instead
-        defaults ``directed=False``.
+        :meth:`Network.from_edge_index` describes the arguments. ``node_ids`` is
+        ``node_labels`` there, and ``directed=None`` is the same as leaving it out
+        there.
 
         .. deprecated:: 2.15
             Use :meth:`Network.from_edge_index` or ``infomap.run(edge_index)``.
@@ -830,56 +660,11 @@ class Infomap(_NetworkBuilder, _InfomapResultsMixin, _InfomapWritersMixin):
         meta_attribute=None,
         multilayer_inter_intra_format=True,
     ):
-        """Add a python-igraph graph.
+        """Add a python-igraph graph, and return ``{node_id: name}``.
 
-        This method imports igraph lazily, so igraph is not required unless
-        this method is used. It uses igraph's zero-based vertex indices as
-        state/internal ids, uses the ``name`` vertex attribute as Infomap node
-        names when present, and treats ``node_id``/``layer_id`` vertex
-        attributes as state/multilayer metadata.
-
-        Parameters
-        ----------
-        g : igraph.Graph
-            A python-igraph graph.
-        edge_weights : str, sequence, or None, optional
-            Edge weight attribute name or an explicit sequence with one value
-            per edge. Default ``None`` auto-detects a ``"weight"`` edge
-            attribute (mirroring the networkx adapter) and uses it when present,
-            treating the graph as unweighted otherwise. Pass an explicit
-            sequence of unit weights to force an unweighted run of a graph that
-            carries a ``"weight"`` attribute.
-        vertex_weights : None, optional
-            Accepted for igraph API familiarity but not supported yet.
-        node_id : str, optional
-            Vertex attribute for physical node ids, implying a state network.
-        layer_id : str, optional
-            Vertex attribute for layer ids, implying a multilayer network when
-            ``node_id`` is also present.
-        meta_attribute : str, optional
-            Vertex attribute to read categorical metadata from, for use with
-            the meta-data map equation. Values are encoded to integers in
-            first-seen order and set as Infomap metadata; vertices with
-            missing values are skipped. Raises :class:`ValueError` if the
-            attribute does not exist.
-        multilayer_inter_intra_format : bool, optional
-            Use intra/inter format to simulate inter-layer links. Default
-            ``True``.
-
-        Returns
-        -------
-        dict
-            Dict with igraph vertex indices as keys and vertex names as values
-            when names are present, otherwise vertex indices as values.
-
-        Notes
-        -----
-        Directedness is auto-detected via ``g.is_directed()`` (as for networkx).
-        The graph-library adapters diverge on this: networkx and igraph
-        auto-detect, :meth:`add_scipy_sparse_matrix` defaults ``directed=False``,
-        and :meth:`add_edge_index` defaults ``directed=True``. They also name
-        their weight parameter differently: igraph ``edge_weights``, networkx
-        ``weight``, scipy ``weighted`` (bool), edge_index ``edge_weight``.
+        :meth:`Network.from_igraph` describes the arguments. ``node_id`` and
+        ``layer_id`` are ``node_id_attribute`` and ``layer_id_attribute`` there. A graph
+        without names has the vertex indices as values.
 
         .. deprecated:: 2.15
             Use :meth:`Network.from_igraph` or ``infomap.run(graph)``.
@@ -902,67 +687,25 @@ class Infomap(_NetworkBuilder, _InfomapResultsMixin, _InfomapWritersMixin):
 
     @property
     def initial_partition(self):
-        """Get or set the initial partition.
+        """The modules a run starts from, or ``None``.
 
-        This is a initial configuration of nodes into modules where Infomap
-        will start the optimizer.
+        It is kept between runs. For one run only, use ``run(initial_partition=...)``.
+
+        A dict ``{node_id: module_id}``, with state ids for a state network. For a
+        multilayer network the keys can be ``(layer_id, node_id)`` or
+        :class:`MultilayerNode`.
 
         Examples
         --------
-
-        >>> from infomap import Infomap, Options
-        >>> im = (
-        ...     Infomap()
-        ...     .add_node(1)
-        ...     .add_node(2)
-        ...     .add_node(3)
-        ...     .add_node(4)
-        ...     .add_link(1, 2)
-        ...     .add_link(1, 3)
-        ...     .add_link(2, 3)
-        ...     .add_link(2, 4)
-        ... )
-        >>> im.initial_partition = {
-        ...     1: 0,
-        ...     2: 0,
-        ...     3: 1,
-        ...     4: 1
-        ... }
+        >>> from infomap import Infomap, MultilayerNode, Options
+        >>> im = Infomap().add_links([(1, 2), (1, 3), (2, 3), (2, 4)])
+        >>> im.initial_partition = {1: 0, 2: 0, 3: 1, 4: 1}
         >>> result = im.run(options=Options(no_infomap=True))
         >>> result.codelength
         3.4056
 
-
-        Notes
-        -----
-        The initial partition is saved between runs.
-        If you want to use an initial partition for one run only,
-        use ``run(initial_partition=partition)``.
-
-        For a multilayer network you can key the partition by physical identity
-        instead of state ids, using ``(layer_id, node_id)`` tuples (or
-        :class:`MultilayerNode`) as keys. The resolution to internally generated
-        state ids is deferred until the network is built when you call
-        :meth:`run`.
-
-        >>> from infomap import Infomap, MultilayerNode
-        >>> im = (
-        ...     Infomap()
-        ...     .add_multilayer_intra_link(1, 1, 2)
-        ...     .add_multilayer_intra_link(2, 1, 3)
-        ... )
+        >>> im = Infomap().add_multilayer_intra_links([(1, 1, 2), (2, 1, 3)])
         >>> im.initial_partition = {(1, 1): 0, MultilayerNode(2, 1): 1}
-
-        Parameters
-        ----------
-        module_ids : dict, or None
-            Either ``{node_or_state_id: module_id}`` (integers) or, for a
-            multilayer network, ``{(layer_id, node_id): module_id}``.
-
-        Returns
-        -------
-        dict
-            The initial partition as last set.
         """
         return dict(self._partition)
 
@@ -1005,14 +748,11 @@ class Infomap(_NetworkBuilder, _InfomapResultsMixin, _InfomapWritersMixin):
 
     @property
     def options(self) -> Options:
-        """The :class:`Options` this instance was constructed with.
+        """The :class:`Options` this instance was made with.
 
-        The merged result of the ``options=`` carrier and the keyword
-        arguments given to :class:`Infomap`, resolved once at construction and
-        kept so a program can record what it ran without a manifest-file round
-        trip. Per-run keywords passed to :meth:`run` are not folded in; the
-        engine's own view of the configuration a run actually used, including
-        those, is :meth:`Result.provenance` (its ``"config"`` entry).
+        It has the ``options`` and the keyword arguments given to :class:`Infomap`, but
+        not those given to :meth:`run`. :meth:`Result.provenance` has the configuration
+        a run used.
 
         .. versionadded:: 2.16
         """
