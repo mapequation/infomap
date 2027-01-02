@@ -14,6 +14,12 @@ inputs:
       master and so would otherwise never find an entry to restore.
     required: false
     default: "false"
+  restore-only:
+    description: >-
+      Never save the cache. For a job that reads the entries of another one, and
+      would otherwise save a smaller entry under its key.
+    required: false
+    default: "false"
   windows:
     description: >-
       Persist the cache on Windows too, for a MinGW build. The runner image has
@@ -60,7 +66,7 @@ runs:
     # (#1235). PRs can read master's entries, so only master saves; a PR
     # restores master's latest entry through the same restore key.
     - name: Cache ccache directory
-      if: (runner.os != 'Windows' || inputs.windows == 'true') && (github.ref == 'refs/heads/master' || inputs.always-save == 'true')
+      if: (runner.os != 'Windows' || inputs.windows == 'true') && (github.ref == 'refs/heads/master' && inputs.restore-only != 'true' || inputs.always-save == 'true')
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ github.workspace }}/.ccache
@@ -69,7 +75,7 @@ runs:
           ccache-${{ inputs.key-prefix }}-
 
     - name: Restore ccache directory (read-only)
-      if: (runner.os != 'Windows' || inputs.windows == 'true') && !(github.ref == 'refs/heads/master' || inputs.always-save == 'true')
+      if: (runner.os != 'Windows' || inputs.windows == 'true') && !(github.ref == 'refs/heads/master' && inputs.restore-only != 'true' || inputs.always-save == 'true')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ github.workspace }}/.ccache
