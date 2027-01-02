@@ -39,6 +39,7 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           key-prefix: native-ubuntu
+          restore-only: "true"
 
       - name: Install Playwright browser
         if: inputs.run-tests

@@ -313,6 +313,7 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           key-prefix: python-ubuntu-24.04-py3.14
+          restore-only: "true"
 
       - name: Install package and notebook dependencies
         run: make dev-python-notebooks-install
@@ -486,6 +487,7 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           key-prefix: python-ubuntu-24.04-py3.14
+          restore-only: "true"
 
       - name: Build docs
         run: make build-docs
