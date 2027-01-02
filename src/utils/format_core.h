@@ -18,9 +18,8 @@
 // format.h to avoid ODR mismatches. Never include <fmt/...> directly elsewhere;
 // see utils/format.h.
 //
-// The lightweight core is <fmt/base.h>. As of {fmt} 11 the old <fmt/core.h> is a
-// compatibility shim that pulls in the full <fmt/format.h>, so including it here
-// would defeat the purpose; include <fmt/base.h> directly.
+// The lightweight core is <fmt/base.h>. <fmt/core.h> is only a compatibility
+// header that includes it, and is not vendored.
 
 // Header-only is mandatory: Infomap vendors only fmt's headers (vendor/fmt) and
 // compiles no fmt source files, so a build surface that forces FMT_HEADER_ONLY
@@ -34,15 +33,6 @@
 #ifndef FMT_HEADER_ONLY
 #define FMT_HEADER_ONLY 1
 #endif
-
-// Under FMT_HEADER_ONLY, <fmt/base.h> pulls in the full <fmt/format.h> at its
-// end, whose detail::allocator calls *unqualified* malloc/free without including
-// a header for them. That resolves on libstdc++ via transitive declarations but
-// not on Emscripten's libc++ ("use of undeclared identifier 'malloc'"). Declare
-// the global ::malloc/::free here, before fmt is pulled in, so every fmt-using
-// TU is covered (this is the single header both format.h and Log.h include
-// first). <cstdlib> is insufficient: it only guarantees the names in std::.
-#include <stdlib.h> // NOLINT(modernize-deprecated-headers) -- need global ::malloc
 
 // The functions of fmt are inline, so a program that has its own copy of the same major version
 // would share one definition of each with Infomap, from either copy. In an inline namespace of our
