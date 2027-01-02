@@ -382,28 +382,9 @@ def add_networkx_graph(
     multilayer_inter_intra_format: bool = True,
     meta_attribute: str | None = None,
 ) -> dict[int, Any]:
-    """Add a NetworkX-style graph to an Infomap instance.
+    """Add a NetworkX graph to an :class:`Infomap` or :class:`Network`.
 
-    Directedness
-    ------------
-    Auto-detected from the graph: when ``g.is_directed()`` is true (e.g. an
-    ``nx.DiGraph``) and no flow model has been set on the instance, the
-    ``directed`` flag is enabled. (The graph-library adapters diverge here:
-    networkx and igraph auto-detect via ``is_directed()``; ``add_scipy_sparse_matrix``
-    defaults ``directed=False``; ``add_edge_index`` defaults ``directed=True``.)
-
-    Weight parameter
-    ----------------
-    This adapter names its edge-weight parameter ``weight`` (the edge-data key
-    to read; ``None`` treats every edge as weight 1). The other adapters use
-    different names: igraph ``edge_weights``, scipy ``weighted`` (a bool),
-    edge_index ``edge_weight``.
-
-    MultiGraph / self-loops
-    -----------------------
-    Parallel edges from an ``nx.MultiGraph``/``nx.MultiDiGraph`` are each
-    handed to the engine, where their weights accumulate, and self-loops
-    (``g.add_edge(n, n)``) are handed over as they are.
+    :meth:`Network.from_networkx` describes the arguments.
     """
     nodes = list(g.nodes)
     if not nodes:
