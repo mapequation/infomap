@@ -1,5 +1,5 @@
 #!/bin/sh
-# configure — run by R CMD INSTALL on macOS/Linux.
+# configure — run by R CMD INSTALL. On Windows, configure.win starts it.
 #
 # 1. Stages C++ sources if absent (direct git-checkout installs via
 #    remotes::install_github).  r-universe and CRAN tarballs already
@@ -38,10 +38,7 @@ if [ ! -f "$PKG_DIR/src/infomap_wrap.cpp" ]; then
     exit 1
   fi
   PYTHON="${PYTHON:-python3}"
-  "$PYTHON" "$SCRIPT" --in-place \
-    --skeleton "$PKG_DIR" \
-    --generated "$REPO_ROOT/interfaces/R/generated" \
-    --src "$REPO_ROOT/src"
+  "$PYTHON" "$SCRIPT" --in-place
 fi
 
 # ── 2. Pin to Apple clang on macOS ───────────────────────────────────────────

@@ -10,7 +10,9 @@
 #ifndef STATE_NETWORK_H_
 #define STATE_NETWORK_H_
 
+#include "CsrLinks.h"
 #include "IdMap.h"
+#include "ImplicitLinks.h"
 #include "LayerNodes.h"
 #include "NetworkSource.h"
 #include "StateLinks.h"

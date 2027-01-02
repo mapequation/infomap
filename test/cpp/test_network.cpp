@@ -1,14 +1,20 @@
 #include "vendor/doctest.h"
 
+#include "Infomap.h"
 #include "config/Config.h"
+#include "flow/NetworkFlow.h"
+#include "network/IdMap.h"
+#include "network/LayerNodes.h"
 #include "network/Network.h"
 #include "network/InputFile.h"
+#include "network/InputIdentity.h"
 #include "network/InputNumbers.h"
 #include "network/InputRows.h"
 #include "network/NetworkInputParser.h"
 #include "network/NetworkSink.h"
 #include "network/NetworkSource.h"
 #include "network/JsonNetworkInputParser.h"
+#include "network/StateNetwork.h"
 #include "output/RunMetadata.h"
 
 #include "TestUtils.h"
@@ -20,11 +26,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <limits>
 #include <map>
 #include <memory>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -185,6 +193,28 @@ TEST_CASE("addLink rejects ill-defined weights [fast][core]")
   CHECK(network.addLink(0, 1, 2.0));
   network.finalizeLinks();
   CHECK(network.numLinks() == 1);
+}
+
+TEST_CASE("addNode and addStateNode reject ill-defined weights [fast][core]")
+{
+  Config config;
+  config.silent = true;
+  Network network(config);
+
+  // The file readers refuse these node weights; the bindings add nodes through here.
+  for (const double weight : { -1.0, -0.05, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity() }) {
+    CAPTURE(weight);
+    CHECK_THROWS_WITH_AS(network.addNode(1, weight), doctest::Contains("Node weight must be finite and non-negative"), std::invalid_argument);
+    CHECK_THROWS_AS(network.addNode(1, "a", weight), std::invalid_argument);
+    CHECK_THROWS_AS(network.addStateNode(2, 1, weight), std::invalid_argument);
+    CHECK_THROWS_AS(network.addStateNode(2, 1, "b", weight), std::invalid_argument);
+  }
+  CHECK(network.numNodes() == 0);
+  CHECK(network.names().empty());
+
+  // Zero and positive weights are accepted as before.
+  CHECK(network.addNode(1, 0.0).second);
+  CHECK(network.addStateNode(2, 1, 2.5).second);
 }
 
 TEST_CASE("Mode-A map APIs work: outWeights / removeLink [fast][core][csr]")

@@ -31,7 +31,7 @@ packageVersion("igraph")
 ## Load a graph
 
 Zachary's karate club graph is a small undirected social network.
-The known split is used below as a reference label for summary metrics.
+The known split is used below as a reference to compare with.
 
 ```{r graph}
 graph <- igraph::make_graph("Zachary")
@@ -78,19 +78,12 @@ assignments$louvain_module <- unname(igraph::membership(louvain_result))[assignm
 head(assignments, 10)
 ```
 
-Normalized mutual information (NMI) compares the detected assignments with
-the known karate-club split.
+Count the nodes of each module on either side of the known karate-club split.
+A module that follows the split has all its nodes in one column.
 
-```{r metrics}
-metrics <- data.frame(
-  method = c("infomap", "louvain"),
-  NMI_vs_truth = c(
-    igraph::compare(truth, assignments$module_id, method = "nmi"),
-    igraph::compare(truth, assignments$louvain_module, method = "nmi")
-  )
-)
-
-metrics
+```{r split}
+table(infomap = assignments$module_id, truth = assignments$truth)
+table(louvain = assignments$louvain_module, truth = assignments$truth)
 ```
 
 ## Visualize the Infomap partition

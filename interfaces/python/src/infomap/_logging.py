@@ -91,26 +91,21 @@ def is_routed() -> bool:
     return bool(logger.handlers)
 
 
-def apply_engine_log_overrides(kwargs: dict) -> dict:
-    """Make logging the emission control when routing is engaged.
+def engine_log_options(verbosity_level: int) -> dict:
+    """The options that make logging the emission control, when routing is engaged.
 
-    Applied to the option kwargs right before they are rendered to engine
-    args (both at ``Infomap`` construction and per run): strip ``silent`` so
-    the engine emits — the user asked for the log by configuring the logger;
-    silence with logger levels instead — and, when the logger is enabled for
-    DEBUG, raise the engine verbosity to ``-vv`` (unless the user already
-    chose a higher ``verbosity_level``) so detail records exist to filter.
-    Returns ``kwargs`` untouched when routing is not engaged.
+    They replace those of the caller, whose ``verbosity_level`` is given here.
+    The engine emits whatever ``silent`` says: the user asked for the log by
+    configuring the logger, and silences it with logger levels instead. When the
+    logger is enabled for DEBUG, the engine is at ``-vv`` or higher, so that
+    detail records exist to filter.
     """
     if not is_routed():
-        return kwargs
-    kwargs = dict(kwargs)
-    kwargs["silent"] = False
-    if logger.isEnabledFor(logging.DEBUG):
-        current = kwargs.get("verbosity_level") or 1
-        if current <= 1:
-            kwargs["verbosity_level"] = 2
-    return kwargs
+        return {}
+    options: dict = {"silent": False}
+    if logger.isEnabledFor(logging.DEBUG) and verbosity_level <= 1:
+        options["verbosity_level"] = 2
+    return options
 
 
 _helper_handler: logging.Handler | None = None

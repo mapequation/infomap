@@ -303,13 +303,10 @@ a state network are:
 
 ## API pointers
 
-Build state input with {meth}`~infomap.Network.add_state_node` /
-{meth}`~infomap.Network.add_state_nodes` and {meth}`~infomap.Network.add_link`
-(label with {meth}`~infomap.Network.set_name`); read it off
-{class}`~infomap.Result` via {attr}`~infomap.Result.have_memory` and
-{meth}`~infomap.Result.modules` / {meth}`~infomap.Result.nodes` (`states=True`).
-The `states=True`/`states=False` shape is in the Options table above; see
-{doc}`/working-with-infomap/results-and-iteration` for the accessors.
+{meth}`infomap.Network.add_state_node`, {meth}`infomap.Network.add_state_nodes`,
+{meth}`infomap.Network.add_link`, {meth}`infomap.Network.set_name`,
+{attr}`infomap.Result.have_memory`, {meth}`infomap.Result.modules`, and
+{meth}`infomap.Result.nodes`.
 
 ## Going deeper
 

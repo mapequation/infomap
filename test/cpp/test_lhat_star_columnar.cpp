@@ -1,12 +1,12 @@
+#include "Infomap.h"
 #include "TestUtils.h"
-#include "objective/NonRedundantTerms.h"
+#include "objective/columnar/NonRedundantTerms.h"
 #include "config/Config.h"
 
 #include <cmath>
 #include <cstdio>
 #include <map>
 #include <string>
-#include <vector>
 
 // The non-redundant map equation Lhat* of --non-redundant: the arithmetic and its values. What the flag
 // can be combined with, and ragged trees and trees of state nodes, is in

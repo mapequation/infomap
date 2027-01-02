@@ -13,6 +13,7 @@
 #include "HierarchyPartition.h"
 #include "LeafPartition.h"
 #include "StackScorer.h"
+#include "../../core/columnar/ColumnarStack.h"
 #include "../../core/IdVector.h"
 
 #include <cstdint>

@@ -1,15 +1,17 @@
 #include "vendor/doctest.h"
 
-#include "TestUtils.h"
+#include "Infomap.h"
+#include "network/InitialPartition.h"
 #include "reference/MapEquationReference.h"
 #include "reference/SearchOracle.h"
 
+#include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <functional>
 #include <random>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Whole runs, with every codelength that the search decides by compared with a reference that is

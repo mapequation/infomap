@@ -11,7 +11,10 @@
 #define OPTIMIZER_CONSOLIDATION_H_
 
 #include "ModuleLinks.h"
+#include "Optimizer.h"
 #include "OptimizerFor.h"
+#include "../../core/InfoNode.h"
+#include "../../objective/MapEquationBase.h"
 #include "../../utils/Log.h"
 #if INFOMAP_CHECK_INVARIANTS
 #include "../../utils/InfomapError.h"
@@ -20,6 +23,7 @@
 
 #include <cstddef>
 #include <limits>
+#include <utility>
 #include <vector>
 
 namespace infomap {

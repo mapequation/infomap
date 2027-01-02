@@ -4402,6 +4402,7 @@ namespace swig {
 #include "src/utils/Log.h"
 
 #include <Python.h>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -4409,6 +4410,7 @@ namespace swig {
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -4421,46 +4423,67 @@ extern InterruptCallback g_runInterruptCallback;
 namespace infomap {
 namespace {
 
+// The bytes of a contiguous NumPy array
 class PyBufferView {
 public:
-  PyBufferView(PyObject* object, const char* name) : m_name(name)
+  explicit PyBufferView(PyObject* object)
   {
     if (PyObject_GetBuffer(object, &m_view, PyBUF_SIMPLE) != 0) {
       PyErr_Clear();
-      throw std::runtime_error(std::string("Expected a contiguous NumPy-compatible buffer for ") + m_name);
+      throw std::runtime_error("Expected a contiguous NumPy-compatible buffer for links");
     }
   }
 
-  ~PyBufferView()
-  {
-    PyBuffer_Release(&m_view);
-  }
+  ~PyBufferView() { PyBuffer_Release(&m_view); }
 
   PyBufferView(const PyBufferView&) = delete;
   PyBufferView& operator=(const PyBufferView&) = delete;
 
-  template <typename T>
-  const T* data() const
-  {
-    if (m_view.len < 0 || static_cast<std::size_t>(m_view.len) % sizeof(T) != 0) {
-      throw std::runtime_error(std::string("Invalid buffer size for ") + m_name);
-    }
-    return static_cast<const T*>(m_view.buf);
-  }
-
-  template <typename T>
-  std::size_t size() const
-  {
-    if (m_view.len < 0 || static_cast<std::size_t>(m_view.len) % sizeof(T) != 0) {
-      throw std::runtime_error(std::string("Invalid buffer size for ") + m_name);
-    }
-    return static_cast<std::size_t>(m_view.len) / sizeof(T);
-  }
+  const char* data() const { return static_cast<const char*>(m_view.buf); }
+  std::size_t size() const { return static_cast<std::size_t>(m_view.len); }
 
 private:
   Py_buffer m_view {};
-  const char* m_name;
 };
+
+// A matrix of links as the Python package hands it over: contiguous, in the byte order of the
+// host, and with the kind and the size of its numbers as NumPy gives them
+struct NumpyMatrix {
+  PyObject* array;
+  std::size_t numRows;
+  unsigned int numColumns;
+  const std::string& dtypeKind;
+  unsigned int itemSize;
+};
+
+// Calls read(T()) with the C++ type of the numbers
+template <typename Read>
+void withNumberType(const NumpyMatrix& matrix, Read read)
+{
+  const auto is = [&matrix](char kind, std::size_t size) { return matrix.dtypeKind[0] == kind && matrix.itemSize == size; };
+  if (is('f', 8))
+    read(double());
+  else if (is('f', 4))
+    read(float());
+  else if (is('i', 8))
+    read(std::int64_t());
+  else if (is('i', 4))
+    read(std::int32_t());
+  else if (is('i', 2))
+    read(std::int16_t());
+  else if (is('i', 1))
+    read(std::int8_t());
+  else if (is('u', 8))
+    read(std::uint64_t());
+  else if (is('u', 4))
+    read(std::uint32_t());
+  else if (is('u', 2))
+    read(std::uint16_t());
+  else if (is('u', 1))
+    read(std::uint8_t());
+  else
+    throw std::runtime_error("Unsupported NumPy dtype for links");
+}
 
 template <typename T>
 T readUnaligned(const char* data)
@@ -4470,243 +4493,108 @@ T readUnaligned(const char* data)
   return value;
 }
 
-unsigned int readUnsignedId(const char* data, const std::string& kind, unsigned int itemSize, const char* name)
+// A cast alone would make another node's id of one such as 1.5 or -1.
+template <typename T>
+unsigned int toId(T value, const char* name)
 {
-  std::uint64_t value = 0;
-  if (kind == "u") {
-    if (itemSize == 1) {
-      value = readUnaligned<std::uint8_t>(data);
-    } else if (itemSize == 2) {
-      value = readUnaligned<std::uint16_t>(data);
-    } else if (itemSize == 4) {
-      value = readUnaligned<std::uint32_t>(data);
-    } else if (itemSize == 8) {
-      value = readUnaligned<std::uint64_t>(data);
-    } else {
-      throw std::runtime_error("Unsupported unsigned integer itemsize for NumPy link ids");
-    }
-  } else if (kind == "i") {
-    std::int64_t signedValue = 0;
-    if (itemSize == 1) {
-      signedValue = readUnaligned<std::int8_t>(data);
-    } else if (itemSize == 2) {
-      signedValue = readUnaligned<std::int16_t>(data);
-    } else if (itemSize == 4) {
-      signedValue = readUnaligned<std::int32_t>(data);
-    } else if (itemSize == 8) {
-      signedValue = readUnaligned<std::int64_t>(data);
-    } else {
-      throw std::runtime_error("Unsupported signed integer itemsize for NumPy link ids");
-    }
-    if (signedValue < 0) {
-      throw std::runtime_error(std::string("NumPy link array contains negative ") + name);
-    }
-    value = static_cast<std::uint64_t>(signedValue);
-  } else if (kind == "f") {
-    double floatValue = 0.0;
-    if (itemSize == 4) {
-      floatValue = readUnaligned<float>(data);
-    } else if (itemSize == 8) {
-      floatValue = readUnaligned<double>(data);
-    } else {
-      throw std::runtime_error("Unsupported floating point itemsize for NumPy link ids");
-    }
-    if (!std::isfinite(floatValue) || floatValue < 0.0 || floatValue > static_cast<double>(std::numeric_limits<unsigned int>::max())) {
-      throw std::runtime_error(std::string("NumPy link array contains invalid ") + name);
-    }
-    // A cast would round an id such as 1.5 down to another node's id.
-    if (floatValue != std::floor(floatValue)) {
-      throw std::runtime_error(std::string("NumPy link array contains non-integer ") + name);
-    }
-    value = static_cast<std::uint64_t>(floatValue);
-  } else {
-    throw std::runtime_error("Unsupported NumPy dtype for link ids");
-  }
-
-  if (value > std::numeric_limits<unsigned int>::max()) {
-    throw std::runtime_error(std::string("NumPy link array contains out-of-range ") + name);
+  constexpr auto maxId = std::numeric_limits<unsigned int>::max();
+  const auto refuse = [name](const char* why) { throw std::runtime_error(std::string("NumPy link array contains ") + why + " " + name); };
+  if (std::is_floating_point<T>::value) {
+    const auto number = static_cast<double>(value);
+    if (!(number >= 0.0 && number <= static_cast<double>(maxId))) // Also for NaN
+      refuse("invalid");
+    if (number != std::floor(number))
+      refuse("non-integer");
+  } else if (value < T(0)) {
+    refuse("negative");
+  } else if (static_cast<std::uint64_t>(value) > maxId) {
+    refuse("out-of-range");
   }
   return static_cast<unsigned int>(value);
 }
 
-double readWeight(const char* data, const std::string& kind, unsigned int itemSize)
+// The links in a matrix: the ids of a link first in its row, and then perhaps its weight
+template <std::size_t NumIds>
+class LinkMatrix {
+public:
+  using Ids = std::array<unsigned int, NumIds>;
+
+  // With what the links and their ids are called in the messages. Throws unless the array has a
+  // number for each element of a matrix with those columns.
+  LinkMatrix(const NumpyMatrix& matrix, const std::string& linkName, const std::array<const char*, NumIds>& idNames)
+      : m_matrix(matrix), m_idNames(idNames), m_buffer(matrix.array)
+  {
+    if (matrix.numColumns != NumIds && matrix.numColumns != NumIds + 1)
+      throw std::invalid_argument("NumPy " + linkName + " arrays must have " + std::to_string(NumIds) + " or " + std::to_string(NumIds + 1) + " columns");
+    const auto rowSize = static_cast<std::size_t>(matrix.numColumns) * matrix.itemSize;
+    if (rowSize == 0 || m_buffer.size() % rowSize != 0 || m_buffer.size() / rowSize != matrix.numRows)
+      throw std::runtime_error("NumPy " + linkName + " array buffer size does not match its shape");
+  }
+
+  // add(ids, weight) for each link in order
+  template <typename Add>
+  void forEachLink(Add add) const
+  {
+    withNumberType(m_matrix, [&](auto number) {
+      using T = decltype(number);
+      const bool haveWeights = m_matrix.numColumns > NumIds;
+      const char* row = m_buffer.data();
+      for (std::size_t i = 0; i < m_matrix.numRows; ++i, row += m_matrix.numColumns * sizeof(T)) {
+        Ids ids;
+        for (std::size_t j = 0; j < NumIds; ++j)
+          ids[j] = toId(readUnaligned<T>(row + j * sizeof(T)), m_idNames[j]);
+        add(ids, haveWeights ? static_cast<double>(readUnaligned<T>(row + NumIds * sizeof(T))) : 1.0);
+      }
+    });
+  }
+
+  struct Columns {
+    std::array<std::vector<unsigned int>, NumIds> ids;
+    std::vector<double> weights;
+  };
+
+  Columns columns() const
+  {
+    Columns columns;
+    for (auto& column : columns.ids)
+      column.reserve(m_matrix.numRows);
+    columns.weights.reserve(m_matrix.numRows);
+    forEachLink([&columns](const Ids& ids, double weight) {
+      for (std::size_t j = 0; j < NumIds; ++j)
+        columns.ids[j].push_back(ids[j]);
+      columns.weights.push_back(weight);
+    });
+    return columns;
+  }
+
+private:
+  const NumpyMatrix& m_matrix;
+  std::array<const char*, NumIds> m_idNames;
+  PyBufferView m_buffer;
+};
+
+void addLinksFromNumpy2D(Network& network, const NumpyMatrix& matrix)
 {
-  if (kind == "f") {
-    if (itemSize == 4)
-      return readUnaligned<float>(data);
-    if (itemSize == 8)
-      return readUnaligned<double>(data);
-    throw std::runtime_error("Unsupported floating point itemsize for NumPy link weights");
-  }
-  if (kind == "u") {
-    if (itemSize == 1)
-      return readUnaligned<std::uint8_t>(data);
-    if (itemSize == 2)
-      return readUnaligned<std::uint16_t>(data);
-    if (itemSize == 4)
-      return readUnaligned<std::uint32_t>(data);
-    if (itemSize == 8)
-      return static_cast<double>(readUnaligned<std::uint64_t>(data));
-    throw std::runtime_error("Unsupported unsigned integer itemsize for NumPy link weights");
-  }
-  if (kind == "i") {
-    if (itemSize == 1)
-      return readUnaligned<std::int8_t>(data);
-    if (itemSize == 2)
-      return readUnaligned<std::int16_t>(data);
-    if (itemSize == 4)
-      return readUnaligned<std::int32_t>(data);
-    if (itemSize == 8)
-      return static_cast<double>(readUnaligned<std::int64_t>(data));
-    throw std::runtime_error("Unsupported signed integer itemsize for NumPy link weights");
-  }
-  throw std::runtime_error("Unsupported NumPy dtype for link weights");
+  const LinkMatrix<2> links(matrix, "link", { { "source id", "target id" } });
+  links.forEachLink([&network](const LinkMatrix<2>::Ids& ids, double weight) { network.addLink(ids[0], ids[1], weight); });
 }
 
-std::size_t expectedNumpy2DBytes(std::size_t numRows, unsigned int numColumns, unsigned int itemSize)
+void addMultilayerLinksFromNumpy2D(Network& network, const NumpyMatrix& matrix)
 {
-  if (itemSize == 0) {
-    throw std::runtime_error("Invalid NumPy itemsize for link array");
-  }
-
-  const auto rowBytes = static_cast<std::size_t>(numColumns) * itemSize;
-  if (numColumns != 0 && rowBytes / numColumns != itemSize) {
-    throw std::runtime_error("NumPy link array is too large");
-  }
-
-  const auto expectedBytes = numRows * rowBytes;
-  if (numRows != 0 && expectedBytes / numRows != rowBytes) {
-    throw std::runtime_error("NumPy link array is too large");
-  }
-  return expectedBytes;
+  const auto links = LinkMatrix<4>(matrix, "multilayer link", { { "source layer id", "source node id", "target layer id", "target node id" } }).columns();
+  addMultilayerLinks(network, links.ids[0], links.ids[1], links.ids[2], links.ids[3], links.weights);
 }
 
-void addLinksFromNumpy2D(Network& network, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
+void addMultilayerIntraLinksFromNumpy2D(Network& network, const NumpyMatrix& matrix)
 {
-  if (numColumns != 2 && numColumns != 3) {
-    throw std::invalid_argument("NumPy link arrays must have 2 or 3 columns");
-  }
-
-  PyBufferView linksBuffer(links, "links");
-  const auto expectedBytes = expectedNumpy2DBytes(numRows, numColumns, itemSize);
-  if (linksBuffer.size<char>() != expectedBytes) {
-    throw std::runtime_error("NumPy link array buffer size does not match its shape");
-  }
-
-  const auto* data = linksBuffer.data<char>();
-  const auto rowStride = static_cast<std::size_t>(numColumns) * itemSize;
-  for (std::size_t i = 0; i < numRows; ++i) {
-    const auto* row = data + i * rowStride;
-    const auto source = readUnsignedId(row, dtypeKind, itemSize, "source id");
-    const auto target = readUnsignedId(row + itemSize, dtypeKind, itemSize, "target id");
-    const auto weight = numColumns == 3 ? readWeight(row + 2 * itemSize, dtypeKind, itemSize) : 1.0;
-    network.addLink(source, target, weight);
-  }
+  const auto links = LinkMatrix<3>(matrix, "multilayer intra-link", { { "layer id", "source node id", "target node id" } }).columns();
+  addMultilayerIntraLinks(network, links.ids[0], links.ids[1], links.ids[2], links.weights);
 }
 
-void addMultilayerLinksFromNumpy2D(Network& network, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
+void addMultilayerInterLinksFromNumpy2D(Network& network, const NumpyMatrix& matrix)
 {
-  if (numColumns != 4 && numColumns != 5) {
-    throw std::invalid_argument("NumPy multilayer link arrays must have 4 or 5 columns");
-  }
-
-  PyBufferView linksBuffer(links, "links");
-  const auto expectedBytes = expectedNumpy2DBytes(numRows, numColumns, itemSize);
-  if (linksBuffer.size<char>() != expectedBytes) {
-    throw std::runtime_error("NumPy multilayer link array buffer size does not match its shape");
-  }
-
-  std::vector<unsigned int> sourceLayerIds;
-  std::vector<unsigned int> sourceNodeIds;
-  std::vector<unsigned int> targetLayerIds;
-  std::vector<unsigned int> targetNodeIds;
-  std::vector<double> weights;
-  sourceLayerIds.reserve(numRows);
-  sourceNodeIds.reserve(numRows);
-  targetLayerIds.reserve(numRows);
-  targetNodeIds.reserve(numRows);
-  weights.reserve(numRows);
-
-  const auto* data = linksBuffer.data<char>();
-  const auto rowStride = static_cast<std::size_t>(numColumns) * itemSize;
-  for (std::size_t i = 0; i < numRows; ++i) {
-    const auto* row = data + i * rowStride;
-    sourceLayerIds.push_back(readUnsignedId(row, dtypeKind, itemSize, "source layer id"));
-    sourceNodeIds.push_back(readUnsignedId(row + itemSize, dtypeKind, itemSize, "source node id"));
-    targetLayerIds.push_back(readUnsignedId(row + 2 * itemSize, dtypeKind, itemSize, "target layer id"));
-    targetNodeIds.push_back(readUnsignedId(row + 3 * itemSize, dtypeKind, itemSize, "target node id"));
-    weights.push_back(numColumns == 5 ? readWeight(row + 4 * itemSize, dtypeKind, itemSize) : 1.0);
-  }
-
-  addMultilayerLinks(network, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights);
-}
-
-void addMultilayerIntraLinksFromNumpy2D(Network& network, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
-{
-  if (numColumns != 3 && numColumns != 4) {
-    throw std::invalid_argument("NumPy multilayer intra-link arrays must have 3 or 4 columns");
-  }
-
-  PyBufferView linksBuffer(links, "links");
-  const auto expectedBytes = expectedNumpy2DBytes(numRows, numColumns, itemSize);
-  if (linksBuffer.size<char>() != expectedBytes) {
-    throw std::runtime_error("NumPy multilayer intra-link array buffer size does not match its shape");
-  }
-
-  std::vector<unsigned int> layerIds;
-  std::vector<unsigned int> sourceNodeIds;
-  std::vector<unsigned int> targetNodeIds;
-  std::vector<double> weights;
-  layerIds.reserve(numRows);
-  sourceNodeIds.reserve(numRows);
-  targetNodeIds.reserve(numRows);
-  weights.reserve(numRows);
-
-  const auto* data = linksBuffer.data<char>();
-  const auto rowStride = static_cast<std::size_t>(numColumns) * itemSize;
-  for (std::size_t i = 0; i < numRows; ++i) {
-    const auto* row = data + i * rowStride;
-    layerIds.push_back(readUnsignedId(row, dtypeKind, itemSize, "layer id"));
-    sourceNodeIds.push_back(readUnsignedId(row + itemSize, dtypeKind, itemSize, "source node id"));
-    targetNodeIds.push_back(readUnsignedId(row + 2 * itemSize, dtypeKind, itemSize, "target node id"));
-    weights.push_back(numColumns == 4 ? readWeight(row + 3 * itemSize, dtypeKind, itemSize) : 1.0);
-  }
-
-  addMultilayerIntraLinks(network, layerIds, sourceNodeIds, targetNodeIds, weights);
-}
-
-void addMultilayerInterLinksFromNumpy2D(Network& network, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
-{
-  if (numColumns != 3 && numColumns != 4) {
-    throw std::invalid_argument("NumPy multilayer inter-link arrays must have 3 or 4 columns");
-  }
-
-  PyBufferView linksBuffer(links, "links");
-  const auto expectedBytes = expectedNumpy2DBytes(numRows, numColumns, itemSize);
-  if (linksBuffer.size<char>() != expectedBytes) {
-    throw std::runtime_error("NumPy multilayer inter-link array buffer size does not match its shape");
-  }
-
-  std::vector<unsigned int> sourceLayerIds;
-  std::vector<unsigned int> nodeIds;
-  std::vector<unsigned int> targetLayerIds;
-  std::vector<double> weights;
-  sourceLayerIds.reserve(numRows);
-  nodeIds.reserve(numRows);
-  targetLayerIds.reserve(numRows);
-  weights.reserve(numRows);
-
-  const auto* data = linksBuffer.data<char>();
-  const auto rowStride = static_cast<std::size_t>(numColumns) * itemSize;
-  for (std::size_t i = 0; i < numRows; ++i) {
-    const auto* row = data + i * rowStride;
-    sourceLayerIds.push_back(readUnsignedId(row, dtypeKind, itemSize, "source layer id"));
-    nodeIds.push_back(readUnsignedId(row + itemSize, dtypeKind, itemSize, "node id"));
-    targetLayerIds.push_back(readUnsignedId(row + 2 * itemSize, dtypeKind, itemSize, "target layer id"));
-    weights.push_back(numColumns == 4 ? readWeight(row + 3 * itemSize, dtypeKind, itemSize) : 1.0);
-  }
-
-  addMultilayerInterLinks(network, sourceLayerIds, nodeIds, targetLayerIds, weights);
+  const auto links = LinkMatrix<3>(matrix, "multilayer inter-link", { { "source layer id", "node id", "target layer id" } }).columns();
+  addMultilayerInterLinks(network, links.ids[0], links.ids[1], links.ids[2], links.weights);
 }
 
 // The typecode of Python's array.array for the C type of a column
@@ -5251,6 +5139,14 @@ SWIG_AsVal_bool (PyObject *obj, bool *val)
 }
 
 
+SWIGINTERNINLINE PyObject*
+  SWIG_From_bool  (bool value)
+{
+  return PyBool_FromLong(value ? 1 : 0);
+}
+
+SWIGINTERN bool infomap_Network_flowModelIsSet(infomap::Network *self){ return self->config().flowModelIsSet; }
+
 #include <limits.h>
 #if !defined(SWIG_NO_LLONG_MAX)
 # if !defined(LLONG_MAX) && defined(__GNUC__) && defined (__LONG_LONG_MAX__)
@@ -5331,13 +5227,6 @@ SWIG_AsVal_int (PyObject * obj, int *val)
     }
   }  
   return res;
-}
-
-
-SWIGINTERNINLINE PyObject*
-  SWIG_From_bool  (bool value)
-{
-  return PyBool_FromLong(value ? 1 : 0);
 }
 
 SWIGINTERN void infomap_Network_addMultilayerLink(infomap::Network *self,unsigned int layer1,unsigned int n1,unsigned int layer2,unsigned int n2,double weight){ self->addMultilayerLink({ layer1, n1 }, { layer2, n2 }, weight); }
@@ -5592,6 +5481,7 @@ SWIGINTERN void infomap_Network_addLinks(infomap::Network *self,std::vector< uns
 SWIGINTERN void infomap_Network_addMultilayerLinks(infomap::Network *self,std::vector< unsigned int,std::allocator< unsigned int > > const &sourceLayerIds,std::vector< unsigned int,std::allocator< unsigned int > > const &sourceNodeIds,std::vector< unsigned int,std::allocator< unsigned int > > const &targetLayerIds,std::vector< unsigned int,std::allocator< unsigned int > > const &targetNodeIds,std::vector< double,std::allocator< double > > const &weights){ infomap::addMultilayerLinks(*self, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights); }
 SWIGINTERN void infomap_Network_addMultilayerIntraLinks(infomap::Network *self,std::vector< unsigned int,std::allocator< unsigned int > > const &layerIds,std::vector< unsigned int,std::allocator< unsigned int > > const &sourceNodeIds,std::vector< unsigned int,std::allocator< unsigned int > > const &targetNodeIds,std::vector< double,std::allocator< double > > const &weights){ infomap::addMultilayerIntraLinks(*self, layerIds, sourceNodeIds, targetNodeIds, weights); }
 SWIGINTERN void infomap_Network_addMultilayerInterLinks(infomap::Network *self,std::vector< unsigned int,std::allocator< unsigned int > > const &sourceLayerIds,std::vector< unsigned int,std::allocator< unsigned int > > const &nodeIds,std::vector< unsigned int,std::allocator< unsigned int > > const &targetLayerIds,std::vector< double,std::allocator< double > > const &weights){ infomap::addMultilayerInterLinks(*self, sourceLayerIds, nodeIds, targetLayerIds, weights); }
+SWIGINTERN void infomap_Network_addMultilayerNodes(infomap::Network *self,std::vector< unsigned int,std::allocator< unsigned int > > const &stateIds,std::vector< unsigned int,std::allocator< unsigned int > > const &layerIds,std::vector< unsigned int,std::allocator< unsigned int > > const &nodeIds,std::vector< double,std::allocator< double > > const &weights){ infomap::addMultilayerNodes(*self, stateIds, layerIds, nodeIds, weights); }
 
 #if defined(LLONG_MAX) && !defined(SWIG_LONG_LONG_AVAILABLE)
 #  define SWIG_LONG_LONG_AVAILABLE
@@ -5659,10 +5549,10 @@ SWIG_AsVal_size_t (PyObject * obj, size_t *val)
   return res;
 }
 
-SWIGINTERN void infomap_Network_addLinksFromNumpy2D(infomap::Network *self,PyObject *links,std::size_t numRows,unsigned int numColumns,std::string const &dtypeKind,unsigned int itemSize){ infomap::addLinksFromNumpy2D(*self, links, numRows, numColumns, dtypeKind, itemSize); }
-SWIGINTERN void infomap_Network_addMultilayerLinksFromNumpy2D(infomap::Network *self,PyObject *links,std::size_t numRows,unsigned int numColumns,std::string const &dtypeKind,unsigned int itemSize){ infomap::addMultilayerLinksFromNumpy2D(*self, links, numRows, numColumns, dtypeKind, itemSize); }
-SWIGINTERN void infomap_Network_addMultilayerIntraLinksFromNumpy2D(infomap::Network *self,PyObject *links,std::size_t numRows,unsigned int numColumns,std::string const &dtypeKind,unsigned int itemSize){ infomap::addMultilayerIntraLinksFromNumpy2D(*self, links, numRows, numColumns, dtypeKind, itemSize); }
-SWIGINTERN void infomap_Network_addMultilayerInterLinksFromNumpy2D(infomap::Network *self,PyObject *links,std::size_t numRows,unsigned int numColumns,std::string const &dtypeKind,unsigned int itemSize){ infomap::addMultilayerInterLinksFromNumpy2D(*self, links, numRows, numColumns, dtypeKind, itemSize); }
+SWIGINTERN void infomap_Network_addLinksFromNumpy2D(infomap::Network *self,PyObject *links,std::size_t numRows,unsigned int numColumns,std::string const &dtypeKind,unsigned int itemSize){ infomap::addLinksFromNumpy2D(*self, { links, numRows, numColumns, dtypeKind, itemSize }); }
+SWIGINTERN void infomap_Network_addMultilayerLinksFromNumpy2D(infomap::Network *self,PyObject *links,std::size_t numRows,unsigned int numColumns,std::string const &dtypeKind,unsigned int itemSize){ infomap::addMultilayerLinksFromNumpy2D(*self, { links, numRows, numColumns, dtypeKind, itemSize }); }
+SWIGINTERN void infomap_Network_addMultilayerIntraLinksFromNumpy2D(infomap::Network *self,PyObject *links,std::size_t numRows,unsigned int numColumns,std::string const &dtypeKind,unsigned int itemSize){ infomap::addMultilayerIntraLinksFromNumpy2D(*self, { links, numRows, numColumns, dtypeKind, itemSize }); }
+SWIGINTERN void infomap_Network_addMultilayerInterLinksFromNumpy2D(infomap::Network *self,PyObject *links,std::size_t numRows,unsigned int numColumns,std::string const &dtypeKind,unsigned int itemSize){ infomap::addMultilayerInterLinksFromNumpy2D(*self, { links, numRows, numColumns, dtypeKind, itemSize }); }
 
 
 
@@ -5866,8 +5756,7 @@ SWIGINTERN bool infomap_InfomapWrapper_haveMemory(infomap::InfomapWrapper *self)
 SWIGINTERN bool infomap_InfomapWrapper_haveStateInput(infomap::InfomapWrapper *self){ return self->getConfig().stateInput; }
 SWIGINTERN bool infomap_InfomapWrapper_haveMultilayerInput(infomap::InfomapWrapper *self){ return self->getConfig().multilayerInput; }
 SWIGINTERN bool infomap_InfomapWrapper_isMultilayerNetwork(infomap::InfomapWrapper *self){ return self->getConfig().isMultilayerNetwork(); }
-SWIGINTERN bool infomap_InfomapWrapper_flowModelIsSet(infomap::InfomapWrapper *self){ return self->getConfig().flowModelIsSet; }
-SWIGINTERN bool infomap_InfomapWrapper_haveLinksThatAreLeftOutBy(infomap::InfomapWrapper *self,double weightThreshold,bool noSelfLinks){ return self->network().haveLinksThatAreLeftOutBy(weightThreshold, noSelfLinks); }
+SWIGINTERN bool infomap_InfomapWrapper_haveNetworkOfRun(infomap::InfomapWrapper *self){ return self->flow().isOf(self->network()); }
 SWIGINTERN void infomap_InfomapWrapper__setClusterDataIsHard(infomap::InfomapWrapper *self,bool value){ self->getConfig().clusterDataIsHard = value; }
 SWIGINTERN PyObject *infomap_InfomapWrapper_nodeColumns(infomap::InfomapWrapper *self,int level,bool states){ return infomap::nodeColumns(*self, level, states); }
 SWIGINTERN PyObject *infomap_InfomapWrapper_linkColumns(infomap::InfomapWrapper *self,bool flow){ return infomap::linkColumns(*self, flow); }
@@ -6129,6 +6018,81 @@ SWIGINTERN PyObject *_wrap_new_Network(PyObject *self, PyObject *args) {
   return resultobj;
 fail:
   if (SWIG_IsNewObj(res1)) delete arg1;
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_Network_haveLinksThatAreLeftOutBy(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::Network *arg1 = 0 ;
+  double arg2 ;
+  bool arg3 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  double val2 ;
+  int ecode2 = 0 ;
+  bool val3 ;
+  int ecode3 = 0 ;
+  PyObject *swig_obj[3] ;
+  bool result;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "Network_haveLinksThatAreLeftOutBy", 3, 3, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__Network, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_haveLinksThatAreLeftOutBy" "', argument " "1"" of type '" "infomap::Network const *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::Network * >(argp1);
+  ecode2 = SWIG_AsVal_double(swig_obj[1], &val2);
+  if (!SWIG_IsOK(ecode2)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "Network_haveLinksThatAreLeftOutBy" "', argument " "2"" of type '" "double""'");
+  } 
+  arg2 = static_cast< double >(val2);
+  ecode3 = SWIG_AsVal_bool(swig_obj[2], &val3);
+  if (!SWIG_IsOK(ecode3)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode3), "in method '" "Network_haveLinksThatAreLeftOutBy" "', argument " "3"" of type '" "bool""'");
+  } 
+  arg3 = static_cast< bool >(val3);
+  {
+    try {
+      result = (bool)((infomap::Network const *)arg1)->haveLinksThatAreLeftOutBy(arg2,arg3);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_From_bool(static_cast< bool >(result));
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_Network_flowModelIsSet(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::Network *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  bool result;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__Network, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_flowModelIsSet" "', argument " "1"" of type '" "infomap::Network *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::Network * >(argp1);
+  {
+    try {
+      result = (bool)infomap_Network_flowModelIsSet(arg1);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_From_bool(static_cast< bool >(result));
+  return resultobj;
+fail:
   return NULL;
 }
 
@@ -7644,6 +7608,94 @@ SWIGINTERN PyObject *_wrap_Network_addMultilayerInterLinks(PyObject *self, PyObj
   {
     try {
       infomap_Network_addMultilayerInterLinks(arg1,(std::vector< unsigned int,std::allocator< unsigned int > > const &)*arg2,(std::vector< unsigned int,std::allocator< unsigned int > > const &)*arg3,(std::vector< unsigned int,std::allocator< unsigned int > > const &)*arg4,(std::vector< double,std::allocator< double > > const &)*arg5);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_Py_Void();
+  if (SWIG_IsNewObj(res2)) delete arg2;
+  if (SWIG_IsNewObj(res3)) delete arg3;
+  if (SWIG_IsNewObj(res4)) delete arg4;
+  if (SWIG_IsNewObj(res5)) delete arg5;
+  return resultobj;
+fail:
+  if (SWIG_IsNewObj(res2)) delete arg2;
+  if (SWIG_IsNewObj(res3)) delete arg3;
+  if (SWIG_IsNewObj(res4)) delete arg4;
+  if (SWIG_IsNewObj(res5)) delete arg5;
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_Network_addMultilayerNodes(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::Network *arg1 = 0 ;
+  std::vector< unsigned int,std::allocator< unsigned int > > *arg2 = 0 ;
+  std::vector< unsigned int,std::allocator< unsigned int > > *arg3 = 0 ;
+  std::vector< unsigned int,std::allocator< unsigned int > > *arg4 = 0 ;
+  std::vector< double,std::allocator< double > > *arg5 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  int res2 = SWIG_OLDOBJ ;
+  int res3 = SWIG_OLDOBJ ;
+  int res4 = SWIG_OLDOBJ ;
+  int res5 = SWIG_OLDOBJ ;
+  PyObject *swig_obj[5] ;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "Network_addMultilayerNodes", 5, 5, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__Network, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerNodes" "', argument " "1"" of type '" "infomap::Network *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::Network * >(argp1);
+  {
+    std::vector< unsigned int,std::allocator< unsigned int > > *ptr = (std::vector< unsigned int,std::allocator< unsigned int > > *)0;
+    res2 = swig::asptr(swig_obj[1], &ptr);
+    if (!SWIG_IsOK(res2)) {
+      SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "Network_addMultilayerNodes" "', argument " "2"" of type '" "std::vector< unsigned int,std::allocator< unsigned int > > const &""'"); 
+    }
+    if (!ptr) {
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_addMultilayerNodes" "', argument " "2"" of type '" "std::vector< unsigned int,std::allocator< unsigned int > > const &""'"); 
+    }
+    arg2 = ptr;
+  }
+  {
+    std::vector< unsigned int,std::allocator< unsigned int > > *ptr = (std::vector< unsigned int,std::allocator< unsigned int > > *)0;
+    res3 = swig::asptr(swig_obj[2], &ptr);
+    if (!SWIG_IsOK(res3)) {
+      SWIG_exception_fail(SWIG_ArgError(res3), "in method '" "Network_addMultilayerNodes" "', argument " "3"" of type '" "std::vector< unsigned int,std::allocator< unsigned int > > const &""'"); 
+    }
+    if (!ptr) {
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_addMultilayerNodes" "', argument " "3"" of type '" "std::vector< unsigned int,std::allocator< unsigned int > > const &""'"); 
+    }
+    arg3 = ptr;
+  }
+  {
+    std::vector< unsigned int,std::allocator< unsigned int > > *ptr = (std::vector< unsigned int,std::allocator< unsigned int > > *)0;
+    res4 = swig::asptr(swig_obj[3], &ptr);
+    if (!SWIG_IsOK(res4)) {
+      SWIG_exception_fail(SWIG_ArgError(res4), "in method '" "Network_addMultilayerNodes" "', argument " "4"" of type '" "std::vector< unsigned int,std::allocator< unsigned int > > const &""'"); 
+    }
+    if (!ptr) {
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_addMultilayerNodes" "', argument " "4"" of type '" "std::vector< unsigned int,std::allocator< unsigned int > > const &""'"); 
+    }
+    arg4 = ptr;
+  }
+  {
+    std::vector< double,std::allocator< double > > *ptr = (std::vector< double,std::allocator< double > > *)0;
+    res5 = swig::asptr(swig_obj[4], &ptr);
+    if (!SWIG_IsOK(res5)) {
+      SWIG_exception_fail(SWIG_ArgError(res5), "in method '" "Network_addMultilayerNodes" "', argument " "5"" of type '" "std::vector< double,std::allocator< double > > const &""'"); 
+    }
+    if (!ptr) {
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_addMultilayerNodes" "', argument " "5"" of type '" "std::vector< double,std::allocator< double > > const &""'"); 
+    }
+    arg5 = ptr;
+  }
+  {
+    try {
+      infomap_Network_addMultilayerNodes(arg1,(std::vector< unsigned int,std::allocator< unsigned int > > const &)*arg2,(std::vector< unsigned int,std::allocator< unsigned int > > const &)*arg3,(std::vector< unsigned int,std::allocator< unsigned int > > const &)*arg4,(std::vector< double,std::allocator< double > > const &)*arg5);
     } catch (const std::exception& e) {
       SWIG_exception(SWIG_RuntimeError, e.what());
     }
@@ -9656,41 +9708,6 @@ SWIGINTERN PyObject *InfomapLeafIteratorPhysical_swigregister(PyObject *SWIGUNUS
   return SWIG_Py_Void();
 }
 
-SWIGINTERN PyObject *_wrap_new_InfomapWrapper__SWIG_0(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
-  PyObject *resultobj = 0;
-  std::string *arg1 = 0 ;
-  int res1 = SWIG_OLDOBJ ;
-  infomap::InfomapWrapper *result = 0 ;
-  
-  (void)self;
-  if ((nobjs < 1) || (nobjs > 1)) SWIG_fail;
-  {
-    std::string *ptr = (std::string *)0;
-    res1 = SWIG_AsPtr_std_string(swig_obj[0], &ptr);
-    if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "new_InfomapWrapper" "', argument " "1"" of type '" "std::string const &""'"); 
-    }
-    if (!ptr) {
-      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "new_InfomapWrapper" "', argument " "1"" of type '" "std::string const &""'"); 
-    }
-    arg1 = ptr;
-  }
-  {
-    try {
-      result = (infomap::InfomapWrapper *)new infomap::InfomapWrapper((std::string const &)*arg1);
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__InfomapWrapper, SWIG_POINTER_NEW |  0 );
-  if (SWIG_IsNewObj(res1)) delete arg1;
-  return resultobj;
-fail:
-  if (SWIG_IsNewObj(res1)) delete arg1;
-  return NULL;
-}
-
-
 SWIGINTERN PyObject *_wrap_InfomapWrapper_network(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::InfomapWrapper *arg1 = 0 ;
@@ -10828,17 +10845,18 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_new_InfomapWrapper__SWIG_1(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
+SWIGINTERN PyObject *_wrap_new_InfomapWrapper(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   std::string *arg1 = 0 ;
   infomap::Network *arg2 = 0 ;
   int res1 = SWIG_OLDOBJ ;
   void *argp2 = 0 ;
   int res2 = 0 ;
+  PyObject *swig_obj[2] ;
   infomap::InfomapWrapper *result = 0 ;
   
   (void)self;
-  if ((nobjs < 2) || (nobjs > 2)) SWIG_fail;
+  if (!SWIG_Python_UnpackTuple(args, "new_InfomapWrapper", 2, 2, swig_obj)) SWIG_fail;
   {
     std::string *ptr = (std::string *)0;
     res1 = SWIG_AsPtr_std_string(swig_obj[0], &ptr);
@@ -10870,135 +10888,6 @@ SWIGINTERN PyObject *_wrap_new_InfomapWrapper__SWIG_1(PyObject *self, Py_ssize_t
   return resultobj;
 fail:
   if (SWIG_IsNewObj(res1)) delete arg1;
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_new_InfomapWrapper(PyObject *self, PyObject *args) {
-  Py_ssize_t argc;
-  PyObject *argv[3] = {
-    0
-  };
-  
-  if (!(argc = SWIG_Python_UnpackTuple(args, "new_InfomapWrapper", 0, 2, argv))) SWIG_fail;
-  --argc;
-  if (argc == 1) {
-    int _v = 0;
-    int res = SWIG_AsPtr_std_string(argv[0], (std::string**)(0));
-    _v = SWIG_CheckState(res);
-    if (_v) {
-      return _wrap_new_InfomapWrapper__SWIG_0(self, argc, argv);
-    }
-  }
-  if (argc == 2) {
-    int _v = 0;
-    int res = SWIG_AsPtr_std_string(argv[0], (std::string**)(0));
-    _v = SWIG_CheckState(res);
-    if (_v) {
-      void *vptr = 0;
-      int res = SWIG_ConvertPtr(argv[1], &vptr, SWIGTYPE_p_infomap__Network, SWIG_POINTER_NO_NULL);
-      _v = SWIG_CheckState(res);
-      if (_v) {
-        return _wrap_new_InfomapWrapper__SWIG_1(self, argc, argv);
-      }
-    }
-  }
-  
-fail:
-  SWIG_Python_RaiseOrModifyTypeError("Wrong number or type of arguments for overloaded function 'new_InfomapWrapper'.\n"
-    "  Possible C/C++ prototypes are:\n"
-    "    infomap::InfomapWrapper::InfomapWrapper(std::string const &)\n"
-    "    infomap::InfomapWrapper::InfomapWrapper(std::string const &,infomap::Network &)\n");
-  return 0;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapWrapper_getInitialPartitionLayerIds(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapWrapper *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  std::vector< unsigned int,std::allocator< unsigned int > > result;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getInitialPartitionLayerIds" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
-  {
-    try {
-      result = ((infomap::InfomapWrapper const *)arg1)->getInitialPartitionLayerIds();
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = swig::from(static_cast< std::vector< unsigned int,std::allocator< unsigned int > > >(result));
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapWrapper_getInitialPartitionNodeIds(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapWrapper *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  std::vector< unsigned int,std::allocator< unsigned int > > result;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getInitialPartitionNodeIds" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
-  {
-    try {
-      result = ((infomap::InfomapWrapper const *)arg1)->getInitialPartitionNodeIds();
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = swig::from(static_cast< std::vector< unsigned int,std::allocator< unsigned int > > >(result));
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapWrapper_getInitialPartitionModuleIds(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapWrapper *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  std::vector< unsigned int,std::allocator< unsigned int > > result;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getInitialPartitionModuleIds" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
-  {
-    try {
-      result = ((infomap::InfomapWrapper const *)arg1)->getInitialPartitionModuleIds();
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = swig::from(static_cast< std::vector< unsigned int,std::allocator< unsigned int > > >(result));
-  return resultobj;
-fail:
   return NULL;
 }
 
@@ -11642,7 +11531,7 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_InfomapWrapper_flowModelIsSet(PyObject *self, PyObject *args) {
+SWIGINTERN PyObject *_wrap_InfomapWrapper_haveNetworkOfRun(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::InfomapWrapper *arg1 = 0 ;
   void *argp1 = 0 ;
@@ -11655,57 +11544,12 @@ SWIGINTERN PyObject *_wrap_InfomapWrapper_flowModelIsSet(PyObject *self, PyObjec
   swig_obj[0] = args;
   res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
   if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_flowModelIsSet" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_haveNetworkOfRun" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
   }
   arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
   {
     try {
-      result = (bool)infomap_InfomapWrapper_flowModelIsSet(arg1);
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_From_bool(static_cast< bool >(result));
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapWrapper_haveLinksThatAreLeftOutBy(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapWrapper *arg1 = 0 ;
-  double arg2 ;
-  bool arg3 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  double val2 ;
-  int ecode2 = 0 ;
-  bool val3 ;
-  int ecode3 = 0 ;
-  PyObject *swig_obj[3] ;
-  bool result;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "InfomapWrapper_haveLinksThatAreLeftOutBy", 3, 3, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_haveLinksThatAreLeftOutBy" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
-  ecode2 = SWIG_AsVal_double(swig_obj[1], &val2);
-  if (!SWIG_IsOK(ecode2)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfomapWrapper_haveLinksThatAreLeftOutBy" "', argument " "2"" of type '" "double""'");
-  } 
-  arg2 = static_cast< double >(val2);
-  ecode3 = SWIG_AsVal_bool(swig_obj[2], &val3);
-  if (!SWIG_IsOK(ecode3)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode3), "in method '" "InfomapWrapper_haveLinksThatAreLeftOutBy" "', argument " "3"" of type '" "bool""'");
-  } 
-  arg3 = static_cast< bool >(val3);
-  {
-    try {
-      result = (bool)infomap_InfomapWrapper_haveLinksThatAreLeftOutBy(arg1,arg2,arg3);
+      result = (bool)infomap_InfomapWrapper_haveNetworkOfRun(arg1);
     } catch (const std::exception& e) {
       SWIG_exception(SWIG_RuntimeError, e.what());
     }
@@ -11887,6 +11731,8 @@ static PyMethodDef SwigMethods[] = {
 	 { "Network_numLinks", _wrap_Network_numLinks, METH_O, NULL},
 	 { "Network_bipartiteStartId", _wrap_Network_bipartiteStartId, METH_O, NULL},
 	 { "new_Network", _wrap_new_Network, METH_O, NULL},
+	 { "Network_haveLinksThatAreLeftOutBy", _wrap_Network_haveLinksThatAreLeftOutBy, METH_VARARGS, NULL},
+	 { "Network_flowModelIsSet", _wrap_Network_flowModelIsSet, METH_O, NULL},
 	 { "Network_readInputData", _wrap_Network_readInputData, METH_VARARGS, NULL},
 	 { "Network_addMetaData", _wrap_Network_addMetaData, METH_VARARGS, NULL},
 	 { "Network_setBipartiteStartId", _wrap_Network_setBipartiteStartId, METH_VARARGS, NULL},
@@ -11902,6 +11748,7 @@ static PyMethodDef SwigMethods[] = {
 	 { "Network_addMultilayerLinks", _wrap_Network_addMultilayerLinks, METH_VARARGS, NULL},
 	 { "Network_addMultilayerIntraLinks", _wrap_Network_addMultilayerIntraLinks, METH_VARARGS, NULL},
 	 { "Network_addMultilayerInterLinks", _wrap_Network_addMultilayerInterLinks, METH_VARARGS, NULL},
+	 { "Network_addMultilayerNodes", _wrap_Network_addMultilayerNodes, METH_VARARGS, NULL},
 	 { "Network_addLinksFromNumpy2D", _wrap_Network_addLinksFromNumpy2D, METH_VARARGS, NULL},
 	 { "Network_addMultilayerLinksFromNumpy2D", _wrap_Network_addMultilayerLinksFromNumpy2D, METH_VARARGS, NULL},
 	 { "Network_addMultilayerIntraLinksFromNumpy2D", _wrap_Network_addMultilayerIntraLinksFromNumpy2D, METH_VARARGS, NULL},
@@ -12002,9 +11849,6 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfomapWrapper_writeStateNetwork", _wrap_InfomapWrapper_writeStateNetwork, METH_VARARGS, NULL},
 	 { "InfomapWrapper_writePajekNetwork", _wrap_InfomapWrapper_writePajekNetwork, METH_VARARGS, NULL},
 	 { "new_InfomapWrapper", _wrap_new_InfomapWrapper, METH_VARARGS, NULL},
-	 { "InfomapWrapper_getInitialPartitionLayerIds", _wrap_InfomapWrapper_getInitialPartitionLayerIds, METH_O, NULL},
-	 { "InfomapWrapper_getInitialPartitionNodeIds", _wrap_InfomapWrapper_getInitialPartitionNodeIds, METH_O, NULL},
-	 { "InfomapWrapper_getInitialPartitionModuleIds", _wrap_InfomapWrapper_getInitialPartitionModuleIds, METH_O, NULL},
 	 { "InfomapWrapper_haveModules", _wrap_InfomapWrapper_haveModules, METH_O, NULL},
 	 { "InfomapWrapper_getMetaCodelength", _wrap_InfomapWrapper_getMetaCodelength, METH_VARARGS, NULL},
 	 { "InfomapWrapper_getEffectiveNumModules", _wrap_InfomapWrapper_getEffectiveNumModules, METH_VARARGS, NULL},
@@ -12020,8 +11864,7 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfomapWrapper_haveStateInput", _wrap_InfomapWrapper_haveStateInput, METH_O, NULL},
 	 { "InfomapWrapper_haveMultilayerInput", _wrap_InfomapWrapper_haveMultilayerInput, METH_O, NULL},
 	 { "InfomapWrapper_isMultilayerNetwork", _wrap_InfomapWrapper_isMultilayerNetwork, METH_O, NULL},
-	 { "InfomapWrapper_flowModelIsSet", _wrap_InfomapWrapper_flowModelIsSet, METH_O, NULL},
-	 { "InfomapWrapper_haveLinksThatAreLeftOutBy", _wrap_InfomapWrapper_haveLinksThatAreLeftOutBy, METH_VARARGS, NULL},
+	 { "InfomapWrapper_haveNetworkOfRun", _wrap_InfomapWrapper_haveNetworkOfRun, METH_O, NULL},
 	 { "InfomapWrapper__setClusterDataIsHard", _wrap_InfomapWrapper__setClusterDataIsHard, METH_VARARGS, NULL},
 	 { "InfomapWrapper_nodeColumns", _wrap_InfomapWrapper_nodeColumns, METH_VARARGS, NULL},
 	 { "InfomapWrapper_linkColumns", _wrap_InfomapWrapper_linkColumns, METH_VARARGS, NULL},

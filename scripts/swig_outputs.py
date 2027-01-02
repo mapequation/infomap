@@ -59,20 +59,21 @@ def _swig_command(language: str) -> str:
 def main(
     language: str,
     wrapper: str,
+    wrapper_out: str,
+    cpp_out: str,
     patch_wrapper: Callable[[str], str] = _unchanged,
     patch_cpp: Callable[[str], str] = _unchanged,
 ) -> int:
     """Run the command line of one language's script.
 
-    `wrapper` is the name SWIG gives the file it writes in that language. The
-    patches are applied to SWIG's output before it is written or compared.
+    `wrapper` is the name SWIG gives the file it writes in that language, and
+    `wrapper_out` and `cpp_out` are where the repository keeps its output. The patches
+    are applied before the output is written or compared.
     """
     option = language.lower()
     make_target = f"make build-{option}-swig"
 
     parser = argparse.ArgumentParser()
-    parser.add_argument(f"--{option}-out", required=True, type=Path, dest="wrapper_out")
-    parser.add_argument("--cpp-out", required=True, type=Path)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
 
@@ -81,10 +82,10 @@ def main(
         command = [_swig_command(language), "-c++", f"-{option}", "-outdir", temp]
         subprocess.run([*command, "-o", str(cpp), str(INTERFACE_FILE)], check=True)
         generated = {
-            args.wrapper_out: patch_wrapper(
+            Path(wrapper_out): patch_wrapper(
                 (Path(temp) / wrapper).read_text(encoding="utf-8")
             ),
-            args.cpp_out: patch_cpp(cpp.read_text(encoding="utf-8")),
+            Path(cpp_out): patch_cpp(cpp.read_text(encoding="utf-8")),
         }
 
     if not args.check:

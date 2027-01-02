@@ -10,11 +10,12 @@
 #ifndef STACKSCORER_H_
 #define STACKSCORER_H_
 
-#include "../../core/ColumnarStack.h"
+#include "../../core/columnar/ColumnarStack.h"
 #include "../../core/IdVector.h"
-#include "../../objective/StackCodelength.h"
+#include "../../objective/columnar/StackCodelength.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace infomap {

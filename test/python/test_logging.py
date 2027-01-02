@@ -20,6 +20,7 @@ import warnings
 
 import pytest
 from infomap import Infomap, Options, disable_log, enable_log, run
+from infomap._bindings import Network as EngineNetwork
 from infomap._logging import _sync_engine_routing
 
 # These tests drive the engine log -> Python logging routing, deliberately
@@ -210,18 +211,17 @@ def test_read_file_routes_through_logging(infomap_log_handler, capfd, test_paths
     assert _engine_stdout(capfd) == ""
 
 
-def test_instance_constructed_before_logging_config_warns(infomap_log_handler):
+def test_logging_configured_after_construction_is_respected(infomap_log_handler):
     logger = logging.getLogger("infomap")
     logger.removeHandler(infomap_log_handler)
-    im = Infomap()  # constructed silent: no handlers at this point
+    im = Infomap()  # no handlers at this point
     im.add_link(1, 2)
-    logger.addHandler(infomap_log_handler)
-
-    with pytest.warns(UserWarning, match="before logging was configured"):
-        im.run()
-
-    # The engine baked --silent in at construction, so no records exist.
+    im.run()
     assert infomap_log_handler.records == []
+
+    logger.addHandler(infomap_log_handler)
+    im.run()
+    assert infomap_log_handler.records
 
 
 def test_disable_log_restores_user_propagate_choice():
@@ -242,23 +242,6 @@ def test_disable_log_restores_user_propagate_choice():
     finally:
         disable_log()
         logger.propagate = original
-
-
-def test_stale_silent_advisory_warns_at_most_once(infomap_log_handler):
-    logger = logging.getLogger("infomap")
-    logger.removeHandler(infomap_log_handler)
-    im = Infomap()  # constructed silent before logging was configured
-    im.add_link(1, 2)
-    logger.addHandler(infomap_log_handler)
-
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        im.run()
-        im.run()
-        im.run()
-
-    stale = [r for r in records if "before logging was configured" in str(r.message)]
-    assert len(stale) == 1
 
 
 def test_enable_log_is_a_one_line_opt_in(capfd):
@@ -289,18 +272,12 @@ def test_enable_log_is_a_one_line_opt_in(capfd):
     assert _engine_stdout(capfd) == ""
 
 
-def test_network_run_under_routing_warns(infomap_log_handler):
-    # A Network's engine is constructed --silent for its whole lifetime and
-    # that cannot be undone per run, so a routed run (handlers on the "infomap"
-    # logger, e.g. after enable_log()) emits no records. It warns instead of
-    # going silently dark -- the bundled datasets are Networks, so this also
-    # covers infomap.run(dataset) under enable_log().
+def test_network_run_under_routing_emits_records(infomap_log_handler):
     from infomap import Network
 
     net = Network().add_link(1, 2).add_link(2, 3).add_link(1, 3)
-    with pytest.warns(UserWarning, match="emits no log records"):
-        net.run(options={"num_trials": 1, "seed": 1})
-    assert infomap_log_handler.records == []
+    net.run(options={"num_trials": 1, "seed": 1})
+    assert infomap_log_handler.records
 
 
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
@@ -391,11 +368,11 @@ class TestRejectedArgumentStaysQuiet:
         # The parser accepts --no-silent and lets the last occurrence win, so the
         # pre-parse read has to do the same or the two disagree.
         with pytest.raises(Exception, match="Unrecognized option"):
-            Infomap(args="--silent --no-silent --bogus-flag", silent=False)
+            EngineNetwork("--silent --no-silent --bogus-flag")
         assert "Infomap version" in _engine_stdout(capfd)
 
         with pytest.raises(Exception, match="Unrecognized option"):
-            Infomap(args="--no-silent --silent --bogus-flag", silent=False)
+            EngineNetwork("--no-silent --silent --bogus-flag")
         assert _engine_stdout(capfd) == ""
 
     def test_a_value_that_looks_like_the_flag_is_a_known_limitation(self, capfd):
@@ -405,7 +382,7 @@ class TestRejectedArgumentStaysQuiet:
         # the documented behaviour rather than left to be discovered -- the whole
         # cost is a missing banner in a run whose out-name is literally "--silent".
         with pytest.raises(Exception, match="Unrecognized option"):
-            Infomap(args="--out-name --silent --bogus-flag", silent=False)
+            EngineNetwork("--out-name --silent --bogus-flag")
         assert _engine_stdout(capfd) == ""
 
     def test_a_previous_silent_run_does_not_mute_a_later_rejection(self, capfd):

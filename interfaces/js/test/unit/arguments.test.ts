@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import parameters from "../../generated/parameters.json";
 import argumentsToString from "../../src/arguments";
 import { splitArguments } from "../../src/split-arguments";
 
@@ -30,6 +31,17 @@ describe("argumentsToString", () => {
         version: true,
       }),
     ).toBe(" -vvv -FF --version");
+  });
+
+  test("writes each option with the name the engine has for it", () => {
+    for (const { long, required, incremental } of parameters) {
+      if (incremental) continue;
+      const name = long.slice(2).replace(/-(.)/g, (_, c) => c.toUpperCase());
+      const args = { [name]: required ? "1" : true };
+      expect(argumentsToString(args)).toBe(
+        required ? ` ${long} 1` : ` ${long}`,
+      );
+    }
   });
 
   describe("refuses options that do not exist", () => {

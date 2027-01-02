@@ -15,30 +15,18 @@ kernelspec:
 ```{admonition} At a glance
 :class: tip
 
-The {class}`infomap.Infomap` class is the stateful entry point: build a network
-with the `add_*` verbs, then call `run()` for an immutable
-{class}`~infomap.Result`. In new code, prefer {func}`infomap.run` for one-shot
-use and {class}`~infomap.Network` for incremental construction. Existing
-`Infomap` code keeps working essentially unchanged (see
-[Removed accessors](#removed-accessors) for the few exceptions).
+The {class}`infomap.Infomap` class builds a network with the `add_*` methods, and
+its `run()` returns a {class}`~infomap.Result`. In new code, prefer
+{func}`infomap.run`, and {class}`~infomap.Network` to build a network step by
+step. Existing `Infomap` code keeps working, with a few
+[removed accessors](#removed-accessors).
 ```
 
 ## When to use it
 
-The functional {func}`infomap.run` and the {class}`~infomap.Network` builder
-cover most needs. Reach for the stateful {class}`~infomap.Infomap` class when you
-want to keep one configured object around and run it repeatedly. Also reach for
-it when you maintain code written against the original API. Internally it
-composes a `Network` and an `Options` over the same engine boundary. Its
-building verbs and its results are thus identical to the functional path.
-
-{func}`infomap.run` is the canonical entry point. It accepts any input --
-including a prebuilt {class}`~infomap.Network` or a stateful
-{class}`~infomap.Infomap` instance. This makes `net.run(**kw)` and
-`im.run(**kw)` thin conveniences equivalent to `infomap.run(net, **kw)` /
-`infomap.run(im, **kw)`. All three take the same keywords (the five common-tier
-options directly, everything else via `options=`) and return the same
-{class}`~infomap.Result`.
+Use it when you want one configured object that you run repeatedly, or when you
+maintain code written against the original API. It has the same `add_*` methods as
+{class}`~infomap.Network` and gives the same results as {func}`infomap.run`.
 
 ```{code-cell} python
 from infomap import Infomap
@@ -53,20 +41,17 @@ print(result.codelength)
 print(result.modules())
 ```
 
-`im.run()` returns the same {class}`~infomap.Result` the functional API returns.
-The on-instance result accessors (`im.get_modules()`, `im.codelength`,
-`im.nodes`) still work and read from that result, but they are **deprecated
-and leave in 3.0**. Read the equivalently named members off the returned
-{class}`~infomap.Result` instead. Mind the shape shift: `im.modules` is a
-property, while `result.modules()` is a method. These accessors emit a
-`DeprecationWarning`, which Python shows by default when the code that reads
-them runs as a script (`__main__`, per PEP 565) and which any `-W` setting or
-warning-escalating tool surfaces everywhere else. The migration table below
-maps each one across.
+The `add_*` methods return the instance, so calls can be chained:
+`Infomap().add_link(0, 1).add_link(1, 2)`. An option given to `run()` replaces the
+one given to `Infomap()`, for that run only
+(see {doc}`/working-with-infomap/running-and-options`).
+
+The result accessors on the instance (`im.get_modules()`, `im.codelength`,
+`im.nodes`) still work, but they are **deprecated and leave in 3.0**. Read them off
+the {class}`~infomap.Result` instead. Note that `im.modules` is a property, while
+`result.modules()` is a method.
 
 ## Migrating to the functional API
-
-Each stateful pattern has a direct functional or `Network` equivalent:
 
 | Task | Stateful `Infomap` | Functional / `Network` |
 |---|---|---|
@@ -82,32 +67,21 @@ Each stateful pattern has a direct functional or `Network` equivalent:
 | Scalar metrics | `im.codelength`, `im.num_top_modules` | `result.codelength`, `result.num_top_modules` |
 | Graph-file export | `infomap.io.export.write_graphml(graph, im, path)` | `nx.write_graphml(result.to_networkx(), path)` |
 
-The migration has two consistent shifts. You build a network with a
-{class}`~infomap.Network` (or a direct {func}`infomap.run` call) rather than on
-the stateful instance. You read results through the immutable
-{class}`~infomap.Result`
-(see {doc}`/working-with-infomap/results-and-iteration`).
-
 ## Migrating deprecated keyword arguments
 
-Advanced engine keywords still work on `Infomap()` and `infomap.run()` in 2.x,
-but they are deprecated and leave those signatures in 3.0. Passing one directly
-emits a `DeprecationWarning`, visible by default in `__main__` (PEP 565). Each
-falls into one of three groups, with a recommended replacement:
+`Infomap()` and `im.run()` still take every engine option as a keyword in 2.x. All
+but `seed`, `num_trials`, `two_level`, `directed`, and `markov_time` are deprecated
+there and leave in 3.0. ({func}`infomap.run` and {meth}`Network.run` forward any
+option to {class}`~infomap.Options`, and that stays.)
 
 | Deprecated keyword | Where it moves |
 |---|---|
-| Advanced tuning options -- `regularized`, `core_loop_limit`, `flow_model`, and the like | carry them on the {class}`~infomap.Options` object: `run(g, options=Options(regularized=True))` |
+| Advanced tuning options -- `regularized`, `core_loop_limit`, `flow_model`, and the like | carry them on the {class}`~infomap.Options` object: `im.run(options=Options(regularized=True))` |
 | Output-artifact options -- `no_file_output`, `tree`, `clu`, `out_name` | write from the {class}`~infomap.Result` instead: `result.write_tree(path)`, `result.write_clu(path)`, or `network.write_pajek(path)` |
 | Console options -- `silent`, `verbosity_level` | use logging: `infomap.enable_log()` for the engine log, and `infomap.enable_log(logging.DEBUG)` to raise its verbosity |
 
-The `options` carrier accepts an {class}`~infomap.Options` instance or a plain
-mapping. It works the same on `Infomap()`, {meth}`Infomap.run`,
-{meth}`Network.run`, and {func}`infomap.run` — for example
-`im.run(options=Options(regularized=True))` gives the stateful builder the same
-carrier. A bare keyword set to a non-default value overrides it. The common
-options (`seed`, `num_trials`, `two_level`, `directed`, `markov_time`) stay on
-every signature and are never deprecated.
+{doc}`/api/deprecations` has the full policy, and says when Python shows the
+warnings.
 
 ## Removed accessors
 
@@ -126,7 +100,5 @@ The redesign dropped a few camelCase passthroughs. Their replacements:
 
 ## See also
 
-- {doc}`/quickstart` leads with the functional API.
-- {doc}`/api/infomap` is the full reference for the stateful class.
-- {doc}`/api/index` covers {func}`infomap.run`, {class}`infomap.Network`,
-  {class}`infomap.Result`, and {class}`infomap.Options`.
+- {doc}`/quickstart` shows the functional API.
+- {doc}`/api/infomap` is the reference for the class.

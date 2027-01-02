@@ -8,15 +8,19 @@
  ******************************************************************************/
 
 #include "MetaMapEquation.h"
+#include "../config/Config.h"
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
 #include "../network/StateNetwork.h"
 #include "../utils/InfomapError.h"
 #include "../utils/Log.h"
+#include "../utils/convert.h"
+#include "../utils/infomath.h"
 
 #include <iterator>
 #include <memory>
 #include <numeric>
+#include <stdexcept>
 #include <vector>
 
 namespace infomap {

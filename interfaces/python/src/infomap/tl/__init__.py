@@ -235,9 +235,8 @@ def infomap(
     im = Infomap(args=args, **infomap_options)
     # Cells are added by position, not by obs name: AnnData allows duplicate
     # obs names (for example after concatenation), and the labels are written
-    # back by position anyway. Use the internal impl rather than the
-    # deprecated public add_scipy_sparse_matrix accessor.
-    im._add_scipy_sparse_matrix_impl(
+    # back by position anyway.
+    im.add_scipy_sparse_matrix(
         matrix,
         directed=directed,
         weighted=use_weights,

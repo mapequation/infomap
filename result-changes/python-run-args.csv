@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,"Python: args of a run that set the flow model of a directed graph, matrix or edge index, or the flow model or relax rate of a network from hyperedges",,codelength partition flow,"The value in args was replaced by the one that the input stands for, such as directed. infomap.run(graph, args=...) was right, as were options and keywords.",1820,1850

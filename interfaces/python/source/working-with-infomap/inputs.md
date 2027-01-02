@@ -21,17 +21,12 @@ non-default loading, build it explicitly with a {class}`~infomap.Network`.
 
 ## Run from the format you already have
 
-Your network can be a NetworkX graph from a scraping step, a SciPy sparse
-adjacency matrix from a machine-learning pipeline, or a DataFrame from a SQL
-query. {func}`infomap.run` dispatches on the type of its argument, builds the
-same internal flow network whatever the source, and returns an immutable
-{class}`~infomap.Result`. The partition from a NetworkX graph is therefore
-numerically identical to the partition from a SciPy matrix built on the same
-edges.
+{func}`infomap.run` looks at the type of its argument and builds the same network
+whatever the source, so the same edges give the same partition from a NetworkX
+graph as from a SciPy matrix.
 
-When you need to control *how* a graph is read, a different edge-weight
-attribute or explicit directedness, build the network first with a
-{class}`~infomap.Network` and run that.
+To control *how* a graph is read, such as which edge attribute is the weight, build a
+{class}`~infomap.Network` first and run that.
 
 ## Input routes at a glance
 
@@ -53,15 +48,11 @@ the input is read* — ``weight``, ``edge_weights``, ``weighted`` — belong to 
 a pointer to the right constructor rather than silently building a different
 network.
 
-``directed`` is the exception that carries two meanings. On {func}`infomap.run`
-and {class}`~infomap.Options` it selects the engine's *directed flow model* and
-works for a graph, file, or link input (``infomap.run(g, directed=True)``). On
-the SciPy and edge-index adapters it instead names the *edge orientation* used
-to read the matrix, so there it belongs on
-``Network.from_scipy_sparse_matrix`` / ``Network.from_edge_index``. Passing
-``directed=`` to ``infomap.run(A, …)`` for those two inputs raises, to keep the
-two senses from colliding. NetworkX and igraph read edge orientation from the
-graph object itself.
+``directed`` has two meanings. For a graph, a file, or links,
+``infomap.run(g, directed=True)`` selects the *directed flow model*. For a SciPy
+matrix or an edge index it says how to read the *orientation of the edges*, and
+belongs on ``Network.from_scipy_sparse_matrix`` / ``Network.from_edge_index``. With
+those two inputs ``infomap.run(A, directed=…)`` raises.
 
 Two one-shot helpers return native types instead of a
 {class}`~infomap.Result`: {func}`infomap.find_communities` (a NetworkX-style
@@ -70,10 +61,8 @@ Two one-shot helpers return native types instead of a
 ``num_trials``) and, like {func}`infomap.run`, default to ``num_trials=1`` —
 raise it for research runs. Pass ``trials`` or ``num_trials``, not both.
 
-The ``from_*`` constructors deliberately name their input-reading arguments in
-each library's own idiom rather than forcing one spelling across sources.
-Their ``directed`` defaults follow each source's own convention. The weight
-argument and directedness therefore differ by source:
+The weight argument and the default direction follow the conventions of each
+library:
 
 | Source | Weight argument | Directedness |
 | --- | --- | --- |
@@ -256,22 +245,17 @@ result = infomap.run(
 print(f"pandas route: {result.num_top_modules} modules, {result.codelength:.4f} bits/step")
 ```
 
-Source and target columns must hold integers. Convert string labels to integer
-codes first (``pandas.factorize``) and keep the ``uniques`` array it returns as
-your reverse mapping. This route registers no node names, so the result
-DataFrame's ``"name"`` column cannot recover the labels.
+The nodes can be integers or strings. Strings are names: read the assignment with
+``result.modules(labels=True)``. {meth}`Network.add_links
+<infomap.Network.add_links>` takes integers only.
 
 ```{admonition} Edge index vs link rows
 :class: note
 A two-row *integer* array is read as a ``(2, E)`` edge index (the PyG / GNN
-convention). Following that convention, it defaults to a **directed** flow
-model and emits a `UserWarning` saying so, because the same edges as a list
-of pairs run undirected. If your edge index lists an undirected graph, pass
-``directed=False`` to `Network.from_edge_index`; pass ``directed=True`` to
-keep the directed reading without the warning. Rows of ``(source, target, weight)`` have a
-float column and are read as weighted links. For an explicit edge index with
-its own options, use
-`Network.from_edge_index(edge_index, edge_weight=..., directed=...)`.
+convention), and not as two links. It defaults to a **directed** flow model, with a
+`UserWarning`, because the same edges as a list of pairs run undirected. Pass
+``directed=`` to `Network.from_edge_index` to choose. Rows of
+``(source, target, weight)`` have a float column and are read as weighted links.
 ```
 
 ## Network files
@@ -394,10 +378,8 @@ what the parser accepts.
 
 ## Building incrementally with Network
 
-When you assemble a network programmatically, read a custom file format, or wire
-up a handful of edges, use {class}`~infomap.Network` directly. Its ``add_*``
-verbs return the network, so calls chain, and {func}`infomap.run` takes the
-built network:
+To add nodes and links yourself, use a {class}`~infomap.Network`. Its ``add_*``
+methods return the network, so calls can be chained:
 
 ```{code-cell} python
 from infomap import Network, run
@@ -445,58 +427,14 @@ for route, res in runs.items():
 To draw the partition or write it to disk, see
 {doc}`visualizing-and-exporting`.
 
-## Pitfalls
-
-- **Read-time options belong on the constructor, not the run.** `weight`,
-  `edge_weights`, and `weighted` live on the `Network.from_*` constructors;
-  {func}`infomap.run` raises if you pass one, naming the constructor to use.
-  `directed` is split: on `infomap.run` / `Options` it is the engine's directed
-  *flow model* (`infomap.run(g, directed=True)` is fine). But for a SciPy matrix
-  or edge index it is the adapter's *edge orientation* and lives on
-  `Network.from_scipy_sparse_matrix` / `Network.from_edge_index`. With those
-  two inputs, `run` raises if you pass `directed=`.
-- **SciPy and edge-index routes default to different directedness.** Infomap
-  reads a SciPy sparse matrix as *undirected* unless you pass `directed=True`.
-  A `(2, E)` integer edge index follows the PyG convention, so Infomap reads
-  it as *directed*, and warns until you pass `directed=` to
-  `Network.from_edge_index` (or set a flow model). NetworkX and igraph instead
-  take directedness from the graph object. Spell the option out when it matters.
-- **A two-row integer array is an edge index, not two links.** Rows of
-  `(source, target, weight)` need a float weight column to be read as links.
-  Infomap interprets a bare 2×E integer array as a `(2, E)` edge index (and
-  so as directed). If that is not what you meant, use
-  `Network.from_edge_index(..., directed=False)`.
-- **The raw edge-list route registers no node names.** Running a NumPy array or
-  tuples directly stores no labels, so the result's `"name"` column cannot
-  recover string ids. Convert labels with `pandas.factorize` first and keep the
-  `uniques` array as your reverse mapping, or build a {class}`~infomap.Network`
-  (whose {attr}`~infomap.Network.node_id_to_label` records the mapping). Source
-  and target columns must hold integers.
-
 ## API pointers
 
-- {func}`infomap.run` dispatches on the input type and returns an immutable
-  {class}`~infomap.Result`.
-- {class}`infomap.Network` builds a network explicitly. Its constructors
-  {meth}`~infomap.Network.from_networkx`, {meth}`~infomap.Network.from_igraph`,
-  {meth}`~infomap.Network.from_scipy_sparse_matrix`,
-  {meth}`~infomap.Network.from_edge_index`,
-  {meth}`~infomap.Network.from_hyperedges`, and
-  {meth}`~infomap.Network.from_file` take the adapter options that
-  {func}`infomap.run` does not.
-- {meth}`infomap.Network.add_node`, {meth}`infomap.Network.add_link`, and
-  {meth}`infomap.Network.add_links` build a network incrementally.
-- {func}`infomap.find_communities` and {func}`infomap.find_igraph_communities`
-  are one-shot helpers returning a NetworkX ``list[set]`` and an
-  ``igraph.VertexClustering`` respectively.
-- {meth}`infomap.Result.modules` returns `{node_id: module_id}`;
-  {meth}`infomap.Result.to_dataframe` returns node id, module id, flow, path,
-  and name as a DataFrame.
+{func}`infomap.run`, {class}`infomap.Network`, {func}`infomap.find_communities`,
+{func}`infomap.find_igraph_communities`, {attr}`infomap.Result.labels`, and
+{mod}`infomap.datasets`.
 
 ## Going deeper
 
-- **Full API reference**: {doc}`/api/index` gives complete signatures for every
-  entry point above.
 - **Richer network representations**: {doc}`/flow-models/index` covers data with
   memory, layers, or explicit state nodes.
 - The survey (§4) treats flow modelling in depth, including undirected versus

@@ -1,7 +1,6 @@
 #include "vendor/doctest.h"
 
 #include "network/CsrLinks.h"
-#include "network/StateNetwork.h"
 #include "network/Network.h"
 
 #include <map>

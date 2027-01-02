@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "FlowChecks.h"
+#include "../core/FlowData.h"
 #include "../core/InfoNode.h"
 #include "../core/LeafIds.h"
 #include "../config/Config.h"

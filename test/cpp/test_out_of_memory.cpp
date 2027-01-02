@@ -5,6 +5,7 @@
 
 #include "vendor/doctest.h"
 
+#include "Infomap.h"
 #include "TestUtils.h"
 #include "core/ObjectPool.h"
 #include "flow/FlowCalculator.h"

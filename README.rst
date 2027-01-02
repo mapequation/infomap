@@ -46,22 +46,10 @@ Install from `PyPI`_:
 
     pip install infomap
 
-Install optional integrations for common Python graph and analysis workflows:
-
-.. code-block:: bash
-
-    pip install "infomap[networkx]"
-    pip install "infomap[igraph]"
-    pip install "infomap[pandas]"
-
-Upgrades use the usual ``pip`` flow:
-
-.. code-block:: bash
-
-    pip install --upgrade infomap
-
-The package also installs the ``infomap`` CLI entry point.
-The guide and the API reference live in the `Infomap Python documentation`_.
+Extras such as ``infomap[networkx]``, ``infomap[igraph]`` and
+``infomap[pandas]`` install the libraries that the integrations work with. The
+package also installs the ``infomap`` command. See `Installation`_ for all
+extras, conda, and the command line.
 
 Quick start with Python:
 
@@ -77,15 +65,12 @@ Quick start with Python:
     print(result.modules())  # {node_id: module_id}
 
 ``infomap.run`` accepts a NetworkX or igraph graph, a SciPy sparse matrix, a
-``(2, E)`` edge index, a network file path, or an iterable of links. It returns
-an immutable ``Result``. If you only need the communities in the graph's own
-node labels, use ``infomap.find_communities(graph, seed=123, num_trials=20)``,
-which returns a NetworkX-style ``list`` of ``set``\ s of node labels. Its igraph
-counterpart ``infomap.find_igraph_communities`` returns an
-``igraph.VertexClustering``.
+``(2, E)`` edge index, a network file path, or an iterable of links, and returns
+a ``Result``. If you only need the communities, ``infomap.find_communities``
+returns a NetworkX-style ``list`` of ``set``\ s of node labels, and
+``infomap.find_igraph_communities`` an ``igraph.VertexClustering``.
 
-For incremental construction -- adding nodes and links one at a time -- build a
-``Network`` and run it, reading results off the returned ``Result``:
+To add nodes and links one at a time, build a ``Network`` and run it:
 
 .. code-block:: python
 
@@ -99,23 +84,18 @@ For incremental construction -- adding nodes and links one at a time -- build a
     print(result.num_top_modules, result.codelength)
     print(result.to_dataframe(columns=["node_id", "module_id", "flow"], index="node_id"))
 
-The stateful ``Infomap`` class works the same way
-(``im = Infomap(...); im.add_link(...); result = im.run()``). Use it to keep
-one configured engine and run it repeatedly, or to maintain code written
-against the original API.
-
 For Jupyter, start with the
 `quickstart notebook <https://github.com/mapequation/infomap/blob/master/examples/notebooks/quickstart.ipynb>`_.
-It shows the Infomap result summary, dataframe inspection, a copyable static
-network partition helper, and export paths for further analysis.
+The `Infomap Python documentation`_ has the guide and the API reference.
 
 .. _PyPI: https://pypi.org/project/infomap/
 .. _`Infomap Python documentation`: https://mapequation.org/infomap-python-docs/
+.. _Installation: https://mapequation.org/infomap-python-docs/installation.html
 
 R package
 ^^^^^^^^^
 
-Pre-built binaries are published on `r-universe`_; this is the recommended path:
+Install the pre-built package from `r-universe`_:
 
 .. code-block:: r
 
@@ -138,38 +118,23 @@ Quick start with R:
     print(im$num_top_modules)
     print(im$codelength)
 
-See ``?Infomap`` for the user-facing constructor plus the ``InfomapClass``
-method and active-binding reference. The R-specific source README lives at
-`interfaces/R/infomap/README.md`_.
+See ``?Infomap`` and ``?InfomapClass`` for the reference, and the
+`README of the R package`_ for igraph, multilayer networks, and installing from
+source.
 
 .. _r-universe: https://mapequation.r-universe.dev
-.. _`interfaces/R/infomap/README.md`: https://github.com/mapequation/infomap/blob/master/interfaces/R/infomap/README.md
+.. _`README of the R package`: https://github.com/mapequation/infomap/blob/master/interfaces/R/infomap/README.md
 
 Homebrew CLI
 ^^^^^^^^^^^^
 
-If you want the native CLI without the Python package, install the tap and
-formula with:
-
-.. code-block:: bash
-
-    brew tap mapequation/infomap
-    brew install infomap
-
-Or install directly in one command:
+For the native CLI without the Python package:
 
 .. code-block:: bash
 
     brew install mapequation/infomap/infomap
 
-Upgrade the CLI with the normal Homebrew flow:
-
-.. code-block:: bash
-
-    brew upgrade infomap
-
-The Homebrew formula installs Bash and Zsh completion files into Homebrew's
-standard completion directories.
+The formula also installs the completion files for Bash and Zsh.
 
 JavaScript package
 ^^^^^^^^^^^^^^^^^^
@@ -193,8 +158,7 @@ Quick start in Node.js with the ``@mapequation/infomap/node`` entry point:
     console.log(result.json.codelength);
     console.log(result.tree);
 
-Installing the package also provides an ``infomap`` command that behaves like
-the native binary:
+The ``infomap`` command takes the same arguments as the native binary:
 
 .. code-block:: bash
 
@@ -233,105 +197,52 @@ Start the notebook image with:
         ghcr.io/mapequation/infomap:notebook \
         start.sh jupyter lab
 
-The notebook image includes the survey companion notebooks from
-``examples/notebooks`` and opens in that workspace by default. To keep local
-copies or outputs, mount a host directory as a separate workspace path:
-
-.. code-block:: bash
-
-    docker run --rm \
-        -v "$(pwd)":/home/jovyan/work/local \
-        -p 8888:8888 \
-        ghcr.io/mapequation/infomap:notebook \
-        start.sh jupyter lab
-
-CI also smoke-tests the Dockerfiles in this repository, and you can build
-them locally:
-
-.. code-block:: bash
-
-    docker build -f docker/infomap.Dockerfile -t infomap:local .
-    docker build -f docker/notebook.Dockerfile -t infomap:notebook-local .
-
-Or use the local Compose file:
-
-.. code-block:: bash
-
-    docker compose run --rm infomap
+It opens in a workspace with the notebooks from ``examples/notebooks``. To keep
+your own files, mount a directory as well, for example with
+``-v "$(pwd)":/home/jovyan/work/local``.
 
 .. _GHCR: https://github.com/mapequation/infomap/pkgs/container/infomap
 
 Build from source
 -----------------
 
-Building locally requires a working ``gcc`` or ``clang`` toolchain.
+You need ``gcc`` or ``clang``, and Python 3 for the build scripts:
 
 .. code-block:: bash
 
-    git clone git@github.com:mapequation/infomap.git
+    git clone https://github.com/mapequation/infomap.git
     cd infomap
     make build-native
-
-On macOS, the default OpenMP-enabled build can require Homebrew ``libomp``.
-If OpenMP is unavailable, use:
-
-.. code-block:: bash
-
-    make build-native OPENMP=0
-
-This creates the ``Infomap`` binary in the repository root.
-Show the available CLI options with:
-
-.. code-block:: bash
-
     ./Infomap --help
 
-Install shell completion scripts manually with:
+On macOS, OpenMP comes from Homebrew (``brew install libomp``). To build without
+it, use ``make build-native OPENMP=0``.
 
-.. code-block:: bash
+``./Infomap --completion bash`` and ``./Infomap --completion zsh`` print
+completion scripts. `Shell completion`_ says where to put them.
 
-    mkdir -p ~/.zfunc
-    ./Infomap --completion zsh > ~/.zfunc/_Infomap
+`BUILD.md`_ has the other build targets, and `examples/cpp`_ shows how to use
+Infomap as a C++ library.
 
-    mkdir -p ~/.local/share/bash-completion/completions
-    ./Infomap --completion bash > ~/.local/share/bash-completion/completions/infomap
-
-For Zsh, make sure ``fpath`` contains ``~/.zfunc`` and ``~/.zshrc`` loads
-``compinit``. For Bash, make sure ``~/.bashrc`` sources ``bash-completion``.
-
-See ``BUILD.md`` for platform-specific maintainer build details.
-
-For maintainer tasks, use:
-
-- ``BUILD.md`` for local build and verification commands
-- ``RELEASING.md`` for the release flow
-- ``ARCHITECTURE.md`` for ownership and source-of-truth rules
-- ``AGENTS.md`` for repo-local maintenance guidance
-- ``CONTRIBUTING.md`` for pull request and contributor guidance
-- ``SECURITY.md`` for vulnerability reporting
+.. _`Shell completion`: https://mapequation.org/infomap-python-docs/installation.html#shell-completion
+.. _`examples/cpp`: https://github.com/mapequation/infomap/blob/master/examples/cpp/README.md
 
 Agent skill
 -----------
 
-This repository includes an Infomap agent skill in ``skills/infomap/`` for
-reproducible CLI, Python, R, and notebook research workflows. It tells a
-coding agent which interface and entry point to use, how to read a result, and
-what to check before trusting a run: the weights, the direction, and the
-number of trials.
-
-The skill is plain Markdown and is not tied to a particular agent or harness.
-``SKILL.md`` is the entry point, and it names the files under ``references/``
-to read for each kind of task. The skill is not installed with the Python, R,
-or npm package; copy the folder from this repository:
+``skills/infomap/`` is a skill for coding agents. It tells the agent which
+interface to use, how to read a result, and what to check before trusting a run:
+the weights, the direction, and the number of trials. It is plain Markdown and
+works with any agent. It is not installed with the packages, so copy the folder
+to the directory that your agent loads skills from:
 
 .. code-block:: bash
 
     git clone --depth 1 https://github.com/mapequation/infomap.git
     cp -r infomap/skills/infomap <skills-directory>/infomap
 
-``<skills-directory>`` is the directory your agent or harness loads skills
-from; its documentation names the location. An agent without one can be
-pointed at ``SKILL.md`` directly and will find the references from there.
+An agent without such a directory can be pointed at ``SKILL.md``, which names
+the other files.
 
 Feedback
 --------

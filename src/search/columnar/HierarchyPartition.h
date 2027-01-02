@@ -11,7 +11,7 @@
 #define HIERARCHYPARTITION_H_
 
 #include "LeafPartition.h"
-#include "../../core/ColumnarStack.h"
+#include "../../core/columnar/ColumnarStack.h"
 
 #include <limits>
 #include <utility>
