@@ -19,31 +19,15 @@ as properties, per-node assignments through `modules()` and `nodes()`, and
 tabular output through `to_dataframe()`.
 ```
 
-## What the Result holds
-
-A {class}`~infomap.Result` holds more than labels. Each node carries a flow
-value, the share of the random walk that visits it. The hierarchical tree
-records nested modules that a flat assignment vector cannot.
-
 ## Three layers of detail
 
-Think of the {class}`~infomap.Result` as three concentric layers of detail.
+- **The numbers of the run**: codelength, number of top modules, number of levels.
+  They are cheap to read, log, and compare.
+- **The partition**: `result.modules()` gives `{node_id: module_id}` as a plain dict.
+- **The flow of each node**: the share of the random walk that visits it. It lets you
+  rank the nodes of a module, or weigh a summary by flow.
 
-The **outermost layer** is a handful of scalars: codelength, number of top
-modules, number of levels. They answer "did it find something?" without access
-to individual nodes, and are cheap to inspect, log, and compare across runs.
-
-The **middle layer** is the partition itself, a mapping from node id to module
-id. `result.modules()` returns it as a plain dict, `{node_id: module_id}`.
-Anything that expects a node-colouring can consume it directly.
-
-The **inner layer** is per-node flow. Each node's `flow` records the stationary
-probability of a random walk visiting it under the best partition. High-flow
-nodes are influential hubs; low-flow nodes are peripheral. This layer lets you
-rank nodes within a module or build flow-weighted summaries.
-
-`result.to_dataframe()` materialises all three layers into one tabular object you
-can filter, group, merge, and export.
+`result.to_dataframe()` has the partition and the flow in one table.
 
 ## Why more than one trial
 
@@ -88,26 +72,13 @@ result = infomap.run(g, two_level=True, seed=123, num_trials=10)
 
 ### The Result object
 
-A {class}`~infomap.Result` is an immutable snapshot of one run. `run()` captures
-the scalar metrics when it returns. The `Result` materialises node-level
-collections lazily on first access and then caches them. The surface follows
-one convention:
+A {class}`~infomap.Result` does not change after the run. It follows one convention:
 
-- **Read intrinsic results as properties** — the scalar metrics
-  (`result.codelength`, `result.num_top_modules`) and the fixed label and
-  per-trial tables (`result.names`, `result.state_names`, `result.codelengths`).
-  There is nothing to choose, so you read them like attributes, without
-  parentheses.
-- **Call a method to slice, walk, or convert the partition** — either you pass a
-  view (`result.modules(level=1)`, `result.nodes(states=True)`,
-  `result.effective_num_modules(level)`) or you ask for a built structure
-  (`result.summary()`, `result.to_dataframe()`). The two canonical levels of
-  `effective_num_modules` are also exposed as the
-  `result.effective_num_top_modules` / `result.effective_num_leaf_modules`
-  properties.
-
-Reading a collection-valued property like `result.names` with parentheses
-raises a plain `TypeError` (`'dict' object is not callable`); drop them.
+- **The results of the run are properties**: the numbers (`result.codelength`,
+  `result.num_top_modules`) and the tables of names and trials (`result.names`,
+  `result.state_names`, `result.codelengths`). Read them without parentheses.
+- **What selects, walks, or converts the partition is a method**:
+  `result.modules(level=1)`, `result.nodes(states=True)`, `result.to_dataframe()`.
 
 A `Result` stays as it was when the {class}`~infomap.Network` or
 {class}`~infomap.Infomap` it came from runs again, so you can collect the results
@@ -146,15 +117,13 @@ larger number means stronger, more compressible community structure.
 `result.num_levels` is the depth of the hierarchical tree (its deepest branch, on a ragged tree); a value of 2 means one
 level of modules above the leaves, the standard two-level result.
 
+(recording-what-produced-a-result)=
 ### Recording what produced a result
 
-`result.provenance()` returns, as a plain `dict`, the same record the engine
-writes into the `.tree` / `.clu` headers, the JSON tree and `--manifest-json`:
-the engine version, the effective seed and trial counts, the canonical
-configuration with its fingerprint, and the identity (`path`, `size`, `mtime`
-and a whole-content `hash`) of every file the run read. A network built in
-memory has no input identity, so `result.provenance()["input"]` is `None`
-then; the configuration and seed are always present.
+`result.provenance()` returns what you need to run it again, as a plain `dict`: the
+engine version, the seed and the number of trials, the configuration with its
+fingerprint, and the path, size, modification time, and hash of every file that was
+read. For a network built in memory, `result.provenance()["input"]` is `None`.
 
 ```{code-cell} python
 record = result.provenance()
@@ -163,19 +132,11 @@ print(f"config hash: {record['configFingerprint']}")
 print(f"input:       {record['input']}")
 ```
 
-Log it next to `result.summary()` and a published number can be re-run months
-later.
-
-`.tree`, `.ftree`, `.clu` and the JSON tree stamp *part* of this record into
-the file: the version, seed, trial counts and the fingerprints, plus the input
-size. The canonical configuration and the input paths live only in
-`result.provenance()` and in `--manifest-json`, so a standalone tree tells you
-*which* configuration and input produced it, not what they were -- keep the
-manifest, or the record above, if you want to re-run from the artifact alone.
-
-**CSV and Newick carry none of it**: a comment row breaks readers that take the
-first line as the header, and Newick has no comment syntax. Ship them next to a
-`.tree` or a `--manifest-json` file, or record `result.provenance()` yourself.
+The `.tree`, `.ftree`, `.clu`, and JSON files have part of this record: the version,
+the seed, the number of trials, the fingerprints, and the size of the input. They tell
+*which* configuration and input made them, but not what these were. CSV and Newick files
+have nothing of it, because neither format has room for a comment. Keep
+`result.provenance()`, or the file from `--manifest-json`, next to what you publish.
 
 ### Getting assignments: `modules()`
 
@@ -353,14 +314,11 @@ also covers repeated seeds: add a `seed` column, then
 `sweep.groupby("markov_time").agg(...)` reduces trials to a mean and spread.
 {meth}`~infomap.Result.to_series` is the pandas-native single row, so
 `pandas.DataFrame([r.to_series() for r in results])` builds the same table. Both
-read only the eagerly captured scalars. To compare the partitions themselves,
-keep the `Result` objects: each one stays readable after its network runs again.
+read only the numbers of the run. To compare the partitions themselves, keep the
+`Result` objects.
 
 ## Pitfalls
 
-- **The links of a `Result` are those of its network.** Write files and export
-  graphs before you add to the network: afterwards `links()`, the file writers,
-  and the graph exports raise. The partition stays readable.
 - **Module ids carry no order or meaning.** They are stable within one run but
   arbitrary across runs; compare partitions with a metric, not id equality.
 - **`modules()` returns the top level by default.** Pass `level=-1` for the
@@ -368,19 +326,12 @@ keep the `Result` objects: each one stays readable after its network runs again.
 
 ## API pointers
 
-All on {class}`~infomap.Result`: metrics {attr}`~infomap.Result.codelength`,
-{attr}`~infomap.Result.one_level_codelength`,
-{attr}`~infomap.Result.relative_codelength_savings`,
-{attr}`~infomap.Result.num_top_modules`, {attr}`~infomap.Result.num_levels`;
-partition accessors {meth}`~infomap.Result.modules`,
-{meth}`~infomap.Result.nodes`, {meth}`~infomap.Result.to_dataframe`; and the
-per-run scalar row {meth}`~infomap.Result.summary` /
-{meth}`~infomap.Result.to_series`.
+{class}`infomap.Result`, {meth}`~infomap.Result.modules`,
+{meth}`~infomap.Result.nodes`, {meth}`~infomap.Result.to_dataframe`,
+{meth}`~infomap.Result.summary`, and {meth}`~infomap.Result.provenance`.
 
 ## Going deeper
 
-- {doc}`/api/index` is the complete property and method reference for
-  {class}`infomap.Result`.
 - `options=Options(converge=True)` treats `num_trials` as a cap and stops once the
   best codelength plateaus; pair it with a high cap on networks whose degeneracy you
   have not yet characterised. The [solution-landscape tooling](https://github.com/mapequation/solution-landscape)
