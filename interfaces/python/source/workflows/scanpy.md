@@ -220,13 +220,10 @@ sc.pl.umap(
 
 ## API pointers
 
-{func}`infomap.tl.infomap` is the AnnData-aware helper (keywords below). For
-hierarchical output or flow values, partition the graph directly with
-{func}`infomap.run` (or {meth}`~infomap.Network.from_scipy_sparse_matrix` for
-non-default loading) and read the {class}`~infomap.Result` — see
-{doc}`/working-with-infomap/results-and-iteration`.
+{func}`infomap.tl.infomap`. For the hierarchy or the flow of the cells, run the graph
+with {func}`infomap.run` and read the {class}`~infomap.Result`.
 
-Key `infomap.tl.infomap` keyword arguments:
+The most-used arguments:
 
 | Argument | Default | Purpose |
 |---|---|---|
@@ -242,7 +239,7 @@ Key `infomap.tl.infomap` keyword arguments:
 ## Going deeper
 
 - Companion notebook: [compare-infomap-scanpy-workflow.ipynb](https://github.com/mapequation/infomap/blob/master/examples/notebooks/compare-infomap-scanpy-workflow.ipynb)
-  gives a fuller comparison with AMI/NMI scoring and graph-selection notes.
+  gives a fuller comparison with AMI scoring and graph-selection notes.
 - {doc}`/working-with-infomap/inputs` shows how `Network.from_scipy_sparse_matrix`
   handles directed, undirected, and weighted graphs.
 - {doc}`/concepts/the-map-equation` is the objective Infomap minimises.

@@ -278,12 +278,7 @@ The bridge pair {3, 4} forms its own cluster in the centre.
 
 ## API pointers
 
-Declare a node's attribute with {meth}`~infomap.Network.set_meta_data`
-(`set_meta_data(node_id, meta_category)` — one integer category per node, before
-the run). Set the metadata engine options (`meta_data_rate`, `meta_data`,
-`meta_data_unweighted`) via {class}`~infomap.Options`; the Options table below
-lists them. The result's metadata term is
-{attr}`~infomap.Result.meta_entropy`.
+{meth}`infomap.Network.set_meta_data` and {attr}`infomap.Result.meta_entropy`.
 
 ## Options
 

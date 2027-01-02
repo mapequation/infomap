@@ -46,10 +46,9 @@ types still receive module assignments.
 ```{admonition} Which type goes first?
 :class: note
 Put the nodes whose communities you care about below the threshold: their
-flow is what the code describes. If you also write native output files with
-the stateful {class}`~infomap.Infomap`, `hide_bipartite_nodes=True` drops the
-other type from those files (it does not filter the in-memory
-{class}`~infomap.Result`).
+flow is what the code describes. `Options(hide_bipartite_nodes=True)` leaves the
+other type out of the files that the {class}`~infomap.Result` writes, but not out
+of the `Result` itself.
 ```
 
 Three engine options change this treatment. You pass them via
@@ -243,19 +242,15 @@ weak cross-cluster links.
 
 ## API pointers
 
-To declare the split, set {attr}`~infomap.Network.bipartite_start_id` (or
-{attr}`~infomap.Infomap.bipartite_start_id`) before you run. Link opposite
-types with {meth}`~infomap.Network.add_link`; {meth}`~infomap.Result.modules`
-covers both types. The bipartite engine options (`hide_bipartite_nodes`,
-`skip_adjust_bipartite_flow`, `bipartite_teleportation`,
-`bipartite_map_equation`, `node_type_flipping_rate`) are in the Options table below.
+{attr}`infomap.Network.bipartite_start_id`, {meth}`infomap.Network.add_link`, and
+{meth}`infomap.Result.modules`.
 
 ## Options
 
 | Option | Where | Effect |
 |---|---|---|
 | `bipartite_start_id` | {class}`~infomap.Network` attribute | First node id of the type-B block (the second type); declares the network bipartite |
-| `hide_bipartite_nodes` | {class}`~infomap.Infomap` (file-writing runs) | Omit the type-B nodes from written output files (the in-memory result keeps both types) |
+| `hide_bipartite_nodes` | {class}`~infomap.Options` → {func}`infomap.run` | Omit the type-B nodes from written output files (the in-memory result keeps both types) |
 | `skip_adjust_bipartite_flow` | {class}`~infomap.Options` → {func}`infomap.run` | Keep flow on the type-B nodes (by default Infomap folds it onto type-A) |
 | `bipartite_teleportation` | {class}`~infomap.Options` → {func}`infomap.run` | On directed runs, teleport with bipartite-aware jumps instead of the two-step unipartite scheme |
 | `bipartite_map_equation` | {class}`~infomap.Options` → {func}`infomap.run` | Use the bipartite map equation, which remembers the node types |

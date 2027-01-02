@@ -128,11 +128,8 @@ the squared hyperedge sizes.
 
 ## API pointers
 
-- {meth}`~infomap.Network.from_hyperedges` builds the network.
-  {attr}`~infomap.Network.node_id_to_label` maps its node ids to your labels.
-- Read the result with {meth}`~infomap.Result.nodes` or
-  {meth}`~infomap.Result.modules` and `states=True`, as for any
-  {doc}`multilayer network <multilayer>`.
+{meth}`infomap.Network.from_hyperedges`, {attr}`infomap.Network.node_id_to_label`,
+{meth}`infomap.Result.nodes`, and {meth}`infomap.Result.modules`.
 
 ## Going deeper
 
