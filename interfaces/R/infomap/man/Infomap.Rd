@@ -687,7 +687,8 @@ Import an igraph graph.
 
 \item{\code{weight}}{Edge attribute to use as link weight. Use \code{NULL} (the
 default) to use \code{"weight"} when present, or \code{FALSE} to ignore edge
-weights. A named attribute that the graph lacks is an error.}
+weights. A named attribute that the graph lacks is an error. A numeric
+vector gives the weight of each edge.}
 
 \item{\code{phys_id}}{Vertex attribute holding physical node ids
 (state-node case).}
