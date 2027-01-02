@@ -541,7 +541,7 @@ unsigned int TwoLevelSearch::coarseTune()
   requireTwoLevelTree("coarseTune");
 
   Log(4) << "Coarse-tune...\nPartition each module in sub-modules for coarse tune...\n";
-  Log::ScopedMute muteNestedMainRun(m_search.isMainSearch());
+  const Log::ScopedMute mute;
   m_subModules.searchTopModules();
   replaceTopModulesBySubModules();
 
