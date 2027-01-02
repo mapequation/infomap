@@ -62,6 +62,16 @@ namespace flow {
   // wrote.
   FlowConvergence iterateToStationaryFlow(const Config& config, std::vector<double>& flow, const FlowStep& step);
 
+  // Changes the flow that a step wrote, given the flow that the step read, to be nearer the
+  // stationary flow
+  using FlowStepCorrection = std::function<void(const std::vector<double>& before, std::vector<double>& flow)>;
+
+  // The same with each step corrected, after some plain ones, for a walk that takes very many plain
+  // steps to its stationary flow. If the corrections stop helping, the plain iteration goes on from
+  // the best flow. `flow` is what a step itself wrote here too. --min-flow-iterations is for the
+  // plain iteration: a corrected step does what can take hundreds of plain ones.
+  FlowConvergence iterateToStationaryFlow(const Config& config, std::vector<double>& flow, const FlowStep& step, const FlowStepCorrection& correct);
+
   // As FlowStep, for a walk that teleports with probability alpha and follows links with beta
   using TeleportingFlowStep = std::function<double(unsigned int iteration, double alpha, double beta)>;
 
