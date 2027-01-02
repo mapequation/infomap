@@ -30,7 +30,7 @@ from test_network_properties import THREADS, check_properties, each_engine, sear
 FLOW_TOLERANCE = 1e-9
 
 FAST = settings(
-    max_examples=40,
+    max_examples=100,
     derandomize=True,
     database=None,
     deadline=None,
