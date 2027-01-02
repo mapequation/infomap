@@ -43,11 +43,10 @@ void RunThreads::print(const Config& config, unsigned int numTrialWorkers) const
   // Prefer the size of the cpuset, which is what a job on a cluster is given: omp_get_num_procs()
   // does not know of the affinity
   const unsigned int cpus = m_numCpusInSet > 0 ? m_numCpusInSet : static_cast<unsigned int>(std::max(1, omp_get_num_procs()));
-  Console console;
-  console.section("Threads");
-  console.metric("CPUs available", fmt::to_string(cpus));
-  console.metric("Thread budget", fmt::format(FMT_STRING("{} ({})"), m_budget.threads, threadSourceName(m_budget.source)));
-  console.metric("Inner parallelization", config.innerParallelization ? "enabled" : "disabled");
+  Console::section("Threads");
+  Console::metric("CPUs available", "{}", cpus);
+  Console::metric("Thread budget", "{} ({})", m_budget.threads, threadSourceName(m_budget.source));
+  Console::metric("Inner parallelization", config.innerParallelization ? "enabled" : "disabled");
   warnAboutTooManyThreads(config, numTrialWorkers);
 #else
   static_cast<void>(config);

@@ -17,7 +17,7 @@
 
 namespace infomap {
 
-class StateNetwork;
+class Network;
 struct Config;
 class InfoNode;
 
@@ -52,7 +52,7 @@ public:
   void init(const Config& config) override;
 
   // Set the differences of the leaf nodes from their flow
-  void initLeafNodes(InfoNode& root, const StateNetwork& network, const NetworkFlow& flow) override;
+  void initLeafNodes(InfoNode& root, const Network& network, const NetworkFlow& flow) override;
 
   void useModulesAsNodes(InfoNode& root) override;
 

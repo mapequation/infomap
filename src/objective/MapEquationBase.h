@@ -20,7 +20,7 @@
 
 namespace infomap {
 
-class StateNetwork;
+class Network;
 struct NetworkFlow;
 struct Config;
 
@@ -132,7 +132,7 @@ public:
   virtual void setNumNodes(unsigned int /*numNodes*/) {}
 
   // Take both from the whole network
-  virtual void setNetworkProperties(const StateNetwork& /*network*/) {}
+  virtual void setNetworkProperties(const Network& /*network*/) {}
 
   // Whether nodes can be moved while other threads price theirs, which takes that the objective
   // keeps nothing per module but its flow
@@ -154,7 +154,7 @@ public:
   virtual bool readsLeafEdges() const { return false; }
 
   // Give the leaf nodes under the root what the objective needs of them besides their flow
-  virtual void initLeafNodes(InfoNode& /*root*/, const StateNetwork& /*network*/, const NetworkFlow& /*flow*/) {}
+  virtual void initLeafNodes(InfoNode& /*root*/, const Network& /*network*/, const NetworkFlow& /*flow*/) {}
 
   // The nodes under the root are modules, which a search for super modules prices by their enter flow
   virtual void useModulesAsNodes(InfoNode& root);

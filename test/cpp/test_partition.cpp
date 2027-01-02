@@ -1033,6 +1033,22 @@ TEST_CASE("Fast hierarchical search reports the codelength of the tree it return
   std::remove(resultPath.c_str());
 }
 
+TEST_CASE("The fine-tuning of each module of a given tree stays out of the log [fast][core][partition][tree]")
+{
+  std::ostringstream captured;
+  {
+    infomap::test::ScopedLogCapture capture(captured);
+    InfomapWrapper im("--no-file-output -vvv -F --cluster-data " + infomap::test::clusterFixturePath("ninetriangles_ragged_three_level.tree"));
+    im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
+    im.run();
+  }
+  const auto output = captured.str();
+  CHECK(output.find("fine-tune bottom modules") != std::string::npos);
+  // The heading and the first line of a search within a module
+  CHECK(output.find("Optimization") == std::string::npos);
+  CHECK(output.find("generate sub network") == std::string::npos);
+}
+
 TEST_CASE("Fast hierarchical search from a seeded tree never codes worse than its top modules flat (#1356) [fast][core][partition][tree]")
 {
   // Two ways -F kept a seeded sub-tree that codes worse than its module flat, both from

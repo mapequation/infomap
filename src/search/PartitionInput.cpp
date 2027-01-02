@@ -175,7 +175,7 @@ ResolvedPartition resolvePartition(const PartitionTree& tree, const PartitionRow
 
 void PartitionSearch::initPartition(const ClusterMap& clusterMap, const std::vector<unsigned int>& resolvedModules, bool hard)
 {
-  Console().status("Initial", fmt::format(FMT_STRING("reading {}"), clusterMap.filename()));
+  Console::status("Initial", "reading {}", clusterMap.filename());
   Console::detail(1, "init partition from file '{}'", clusterMap.filename());
 
   if (clusterMap.format() == ClusterMap::Format::Clu)
@@ -185,7 +185,7 @@ void PartitionSearch::initPartition(const ClusterMap& clusterMap, const std::vec
 
   const unsigned int numLevels = m_tree.maxTreeDepth();
   const double codelength = m_tree.getHierarchicalCodelength();
-  Console().status("Initial", fmt::format(FMT_STRING("generated {} levels, codelength {}"), numLevels, text::toPrecision(codelength)));
+  Console::status("Initial", "generated {} levels, codelength {}", numLevels, text::toPrecision(codelength));
   Console::detail(1, "generated {} levels, codelength {:g} + {:g} = {}", numLevels, getIndexCodelength(), codelength - getIndexCodelength(), text::toPrecision(codelength));
 }
 
@@ -201,7 +201,7 @@ void PartitionSearch::initPartition(const std::vector<unsigned int>& modules, bo
   if (hard)
     m_tree.useModulesAsLeafNodes();
   else
-    Console().status("Initial", fmt::format(FMT_STRING("codelength {}, {} top modules"), text::stringify(m_tree.objective()), m_tree.numTopModules()));
+    Console::status("Initial", "codelength {}, {} top modules", text::stringify(m_tree.objective()), m_tree.numTopModules());
   m_tree.setHierarchicalCodelength(getCodelength());
 }
 

@@ -14,7 +14,7 @@
 #include "../utils/Console.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../config/Config.h"
 
 #include <cstddef>
@@ -25,7 +25,7 @@ namespace flow {
 
   namespace {
 
-    void addLinkFlow(NetworkFlow& flow, const FlowWorkspace& data, const StateNetwork& network)
+    void addLinkFlow(NetworkFlow& flow, const FlowWorkspace& data, const Network& network)
     {
       if (data.factoredLinkFlow) {
         const ImplicitLinks& links = network.implicitLinks();
@@ -83,7 +83,7 @@ namespace flow {
 
     // What enters and exits each node as a module of its own: the flow on its links, but the one to
     // itself, and the teleportation from and to other nodes
-    void addEnterExitFlow(NetworkFlow& flow, const FlowWorkspace& data, const StateNetwork& network, const Config& config)
+    void addEnterExitFlow(NetworkFlow& flow, const FlowWorkspace& data, const Network& network, const Config& config)
     {
       addTeleportationAcrossNodes(flow, data, config);
 
@@ -106,26 +106,25 @@ namespace flow {
 
     void printSummary(const FlowWorkspace& data, const Config& config, const NetworkFlow& flow)
     {
-      Console console;
-      console.section("Flow");
-      console.metric("Model", text::stringify(config.flowModel));
-      console.metric("Method", data.method.empty() ? "standard" : data.method);
+      Console::section("Flow");
+      Console::metric("Model", text::stringify(config.flowModel));
+      Console::metric("Method", data.method.empty() ? "standard" : data.method);
       if (!data.teleportation.empty())
-        console.metric("Teleportation", data.teleportation);
+        Console::metric("Teleportation", data.teleportation);
       if (data.convergence.haveIteration) {
-        console.metric(data.convergence.converged ? "PageRank" : "PageRank warning",
-                       fmt::format(FMT_STRING("{} iterations, error {}"), data.convergence.iterations, text::toPrecision(data.convergence.error)));
+        Console::metric(data.convergence.converged ? "PageRank" : "PageRank warning",
+                        fmt::format(FMT_STRING("{} iterations, error {}"), data.convergence.iterations, text::toPrecision(data.convergence.error)));
       }
       for (const auto& note : data.notes)
-        console.status("Note", note);
+        Console::status("Note", note);
       const double sumNodeFlow = std::accumulate(flow.nodes.cbegin(), flow.nodes.cend(), 0.0, [](double sum, const NetworkFlow::Node& node) { return sum + node.flow; });
-      console.metric("Node flow sum", text::toPrecision(sumNodeFlow));
-      console.metric("Link flow sum", text::toPrecision(flow.sumLinkFlow));
+      Console::metric("Node flow sum", text::toPrecision(sumNodeFlow));
+      Console::metric("Link flow sum", text::toPrecision(flow.sumLinkFlow));
     }
 
   } // namespace
 
-  NetworkFlow makeNetworkFlow(const FlowWorkspace& data, const StateNetwork& network, const Config& config)
+  NetworkFlow makeNetworkFlow(const FlowWorkspace& data, const Network& network, const Config& config)
   {
     NetworkFlow flow;
     flow.network = &network;

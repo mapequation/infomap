@@ -25,12 +25,12 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from infomap import run
 from network_strategies import STRUCTURED_KINDS, GeneratedNetwork
-from test_network_properties import THREADS, check_properties, searches
+from test_network_properties import THREADS, check_properties, each_engine, searches
 
 FLOW_TOLERANCE = 1e-9
 
 FAST = settings(
-    max_examples=40,
+    max_examples=100,
     derandomize=True,
     database=None,
     deadline=None,
@@ -67,13 +67,15 @@ def check_tree_flow(net: GeneratedNetwork, search: dict) -> int:
 
 
 @pytest.mark.fast
+@each_engine
 @pytest.mark.parametrize("kind", STRUCTURED_KINDS)
-def test_properties_of_structured_networks(kind):
+def test_properties_of_structured_networks(kind, columnar):
     depths = []
 
     @FAST
     @given(net=STRUCTURED_KINDS[kind](), search=searches)
     def check(net, search):
+        search = {**search, "columnar": columnar}
         check_properties(net, search)
         if not search["two_level"]:
             depths.append(check_tree_flow(net, search))
@@ -85,11 +87,13 @@ def test_properties_of_structured_networks(kind):
 
 
 @pytest.mark.slow
+@each_engine
 @pytest.mark.parametrize("kind", STRUCTURED_KINDS)
-def test_properties_of_structured_networks_sweep(kind):
+def test_properties_of_structured_networks_sweep(kind, columnar):
     @SLOW
     @given(net=STRUCTURED_KINDS[kind](), search=searches)
     def check(net, search):
+        search = {**search, "columnar": columnar}
         check_properties(net, search)
         check_tree_flow(net, search)
 

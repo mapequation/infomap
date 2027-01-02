@@ -22,10 +22,10 @@ namespace flow {
 
   namespace {
 
-    void teleportToPrimaryNodes(FlowWorkspace& data, const StateNetwork& network, const Config& config)
+    void teleportToPrimaryNodes(FlowWorkspace& data, const Network& network, const Config& config)
     {
       if (config.teleportToNodes) {
-        data.forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
+        data.forEachNode(network.nodes(), [&](const StateNode& node, unsigned int nodeIndex) {
           if (nodeIndex < data.bipartiteStartIndex)
             data.nodeTeleportWeights[nodeIndex] = node.weight;
         });
@@ -123,7 +123,7 @@ namespace flow {
 
   } // namespace
 
-  void calcDirectedBipartiteFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
+  void calcDirectedBipartiteFlow(FlowWorkspace& data, const Network& network, const Config& config)
   {
     requireLinksFromFeatures(data);
 

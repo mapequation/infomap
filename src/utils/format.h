@@ -22,7 +22,7 @@
 // breaking the R/Rprintf redirect) and never include fmt/ostream.h. This is
 // enforced by scripts/check_cpp_stream_policy.py.
 
-#include "format_core.h" // FMT_HEADER_ONLY + <stdlib.h> (global ::malloc) + <fmt/base.h>
+#include "format_core.h" // FMT_HEADER_ONLY + <fmt/base.h>
 
 #include <fmt/format.h> // IWYU pragma: export
 

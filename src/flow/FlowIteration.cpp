@@ -362,7 +362,7 @@ namespace flow {
 
     void warnAboutUnconvergedFlow(const FlowConvergence& result, bool isStuck)
     {
-      Log() << "\n";
+      Log::write(0, "\n");
       if (isStuck)
         Console::warn(0, "PageRank calculation did not converge: the error stopped falling at {:g} after {} iterations.", result.error, result.iterations);
       else

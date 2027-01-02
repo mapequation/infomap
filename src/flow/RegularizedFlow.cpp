@@ -12,7 +12,7 @@
 #include "FlowModels.h"
 #include "FlowLinks.h"
 #include "LinkWeightPerNode.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../config/Config.h"
 #include <algorithm>
 #include <cmath>
@@ -27,7 +27,7 @@ namespace flow {
   namespace {
 
     // The strength of the prior between two nodes, relative to the mean link weight
-    double priorRate(const StateNetwork& network, const Config& config)
+    double priorRate(const Network& network, const Config& config)
     {
       const unsigned int N = network.numNodes();
       const unsigned int Np = network.numPhysicalNodes();
@@ -206,7 +206,7 @@ namespace flow {
 
   } // namespace
 
-  void calcDirectedRegularizedFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
+  void calcDirectedRegularizedFlow(FlowWorkspace& data, const Network& network, const Config& config)
   {
     data.method = "directed regularized flow";
     data.teleportation = "recorded, Bayesian prior to nodes";
@@ -231,7 +231,7 @@ namespace flow {
     setTeleportFlow(data, rates);
   }
 
-  void calcUndirectedRegularizedFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
+  void calcUndirectedRegularizedFlow(FlowWorkspace& data, const Network& network, const Config& config)
   {
     data.method = "undirected regularized flow";
     data.teleportation = "recorded, Bayesian prior to nodes";

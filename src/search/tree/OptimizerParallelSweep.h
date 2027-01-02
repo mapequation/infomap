@@ -16,7 +16,7 @@
 #include "../../core/InfoNode.h"
 #include "../../objective/MapEquation.h"
 #include "../../utils/FaultInjection.h"
-#include "../../utils/Log.h"
+#include "../../utils/Console.h"
 #include "../../utils/Random.h"
 #include "../../utils/Range.h"
 #include "../../utils/infomath.h"
@@ -265,7 +265,7 @@ unsigned int OptimizerFor<Objective>::commitMoves()
 
   const auto numMoved = static_cast<unsigned int>(m_movedNodes.size());
   const unsigned int numProposals = numMoved + counts.numInvalidTarget + counts.numRejected;
-  Log(3).print("Inner-parallelization proposals: {}, accepted: {} (fast: {}), skipped after invalid target: {}, rejected by recheck: {}\n", numProposals, numMoved, counts.numUntouched, counts.numInvalidTarget, counts.numRejected);
+  Console::detail(3, "parallel sweep: {} proposals, {} accepted ({} without a recheck), {} with an invalid target, {} rejected by the recheck", numProposals, numMoved, counts.numUntouched, counts.numInvalidTarget, counts.numRejected);
   return numMoved;
 }
 

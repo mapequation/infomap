@@ -33,6 +33,10 @@ Inspect results via the active bindings (\code{codelength}, \code{modules},
 \code{num_top_modules}, ...) or use \code{\link[=as.data.frame]{as.data.frame()}} for a tidy
 node-level frame.
 
+An \code{Infomap} object works only in the R process that created it. After
+\code{saveRDS()} and \code{readRDS()}, or in a parallel worker, its methods stop with
+an error. Save the results instead, such as \code{as.data.frame(im)}.
+
 Returned objects have R6 class \code{"Infomap"}; the underlying
 R6ClassGenerator is also exported as \code{InfomapClass} for advanced use
 (subclassing, method introspection).

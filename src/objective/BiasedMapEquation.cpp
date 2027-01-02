@@ -12,7 +12,7 @@
 #include "../config/Config.h"
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../utils/convert.h"
 #include "../utils/infomath.h"
 
@@ -45,7 +45,7 @@ double BiasedMapEquation::calcCodebookFreeParameters(const InfoNode& parent) con
   return std::max(numCodewords - 1, 0.0);
 }
 
-void BiasedMapEquation::setNetworkProperties(const StateNetwork& network)
+void BiasedMapEquation::setNetworkProperties(const Network& network)
 {
   m_totalDegree = entropyBiasSampleSize(network);
   m_numNodes = network.numNodes();

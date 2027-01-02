@@ -11,7 +11,6 @@
 #define JSON_NETWORK_HEADER_H_
 
 #include "JsonFields.h"
-#include "NetworkInputParser.h"
 
 #include <cstdint>
 #include <istream>
@@ -53,8 +52,9 @@ namespace input {
     JsonNetworkType networkType = JsonNetworkType::Standard;
     JsonMultilayerMode multilayerMode = JsonMultilayerMode::Full;
 
-    // Throws if this is not a header that can be read
-    void validate(const NetworkInputOptions& options);
+    // Throws if this is not a header that can be read. Notes if the document says something else
+    // about the direction of its links than the run does.
+    void validate(bool undirectedLinks);
   };
 
   enum class RootField : std::uint8_t {

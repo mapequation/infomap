@@ -15,7 +15,6 @@
 #include "OptimizerFor.h"
 #include "../../core/InfoNode.h"
 #include "../../objective/MapEquationBase.h"
-#include "../../utils/Log.h"
 #if INFOMAP_CHECK_INVARIANTS
 #include "../../utils/InfomapError.h"
 #include "../../utils/format.h"
@@ -66,10 +65,8 @@ void OptimizerFor<Objective>::consolidateModules(OldModules oldModules)
   }
   links.addTo(modules, numberModules());
 
-  if (nodesAreSubModules) {
-    Log(4) << "Consolidated sub-modules, removing modules...\n";
+  if (nodesAreSubModules)
     replaceTopModulesByTheirModules();
-  }
 
   m_objective.consolidateModules(modules);
   m_consolidatedObjective = m_objective;
