@@ -187,9 +187,10 @@ More targeted checks are available when you only need one slice:
 - `make test-python-examples`
 
 CI uses two Python coverage tiers. Pull requests run the quick tier: Python
-3.14 on Ubuntu with unit tests, plus a Windows smoke test. The full tier keeps
-the broader Python version matrix, doctests, examples, and release smoke checks
-for `master`, release, prerelease, and manual workflow runs. Release and
+3.14 on Ubuntu with unit tests, doctests, and the type check, plus a Windows
+smoke test. The full tier adds the other Python versions, the examples, and the
+release smoke checks. It runs on `master` after a merge, at most once every four
+hours, on release commits, and in manual workflow runs. Release and
 prerelease workflows still build the Python sdist and platform wheels.
 
 The extension builds against the limited API of the lowest supported Python,
@@ -330,8 +331,9 @@ make build-docs
 
 The build writes the output to `docs/` as untracked build artefacts; do not
 commit them. CI runs `make build-docs` on PRs that touch docs-relevant
-files (see the `docs` job in `.github/workflows/ci.yml`), and the release
-workflow builds and deploys the site to GitHub Pages.
+files (see the `docs` job in `.github/workflows/ci.yml`). A release starts a
+build in the `mapequation/infomap-python-docs` repository, which publishes the
+site.
 
 ## Native tests and benchmarks
 

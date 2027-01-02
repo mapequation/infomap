@@ -37,6 +37,25 @@ those below it. `scripts/check_layers.py` checks it. From the bottom up:
 | `output`    | the files that a run writes                                      |
 | `run`       | a run from input to output: its trials, its result and its log   |
 
+## A run from input to output
+
+`src/Infomap.h` has the class that a C++ program uses, and that the Python and R
+packages have as their engine. It holds the settings, the network and the partition
+of the last run. Its `run()` hands the work to a `RunSession`, and each step gives
+the next one a value:
+
+1. `Network` has what was read or added: the nodes, the links, and the layers, which
+   a run expands to state nodes. The flow of a run is not written into it.
+2. `flow::calculateFlow()` reads the network and returns a `NetworkFlow`, with the flow
+   by the index of the nodes and the order of the links. It is of the network as it was
+   then. When links or nodes are added or removed after the run, the link flow reads as
+   zero until the next run.
+3. The trials search with that flow. The best one leaves its modules in a
+   `PartitionTree`.
+4. `PartitionResult` is a view of the tree, the network and the record of the run. The
+   files of a run are written from it. `run/ResultTables.h` makes the node tables of
+   the Python and R packages from it, and their link tables from the network and its flow.
+
 ## The two search engines
 
 There are two engines for the search. They share all the other parts: the input,
@@ -148,8 +167,8 @@ For the Python docs site:
 
 - `make build-docs` builds the Sphinx site into `docs/`. The output is not
   tracked in the repo. PRs verify the build via the `docs` job in
-  `.github/workflows/ci.yml`, and the release workflow deploys the site to
-  GitHub Pages.
+  `.github/workflows/ci.yml`. A release starts a build in the
+  `mapequation/infomap-python-docs` repository, which publishes the site.
 
 ## Build ownership
 
