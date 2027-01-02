@@ -96,8 +96,7 @@ endif
 	dev-r-install \
 	format-r \
 	format-r-check \
-	clean-r \
-	release-r-dist
+	clean-r
 
 build-r-swig: ## Regenerate the tracked SWIG wrapper outputs for R maintainers.
 	@SWIG="$(SWIG)" $(PYTHON) $(R_SWIG_SCRIPT) --r-out $(R_GENERATED_R) --cpp-out $(R_GENERATED_CPP)
@@ -195,6 +194,3 @@ format-r-check: ## Verify R sources are Air-format clean.
 
 clean-r: ## Remove R build outputs.
 	$(RM) -r $(R_BUILD_DIR) $(R_DIST_DIR)
-
-release-r-dist: clean-r build-r build-r-binary ## Build the R source tarball and platform binary into dist/R/.
-	@true
