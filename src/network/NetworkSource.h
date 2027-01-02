@@ -10,7 +10,7 @@
 #ifndef NETWORK_SOURCE_H_
 #define NETWORK_SOURCE_H_
 
-#include "InputFile.h"
+#include "InputIdentity.h"
 
 namespace infomap {
 

@@ -38,43 +38,11 @@
   .as_level(depth_level, "depth_level")
 }
 
-# The options of one call: `opts`, or the defaults, with the named arguments in
-# `overrides` on top.
-.resolve_options <- function(opts, overrides) {
-  if (is.null(opts)) {
-    return(do.call(infomap_options, overrides))
-  }
-  # Refuses a name that is not an option, as without `opts`.
-  do.call(infomap_options, overrides)
-  for (name in names(overrides)) {
-    opts[[name]] <- overrides[[name]]
-  }
-  opts
-}
-
 # The value `by_id` (a vector named by id) holds for each of `ids`, NA where it
 # holds none. The SWIG getters return such vectors, one per C++ call.
 #' @noRd
 .lookup_by_id <- function(by_id, ids) {
   unname(by_id)[match(as.character(ids), names(by_id))]
-}
-
-#' @noRd
-plogp <- function(p) {
-  out <- numeric(length(p))
-  pos <- !is.na(p) & p > 0
-  out[pos] <- p[pos] * log2(p[pos])
-  out
-}
-
-#' @noRd
-entropy <- function(p) {
-  -sum(plogp(p))
-}
-
-#' @noRd
-perplexity <- function(p) {
-  2^entropy(p)
 }
 
 # Top-level helpers exported alongside the Infomap class.

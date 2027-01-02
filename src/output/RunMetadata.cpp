@@ -12,9 +12,11 @@
 #include "JsonText.h"
 #include "OutputPlan.h"
 #include "RunMetadataJson.h"
+#include "../network/InputFile.h"
 #include "../version.h"
 
 #include <iomanip>
+#include <nlohmann/json.hpp>
 #include <sstream>
 #include <sys/stat.h>
 #include <utility>

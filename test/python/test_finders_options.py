@@ -32,10 +32,10 @@ def recorded(monkeypatch):
     real_infomap = facade.Infomap
 
     class RecordingInfomap(real_infomap):
-        def _init_from_options(self, args, options):
+        def _init_from_options(self, args, options, given):
             captured.clear()
             captured.update(options.to_kwargs())
-            super()._init_from_options(args, options)
+            super()._init_from_options(args, options, given)
 
     monkeypatch.setattr(facade, "Infomap", RecordingInfomap)
     return captured

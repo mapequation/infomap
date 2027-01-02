@@ -9,6 +9,7 @@
 
 #include "InfoNode.h"
 #include <algorithm>
+#include <cstddef>
 #include <stdexcept>
 
 namespace infomap {

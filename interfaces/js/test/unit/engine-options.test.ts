@@ -1,11 +1,7 @@
 import { describe, expect, test } from "vitest";
-import {
-  disablesFileOutput,
-  hasOption,
-  optionValue,
-} from "../../src/engine-options";
+import { hasOption, optionValue } from "../../src/engine-options";
 
-describe("disablesFileOutput", () => {
+describe("--no-file-output", () => {
   test.each([
     [["--no-file-output"]],
     [["-0"]],
@@ -14,7 +10,7 @@ describe("disablesFileOutput", () => {
     [["-N", "5", "-0"]],
     [["--silent", "-d0"]],
   ])("%j turns file output off", (argv) => {
-    expect(disablesFileOutput(argv)).toBe(true);
+    expect(hasOption(argv, "--no-file-output")).toBe(true);
   });
 
   test.each([
@@ -27,7 +23,7 @@ describe("disablesFileOutput", () => {
     [["-c", "-0"]],
     [["--tree", "--silent"]],
   ])("%j keeps file output on", (argv) => {
-    expect(disablesFileOutput(argv)).toBe(false);
+    expect(hasOption(argv, "--no-file-output")).toBe(false);
   });
 });
 

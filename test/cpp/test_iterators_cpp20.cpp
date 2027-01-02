@@ -1,9 +1,12 @@
 #include "vendor/doctest.h"
 
+#include "core/FlowData.h"
+#include "core/InfoEdge.h"
 #include "core/ModuleTree.h"
 #include "core/iterators/InfomapIterator.h"
 #include "network/CsrLinks.h"
 #include "network/IdMap.h"
+#include "utils/Range.h"
 #include "utils/VectorMap.h"
 
 #include <algorithm>

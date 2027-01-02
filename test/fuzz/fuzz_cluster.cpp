@@ -53,6 +53,8 @@
 #include <unistd.h>
 
 #include "Infomap.h"
+#include "core/ModuleTree.h"
+#include "core/ResultNode.h"
 #include "network/ClusterMap.h"
 #include "search/PartitionInput.h"
 #include "utils/InfomapError.h"

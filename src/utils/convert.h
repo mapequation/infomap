@@ -11,6 +11,7 @@
 #define CONVERT_H_
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <iterator>
 #include <stdexcept>

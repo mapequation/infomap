@@ -17,8 +17,8 @@
 #include "MetaCollection.h"
 #include "../network/MemoryTeleportation.h"
 #include "../utils/Range.h"
+#include "../utils/infomath.h"
 
-#include <stdexcept>
 #include <memory>
 #include <utility>
 #include <ostream>

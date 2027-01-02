@@ -10,7 +10,7 @@
 #ifndef RUNNER_UP_TREES_H_
 #define RUNNER_UP_TREES_H_
 
-#include "../network/ClusterMap.h"
+#include "../network/InitialPartition.h"
 
 #include <functional>
 #include <limits>

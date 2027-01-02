@@ -1,9 +1,6 @@
 ##@ Python
 
-PYTHON_SWIG_PY := interfaces/python/src/infomap/_swig.py
-PYTHON_SWIG_CPP := interfaces/python/generated/infomap_wrap.cpp
 SPHINX_SOURCE_DIR := interfaces/python/source
-SPHINX_TARGET_DIR ?= docs
 DOCS_BUILD_DIR ?= build/docs-site
 DOCS_SYNC_ARGS := -a --delete
 PYTHON_TEST_DIR := test/python
@@ -20,8 +17,6 @@ PYTHON_FORMAT_TARGETS := \
 	test/python
 PYTEST_ARGS ?=
 PYTHON_DIST_DIR := dist/python
-PYPI_DIR := $(PYTHON_DIST_DIR)
-PYPI_SDIST := $(shell find $(PYPI_DIR) -name "*.tar.gz" 2>/dev/null)
 # Route Python extension compiles through ccache too (the native build already
 # does via CXX_COMPILE). distutils shlex-splits CC/CXX, so a "ccache c++" launcher
 # prefix works. Skipped on Windows (MSVC `cl`), matching the native build.
@@ -53,17 +48,13 @@ PYTHON_BUILD_ENV = \
 	test-python-notebooks-smoke \
 	test-python-notebooks-full \
 	build-docs \
-	_build-docs-site \
 	docs-serve \
 	check-docs-links \
 	clean-python \
 	format-python \
-	release-python-dist \
-	release-python-testpypi \
-	release-python-pypi
+	release-python-dist
 
-build-python: ## Build a Python wheel from the repo root using pyproject metadata.
-	@$(MAKE) --no-print-directory clean-python-build-cache
+build-python: clean-python-build-cache ## Build a Python wheel from the repo root using pyproject metadata.
 	@mkdir -p $(PYTHON_DIST_DIR)
 	@$(PYTHON_BUILD_ENV) $(PYTHON) -m build --wheel --outdir $(PYTHON_DIST_DIR) .
 
@@ -71,10 +62,10 @@ clean-python-build-cache:
 	@find build -maxdepth 1 -type d \( -name 'bdist.*' -o -name 'lib.*' \) -exec rm -rf {} + 2>/dev/null || true
 
 build-python-swig: ## Regenerate the tracked SWIG wrapper outputs for Python maintainers.
-	@SWIG="$(SWIG)" $(PYTHON) scripts/generate_python_swig.py --python-out $(PYTHON_SWIG_PY) --cpp-out $(PYTHON_SWIG_CPP)
+	@SWIG="$(SWIG)" $(PYTHON) scripts/generate_python_swig.py
 
 test-python-swig-freshness: ## Verify tracked SWIG outputs are up to date.
-	@SWIG="$(SWIG)" $(PYTHON) scripts/generate_python_swig.py --check --python-out $(PYTHON_SWIG_PY) --cpp-out $(PYTHON_SWIG_CPP)
+	@SWIG="$(SWIG)" $(PYTHON) scripts/generate_python_swig.py --check
 
 # Extras installed by dev-python-install. Defaults to the full local dev set;
 # CI test jobs override it (e.g. PYTHON_DEV_EXTRAS=test,examples) to skip docs.
@@ -141,9 +132,6 @@ fi; \
 rm -rf "$(1)/.doctrees"
 endef
 
-_build-docs-site:
-	@$(call BUILD_DOCS_SITE,$(SPHINX_TARGET_DIR))
-
 build-docs: build-native dev-python-install ## Build the Python docs site into docs/ after installing the local package.
 	@rm -rf "$(DOCS_BUILD_DIR)"
 	@$(call BUILD_DOCS_SITE,$(DOCS_BUILD_DIR))
@@ -175,15 +163,6 @@ clean-python: ## Remove Python build outputs.
 format-python: ## Rewrite Python sources with Ruff.
 	$(RUFF) format $(PYTHON_FORMAT_TARGETS)
 
-release-python-dist: ## Build local sdist and wheel artifacts from the repo root.
-	@$(MAKE) --no-print-directory clean-python-build-cache
+release-python-dist: clean-python-build-cache ## Build local sdist and wheel artifacts from the repo root.
 	@mkdir -p $(PYTHON_DIST_DIR)
 	@$(PYTHON_BUILD_ENV) $(PYTHON) -m build --sdist --wheel --outdir $(PYTHON_DIST_DIR) .
-
-release-python-testpypi: ## Publish the built distributions to TestPyPI.
-	@[ "$(PYPI_SDIST)" ] && echo "Publish dist..." || ( echo "dist files not built"; exit 1 )
-	$(PYTHON) -m twine upload -r testpypi --verbose $(PYPI_DIR)/*
-
-release-python-pypi: ## Publish the built distributions to PyPI.
-	@[ "$(PYPI_SDIST)" ] && echo "Publish dist..." || ( echo "dist files not built"; exit 1 )
-	$(PYTHON) -m twine upload --skip-existing --verbose $(PYPI_DIR)/*

@@ -124,6 +124,25 @@ def test_explicit_per_run_option_overrides_the_inference(
     assert result.codelength == pytest.approx(undirected_codelength)
 
 
+@pytest.mark.parametrize(
+    "args", ["--flow-model undirected", "-f undirected", "-2f undirected"]
+)
+def test_args_of_the_run_override_the_inference(digraph, undirected_codelength, args):
+    network = infomap.Network.from_networkx(digraph)
+    im = infomap.Infomap()
+    im.add_networkx_graph(digraph)
+
+    for network_or_builder in (network, im):
+        result = network_or_builder.run(args=args, seed=42, num_trials=1)
+        assert result.codelength == pytest.approx(undirected_codelength)
+
+
+def test_args_about_something_else_keep_the_inference(digraph, directed_codelength):
+    result = infomap.Network.from_networkx(digraph).run(args="--seed 42", num_trials=1)
+
+    assert result.codelength == pytest.approx(directed_codelength)
+
+
 def test_explicit_options_carrier_overrides_the_inference(
     digraph, undirected_codelength
 ):

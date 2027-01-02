@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,"R: im$run() with an option that the instance im <- Infomap(...) was created with too, such as Infomap(directed = TRUE) and then run(directed = FALSE), or a seed or number of trials set back to its default as an integer, such as 1L",,codelength partition flow,"The option given to run() was ignored without a warning, and the value from Infomap() was used. cluster_infomap() was right, as was a new instance for each setting.",,1865

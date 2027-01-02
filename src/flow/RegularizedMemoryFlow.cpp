@@ -7,6 +7,7 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
+#include "FlowIteration.h"
 #include "FlowWorkspace.h"
 #include "FlowModels.h"
 #include "FlowLinks.h"
@@ -17,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <numeric>

@@ -12,14 +12,10 @@
 // disk and Infomap's output is captured rather than printed. The result is keyed
 // exactly like the browser worker package (clu, tree, ftree, json, ...) and
 // contains only the formats Infomap produced.
-import outputFormatsManifest from "../generated/output-formats.json";
-import { disablesFileOutput, optionValue } from "./engine-options";
-import fileToString, { type FileTypes } from "./filetypes";
+import type { FileTypes } from "./filetypes";
 import type { Result } from "./index";
-import {
-  type InitialPartition,
-  withInitialPartition,
-} from "./initial-partition";
+import type { InitialPartition } from "./initial-partition";
+import { prepareJob } from "./job";
 import { splitArguments } from "./split-arguments";
 
 export type { Result };
@@ -46,37 +42,6 @@ export interface RunOptions {
   initialPartition?: InitialPartition;
 }
 
-const formatByKey = new Map(
-  outputFormatsManifest.formats
-    .flatMap((format) => format.files)
-    .map((file) => [file.key, file] as const),
-);
-
-const resultFiles = outputFormatsManifest.resultOrder.map((key) => {
-  const format = formatByKey.get(key);
-  if (!format) {
-    throw new Error(`Missing output format metadata for ${key}`);
-  }
-  return { key, suffix: format.suffix, extension: format.extension };
-});
-
-function basenameWithoutExtension(filename: string) {
-  return filename.replace(/\.[^./\\]+$/, "");
-}
-
-// Resolve a virtual path against the working directory "/", folding "." and "..".
-function resolveVirtualPath(name: string) {
-  const parts: string[] = [];
-  for (const part of name.split("/")) {
-    if (part === "..") {
-      parts.pop();
-    } else if (part && part !== ".") {
-      parts.push(part);
-    }
-  }
-  return `/${parts.join("/")}`;
-}
-
 const compiledEngine = {};
 
 const encoder = new TextEncoder();
@@ -84,6 +49,7 @@ const encoder = new TextEncoder();
 // The filesystem turns a string into an array of numbers, one per byte, before it
 // stores it: many times the memory of the network. Encoded text it stores as it is.
 function writeText(fs: InfomapEmscriptenFS, path: string, text: string) {
+  fs.mkdirTree(path.slice(0, path.lastIndexOf("/") + 1));
   fs.writeFile(path, encoder.encode(text), { canOwn: true });
 }
 
@@ -108,77 +74,32 @@ export async function run(
     throw new TypeError("run(network, options): network must be a string");
   }
 
-  const { filename = "network.net", args = [], outName } = options;
-  // A path such as "data/network.net" names the input by its last part, as the
-  // engine names the outputs, since its directory is not in the virtual filesystem.
-  const inputName = filename.slice(filename.lastIndexOf("/") + 1);
-  const input = withInitialPartition(
-    options.initialPartition,
-    typeof args === "string" ? splitArguments(args) : [...args],
-    options.files ?? {},
-  );
-  const extraArgs = input.argv;
-  const files = input.files;
-  // --out-name inside args is honoured too, the way the worker entry point reads it, so
-  // the two surfaces agree and the results are read back under the basename the
-  // engine wrote.
-  const base =
-    outName ??
-    optionValue(extraArgs, "--out-name") ??
-    basenameWithoutExtension(inputName);
-  if (outName) {
-    extraArgs.push("--out-name", outName);
-  }
-
-  const workDir = "/work";
-  // The network and the outputs live under ${workDir}. An extra file there could
-  // overwrite the network or be read back as output (#903), so refuse it.
-  for (const name of Object.keys(files)) {
-    const resolved = resolveVirtualPath(name);
-    if (resolved === workDir || resolved.startsWith(`${workDir}/`)) {
-      throw new Error(
-        `run(network, options): files["${name}"] is inside the reserved ${workDir} directory`,
-      );
-    }
-  }
+  const { args = [], ...input } = options;
+  const job = prepareJob({
+    ...input,
+    network,
+    argv: typeof args === "string" ? splitArguments(args) : args,
+  });
 
   const { default: createInfomapModule } = await import("./infomap.node.mjs");
 
-  const stdout: string[] = [];
   const stderr: string[] = [];
   const Module = await createInfomapModule({
     noInitialRun: true,
     compiledEngine,
-    print: (line) => {
-      stdout.push(line);
-    },
+    print: () => {},
     printErr: (line) => {
       stderr.push(line);
     },
   });
 
-  Module.FS.mkdir(workDir);
-  // The input goes in its own directory so it cannot be read back as output: the out
-  // name is the input filename minus its extension, so ${workDir}/${base}.net was the
-  // input file and the "net" result key handed the caller its own network back (#903).
-  const inputDir = `${workDir}/input`;
-  Module.FS.mkdir(inputDir);
-  const inputPath = `${inputDir}/${inputName}`;
-  writeText(Module.FS, inputPath, network);
-  // Extra files go in the working directory, so `--meta-data meta.clu` finds them
-  // under the name they were given, as in the worker. That is not ${workDir}, so a
-  // file cannot be read back as output either.
-  for (const [name, file] of Object.entries(files)) {
-    writeText(
-      Module.FS,
-      name,
-      typeof file === "string" ? file : fileToString(file),
-    );
+  for (const [path, text] of Object.entries(job.files)) {
+    writeText(Module.FS, path, text);
   }
 
   let status = 0;
   try {
-    const returned = Module.callMain([inputPath, workDir, ...extraArgs]);
+    const returned = Module.callMain(job.argv);
     status = typeof returned === "number" ? returned : 0;
   } catch (error) {
     const code = exitStatusCode(error);
@@ -194,28 +115,14 @@ export async function run(
     );
   }
 
-  const result: Result = {};
-  let found = 0;
-  for (const file of resultFiles) {
-    const outputPath = `${workDir}/${base}${file.suffix}.${file.extension}`;
-    let content: string;
-    try {
-      content = Module.FS.readFile(outputPath, { encoding: "utf8" });
-    } catch {
-      continue;
-    }
-    found++;
-    (result as Record<string, unknown>)[file.key] =
-      file.extension === "json" ? JSON.parse(content) : content;
+  const result: Record<string, unknown> = {};
+  for (const { key, path, json } of job.outputs) {
+    if (!Module.FS.analyzePath(path).exists) continue;
+    const content = Module.FS.readFile(path, { encoding: "utf8" });
+    result[key] = json ? JSON.parse(content) : content;
   }
-
-  const expectsOutputFiles = !disablesFileOutput(extraArgs);
-  if (found === 0 && expectsOutputFiles) {
-    throw new Error(
-      `Infomap exited 0 but none of its output files were found under "${base}". ` +
-        "This usually means --out-name and the name the results are read back under " +
-        "disagree. Pass --no-file-output if no output files are wanted.",
-    );
+  if (job.missingOutput && Object.keys(result).length === 0) {
+    throw new Error(job.missingOutput);
   }
 
   return result;

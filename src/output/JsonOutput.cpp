@@ -13,11 +13,16 @@
 #include "JsonText.h"
 #include "Output.h"
 #include "OutputFile.h"
+#include "OutputModuleLinks.h"
 #include "OutputView.h"
 #include "PerLevelCodelength.h"
+#include "RunMetadata.h"
 #include "RunMetadataJson.h"
+#include "../config/Config.h"
+#include "../config/OutputFormats.h"
 #include "../network/StateNetwork.h"
 #include "../utils/convert.h"
+#include "../version.h"
 
 #include <cmath>
 #include <cstddef>

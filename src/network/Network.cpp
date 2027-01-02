@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "Network.h"
+#include "NetworkSource.h"
 #include "../utils/InfomapError.h"
 #include "NetworkBuilder.h"
 #include "../utils/Console.h"
@@ -16,8 +17,8 @@
 
 #include <cmath>
 #include <algorithm>
+#include <exception>
 #include <stdexcept>
-#include <unordered_map>
 #include <utility>
 
 namespace infomap {

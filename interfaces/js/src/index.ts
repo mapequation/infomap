@@ -1,9 +1,7 @@
 import argumentsToString from "./arguments";
-import { disablesFileOutput, optionValue } from "./engine-options";
 import { splitArguments } from "./split-arguments";
-import fileToString from "./filetypes";
+import { prepareJob } from "./job";
 import networkToString from "./network";
-import { withInitialPartition } from "./initial-partition";
 export type {
   InitialPartition,
   InitialPartitionRow,
@@ -203,54 +201,23 @@ class Infomap {
     initialPartition,
   }: RunOptions) {
     network = network ?? "";
-    filename = filename ?? "network.net";
     args = args ?? "";
-
-    if (typeof network !== "string") {
-      network = networkToString(network);
-    }
-
-    if (typeof args !== "string") {
-      args = argumentsToString(args);
-    }
-
-    // The caller's own object is left as it was, for the next run
-    const fileTexts = Object.fromEntries(
-      Object.entries(files ?? {}).map(([key, file]) => [
-        key,
-        typeof file === "string" ? file : fileToString(file),
-      ]),
-    );
-
-    // A path such as "data/network.net" names the input by its last part, as the
-    // engine names the outputs, since its directory is not in the virtual filesystem.
-    filename = filename.slice(filename.lastIndexOf("/") + 1);
-    const index = filename.lastIndexOf(".");
-    const networkName = index > 0 ? filename.slice(0, index) : filename;
-    // Split the way the engine does, so a quoted value with a blank stays one
-    // argument and a run of blanks gives no empty ones.
-    const splitArgs = splitArguments(args);
-    // The results are read back under the basename the engine writes.
-    const outName = optionValue(splitArgs, "--out-name") || networkName;
-    const input = withInitialPartition(initialPartition, splitArgs, fileTexts);
-    const argv = input.argv;
-    // Whether output files are expected at all, so the worker can tell "the engine
-    // wrote nothing" from "we looked in the wrong place".
-    const expectsOutputFiles = !disablesFileOutput(argv);
+    const job = prepareJob({
+      network: typeof network === "string" ? network : networkToString(network),
+      filename,
+      // Split the way the engine does, so a quoted value with a blank stays one
+      // argument and a run of blanks gives no empty ones.
+      argv: splitArguments(
+        typeof args === "string" ? args : argumentsToString(args),
+      ),
+      files,
+      initialPartition,
+    });
 
     const worker = createInfomapWorker();
     const id = this.workerId++;
     this.workers[id] = worker;
-
-    worker.postMessage({
-      arguments: argv,
-      filename,
-      network,
-      outName,
-      files: input.files,
-      expectsOutputFiles,
-    });
-
+    worker.postMessage(job);
     return id;
   }
 

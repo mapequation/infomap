@@ -9,9 +9,14 @@
 
 #include "HierarchicalSearch.h"
 #include "ModulePruning.h"
+#include "Optimizer.h"
 #include "RecursiveSearch.h"
 #include "SuperModules.h"
 #include "TwoLevelSearch.h"
+#include "../../config/Config.h"
+#include "../../core/ResultNode.h"
+#include "../../network/InitialPartition.h"
+#include "../../utils/format.h"
 #include "../PartitionSearch.h"
 #include "../PreferredLevels.h"
 #include "../SearchInvariants.h"
@@ -22,6 +27,7 @@
 #include "../../utils/Log.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <stdexcept>
 #include <unordered_map>
 #include <utility>

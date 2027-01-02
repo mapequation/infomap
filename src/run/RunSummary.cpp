@@ -9,6 +9,7 @@
 
 #include "RunSummary.h"
 #include "RunResult.h"
+#include "../core/InfoNode.h"
 #include "../output/PartitionResult.h"
 #include "../network/StateNetwork.h"
 #include "../utils/Console.h"
