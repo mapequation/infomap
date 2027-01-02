@@ -221,80 +221,42 @@ def find_communities(
     layer_id: str | None = _UNSET,
     **infomap_options: Any,
 ) -> list[set[Any]]:
-    """Find communities in a NetworkX-style graph.
+    """Find communities in a NetworkX graph.
 
-    This is the NetworkX variant; its igraph counterpart is
-    :func:`~infomap.find_igraph_communities`. The unqualified name is kept
-    for backward compatibility.
-
-    This helper is duck-typed and does not import NetworkX. It accepts the same
-    graph objects as :meth:`Infomap.add_networkx_graph`, runs Infomap, and
-    returns communities using the original graph node labels.
+    Use :func:`~infomap.find_igraph_communities` for a python-igraph graph.
 
     Parameters
     ----------
-    g : nx.Graph
-        A NetworkX-compatible graph.
+    g : networkx.Graph
     weight : str or None, optional
-        Key to look up link weight in edge data if present. Default
-        ``"weight"``. Use ``None`` to treat every edge as weight 1. The name
-        matches networkx; the igraph counterpart
-        :func:`~infomap.find_igraph_communities` uses ``edge_weights`` /
-        ``vertex_weights`` (python-igraph's own ``community_infomap`` names).
-    node_id_attribute : str, optional
-        Node attribute for physical node ids, implying a state network.
-        Default ``"node_id"``.
-    layer_id_attribute : str, optional
-        Node attribute for layer ids, implying a multilayer network. Default
-        ``"layer_id"``.
-    multilayer_inter_intra_format : bool, optional
-        Use intra/inter format to simulate inter-layer links. Default
-        ``True``.
+        Edge attribute with the weights, ``"weight"`` by default. With ``None`` every
+        edge has weight 1.
+    node_id_attribute, layer_id_attribute, multilayer_inter_intra_format, meta_attribute
+        How a state or multilayer network, or metadata, is read from the graph. See
+        :meth:`Network.from_networkx`.
     options : Options, mapping, or None, optional
-        Base engine configuration carried the 3.0-safe way -- an
-        :class:`~infomap.Options` instance or a mapping. Any bare keyword below
-        (and an explicit ``trials`` / ``num_trials``) takes precedence.
+        Options for the run. A keyword argument replaces the same option in it.
     trials : int, optional
-        Number of independent trials; the best solution is kept. Convenience
-        alias for the ``num_trials`` Infomap option (matching
-        :func:`~infomap.find_igraph_communities`). Pass ``trials`` or
-        ``num_trials``, not both; if neither is given the engine default
-        ``num_trials=1`` applies -- raise it for research runs.
+        The same as the option ``num_trials``, and not together with it. The default is
+        1, so raise it for research.
+    initial_partition : mapping, optional
+        The modules to start from, as ``{node: module_id}``.
+    module_attribute : str, optional
+        If set, write the module of each node to this attribute of ``g``.
+    flow_attribute : str, optional
+        If set, write the flow of each node to this attribute of ``g``.
     node_id, layer_id : str, optional
         .. deprecated:: 2.16
-            The pre-2.16 spellings of ``node_id_attribute`` and
-            ``layer_id_attribute``; they emit a :class:`DeprecationWarning`
-            and leave in 3.0.
-    module_attribute : str, optional
-        If set, write each node's module id back to this node attribute on
-        ``g``.
-    flow_attribute : str, optional
-        If set, write each node's flow back to this node attribute on ``g``.
-    meta_attribute : str, optional
-        Node attribute to read categorical metadata from, for use with the
-        meta-data map equation. Values are encoded to integers in first-seen
-        order and set as Infomap metadata; nodes with missing values are
-        skipped. Raises :class:`ValueError` if the attribute is not set on
-        any node.
-    initial_partition : mapping, optional
-        Initial module assignment passed to :meth:`infomap.Infomap.run`.
-        Keys may use the original NetworkX node labels.
+            The former names of ``node_id_attribute`` and ``layer_id_attribute``.
+            They emit a :class:`DeprecationWarning` and leave in 3.0.
     **infomap_options
-        Engine options passed to :class:`infomap.Infomap`. The engine is quiet
-        by default; call ``infomap.enable_log()`` for the log. Prefer carrying
-        non-common options via the ``options=`` argument above (the 3.0-safe
-        path).
+        ``seed``, ``num_trials``, ``two_level``, ``directed`` or ``markov_time``. Give
+        other options in ``options``.
 
     Returns
     -------
     list of set
-        A partition of ``g.nodes`` grouped by top-level Infomap module. This is
-        the list-of-sets shape NetworkX's own community functions return (e.g.
-        ``networkx.community.louvain_communities``), which also keeps it drop-in
-        for a NetworkX ``community`` backend. The igraph counterpart
-        :func:`~infomap.find_igraph_communities` instead returns an
-        ``igraph.VertexClustering`` -- each finder returns its ecosystem's
-        idiomatic partition type, so the shape differs by design.
+        The nodes of each top module, as from the community functions in NetworkX.
 
     Raises
     ------
