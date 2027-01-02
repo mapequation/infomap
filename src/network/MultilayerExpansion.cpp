@@ -282,20 +282,15 @@ void MultilayerExpansion::relaxToSimilarLayers(unsigned int physId)
     const Layer& layer = *it.first;
     const auto& similar = it.second;
     const double outWeight = outWeightOf(*layer.links, physId);
-    // The links within the layer keep their weights, and those to other layers are weighted against
-    // them. At relax rate 1 there is nothing to weigh against: a node with other similar layers
-    // never stays, and spreads its out-weight over those.
-    const bool alwaysRelaxes = relaxRate >= 1.0 && similar.layers.size() > 1;
-    double sumOfOthers = 0.0;
-    for (const auto& targetIt : similar.layers)
-      sumOfOthers += targetIt.first == &layer ? 0.0 : targetIt.second;
 
     for (const auto& targetIt : similar.layers) {
       const Layer& target = *targetIt.first;
       const bool isOwnLayer = &target == &layer;
-      const double scale = isOwnLayer ? 1
-          : alwaysRelaxes             ? targetIt.second * outWeight / sumOfOthers
-                                      : targetIt.second * relaxRate / (1.0 - relaxRate) * outWeight / similar.sum;
+      // The walk relaxes to a layer in proportion to the similarity, its own layer too, and then goes
+      // on along a link there in proportion to the weight (Aslak et al. 2018, eq. 3). All links of
+      // the state node weigh as much as those in its own layer.
+      const double relaxed = relaxRate * targetIt.second / similar.sum;
+      const double scale = isOwnLayer ? 1.0 - relaxRate + relaxed : relaxed * outWeight / outWeightOf(*target.links, physId);
       const OutLinks outLinks = outLinksOf(*target.links, physId);
       for (const auto e : outLinks.positions) {
         // The state node takes its weight, which is where teleportation lands, from the
@@ -303,8 +298,6 @@ void MultilayerExpansion::relaxToSimilarLayers(unsigned int physId)
         const double weight = outLinks.weight(e);
         const unsigned int sourceState = m_network.addMultilayerNode({ layer.id, physId }, weight);
         const unsigned int targetState = m_network.addMultilayerNode({ target.id, outLinks.targetId(e) }, 0.0);
-        if (isOwnLayer && alwaysRelaxes)
-          continue;
         addLink(sourceState, targetState, weight == 0.0 ? 0.0 : scale * weight);
       }
     }
@@ -348,8 +341,6 @@ std::map<const MultilayerExpansion::Layer*, MultilayerExpansion::Similarities> M
 
 double MultilayerExpansion::divergence(const OutLinks& links1, double outWeight1, const OutLinks& links2, double outWeight2, bool& haveCommonTarget)
 {
-  const double share1 = outWeight1 / (outWeight1 + outWeight2);
-  const double share2 = outWeight2 / (outWeight1 + outWeight2);
   double entropy1 = 0.0;
   double entropy2 = 0.0;
   double entropyOfBoth = 0.0;
@@ -366,13 +357,13 @@ double MultilayerExpansion::divergence(const OutLinks& links1, double outWeight1
     if (in1) {
       const double p1 = links1.weight(*e1) / outWeight1;
       entropy1 -= p1 * std::log2(p1);
-      p += share1 * links1.weight(*e1) / outWeight1;
+      p += 0.5 * p1;
       ++e1;
     }
     if (in2) {
       const double p2 = links2.weight(*e2) / outWeight2;
       entropy2 -= p2 * std::log2(p2);
-      p += share2 * links2.weight(*e2) / outWeight2;
+      p += 0.5 * p2;
       ++e2;
     }
     entropyOfBoth -= p * std::log2(p);
@@ -380,7 +371,7 @@ double MultilayerExpansion::divergence(const OutLinks& links1, double outWeight1
   }
 
   // Rounding can take it out of its range
-  const double divergence = (share1 + share2) * entropyOfBoth - share1 * entropy1 - share2 * entropy2;
+  const double divergence = entropyOfBoth - 0.5 * entropy1 - 0.5 * entropy2;
   if (divergence < 0.0)
     return 0.0;
   return divergence > 1.0 ? 1.0 : divergence;
