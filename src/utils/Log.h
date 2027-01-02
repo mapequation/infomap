@@ -125,7 +125,7 @@ public:
   Log& print(fmt::format_string<Args...> format, Args&&... args)
   {
     if (m_visible)
-      vprint(format, fmt::make_format_args(args...));
+      vprint(format.get(), fmt::make_format_args(args...));
     return *this;
   }
 

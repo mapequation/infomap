@@ -68,7 +68,7 @@ public:
   static void note(unsigned int level, fmt::format_string<Args...> format, Args&&... args)
   {
     if (Log::isVisible(level, std::numeric_limits<int>::max()))
-      vNote(level, format, fmt::make_format_args(args...));
+      vNote(level, format.get(), fmt::make_format_args(args...));
   }
 
   // Warnings: yellow "Warning:" marker, set apart from informational notes.
@@ -76,7 +76,7 @@ public:
   static void warn(unsigned int level, fmt::format_string<Args...> format, Args&&... args)
   {
     if (Log::isVisible(level, std::numeric_limits<int>::max()))
-      vWarn(level, format, fmt::make_format_args(args...));
+      vWarn(level, format.get(), fmt::make_format_args(args...));
   }
 
   // Tier-3 verbose trace: an indented, dimmed line subordinate to the section
@@ -86,7 +86,7 @@ public:
   static void detail(unsigned int level, fmt::format_string<Args...> format, Args&&... args)
   {
     if (Log::isVisible(level, std::numeric_limits<int>::max()))
-      vDetail(level, format, fmt::make_format_args(args...));
+      vDetail(level, format.get(), fmt::make_format_args(args...));
   }
 
   // detail with an explicit upper verbosity bound (e.g. Log(1, 3)): visible only
@@ -95,7 +95,7 @@ public:
   static void detail(unsigned int level, unsigned int maxLevel, fmt::format_string<Args...> format, Args&&... args)
   {
     if (Log::isVisible(level, maxLevel))
-      vDetail(level, format, fmt::make_format_args(args...));
+      vDetail(level, format.get(), fmt::make_format_args(args...));
   }
 
   // The "→" status connector, gated like bullet()/branch(): a real arrow on a
