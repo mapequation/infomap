@@ -33,6 +33,13 @@ jobs:
       - name: Set up JavaScript build
         uses: ./.github/actions/setup-js-build
 
+      # For the native binary that the freshness checks run. The entry of the native
+      # job, which compiles the same objects.
+      - name: Set up ccache
+        uses: ./.github/actions/setup-ccache
+        with:
+          key-prefix: native-ubuntu
+
       - name: Install Playwright browser
         if: inputs.run-tests
         run: npx playwright install --with-deps chromium
