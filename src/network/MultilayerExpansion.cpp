@@ -395,10 +395,29 @@ void MultilayerExpansion::expandRegularized()
     for (const unsigned int physId : nodesOfLayer.back())
       layersOfNode[physId].push_back(layer.id);
   }
+  const double interLayerWeight = m_config.regularizationStrength * m_config.interRegularizationStrength * meanLinkWeight();
   for (std::size_t i = 0; i < m_layers.size(); ++i) {
     for (const unsigned int physId : nodesOfLayer[i])
-      addRegularizedLinks(m_layers[i], physId, layersOfNode[physId]);
+      addRegularizedLinks(m_layers[i], physId, layersOfNode[physId], interLayerWeight);
   }
+}
+
+double MultilayerExpansion::meanLinkWeight() const
+{
+  double sumWeight = 0.0;
+  std::size_t numLinks = 0;
+  for (const auto& layer : m_layers) {
+    const auto& rows = layer.links->rows();
+    for (unsigned int node = 0; node < layer.links->numNodes(); ++node) {
+      for (const auto e : rows.row(node)) {
+        if (rows.weight(e) < minExpandedWeight || (m_config.noSelfLinks && rows.target(e) == node))
+          continue;
+        sumWeight += rows.weight(e);
+        ++numLinks;
+      }
+    }
+  }
+  return numLinks > 0 ? sumWeight / static_cast<double>(numLinks) : 1.0;
 }
 
 std::vector<unsigned int> MultilayerExpansion::nodesHeldBy(const LayerLinks& links) const
@@ -413,7 +432,7 @@ std::vector<unsigned int> MultilayerExpansion::nodesHeldBy(const LayerLinks& lin
   return physIds;
 }
 
-void MultilayerExpansion::addRegularizedLinks(const Layer& layer, unsigned int physId, const std::vector<unsigned int>& layersOfNode)
+void MultilayerExpansion::addRegularizedLinks(const Layer& layer, unsigned int physId, const std::vector<unsigned int>& layersOfNode, double interLayerWeight)
 {
   const unsigned int sourceState = m_network.addMultilayerNode({ layer.id, physId });
   const OutLinks outLinks = outLinksOf(*layer.links, physId);
@@ -425,13 +444,14 @@ void MultilayerExpansion::addRegularizedLinks(const Layer& layer, unsigned int p
     ++m_numLinks.intraLayer;
   }
 
-  // The prior links the node across the layers that hold it, with a total strength of
-  // ln(number of layers). A node in one layer only has nothing to link to.
+  // The prior links the node across the layers that hold it, with a total strength of ln(number of
+  // layers) links of the mean weight, so that it does not matter which unit the weights are in. A
+  // node in one layer only has nothing to link to.
   const std::size_t numLayers = layersOfNode.size();
   if (numLayers < 2)
     return;
   const auto numTargets = m_config.noSelfLinks ? numLayers - 1 : numLayers;
-  const double weight = m_config.regularizationStrength * m_config.interRegularizationStrength * std::log(static_cast<double>(numLayers)) / static_cast<double>(numTargets);
+  const double weight = interLayerWeight * std::log(static_cast<double>(numLayers)) / static_cast<double>(numTargets);
   for (const unsigned int targetLayer : layersOfNode) {
     if (m_config.noSelfLinks && targetLayer == layer.id)
       continue;

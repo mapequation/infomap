@@ -1319,7 +1319,7 @@ TEST_CASE("Regularized multilayer one-module fallback reports the codelength of 
     double codelength;
   };
   const std::vector<Case> cases = {
-    { "--regularized", 1, 2.296430569 }, // 2.671639472 before #1287
+    { "--regularized", 1, 2.297836545 }, // 2.671639472 before #1287
     { "--regularized --directed", 1, 2.297836545 }, // 2.851861954 before #1287
   };
   const std::string resultPath = "regularized_multilayer_one_module_result.tree";
