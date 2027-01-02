@@ -32,39 +32,20 @@ not in this file.
 - `examples/python/`: executable Python examples used by `make test-python`
 - `examples/R/`: executable R examples used by `make test-r-examples`
 - `examples/cpp/minimal/`: C++ programs that use the static library, run by `make test-cpp-examples`
+- `skills/infomap/`: the agent skill for users of Infomap
 - `.github/workflows/`: CI, release, and packaging workflows
 
 ## Source Of Truth
 
-- `src/` owns runtime behavior
-- each folder in `src/` is a layer, and a file may include only its own layer and those below it. From the
-  bottom up: `utils`, `config` (options and settings), `network` (input and links), `flow`, `core` (the module
-  tree), `objective` (the map equations), `search`, `output` and `run`. `scripts/check_layers.py` checks it
-- there are two search engines: the tree engine, which is the default, and the columnar engine (`--columnar`).
-  `ARCHITECTURE.md` says which parts belong to which, and what they must agree on
-- everything in `src/` is in the namespace `infomap`, and the folders are not namespaces. A part with one way in
-  has its own (`flow`, `input`), and so do helper functions with names that say little alone (`text`, `infomath`,
-  `columns`). `detail` is for what a header needs but does not offer, and what only one `.cpp` file uses is in an
-  unnamed namespace. No `using namespace` in `src/`
-- `README.rst` is the main repository and Python-docs landing-page source
-- `interfaces/js/README.md` is the source README for the public npm package
-- `interfaces/python/source/` owns the published Python docs source
-- `interfaces/python/generated/` and `interfaces/python/src/infomap/_swig.py` are tracked Python wrapper outputs
-- `scripts/generate_binding_options.py` (`make build-binding-options`) generates
-  the option surface from the C++ parameter catalog
-  (`src/config/ParameterCatalog.cpp` + `interfaces/parameters/overrides.json`). The
-  option surface is the whole of `interfaces/python/src/infomap/_options.py`,
-  the marked signature block in `interfaces/python/src/infomap/_facade.py`,
-  `interfaces/parameters/policy.md`, and the R/TS option files. Edit the
-  catalog sources (and the generator for cross-cutting changes). Then
-  regenerate with `make build-binding-options` and confirm with
-  `make test-binding-options-freshness`. Do not hand-edit the generated option
-  code or docstrings
-- `interfaces/R/infomap/` owns the R package skeleton (`R/`, `DESCRIPTION`, `tests/`, `man/`)
-- `interfaces/R/generated/` are tracked SWIG-generated R outputs; refresh with `make build-r-swig`
+`ARCHITECTURE.md` has the details. Read it before you:
 
-When two documents disagree, fix the source document and regenerate the
-derived output; do not patch the generated copy by hand.
+- add a file, an include or a namespace in `src/`: each folder is a layer, and may
+  include only its own layer and those below it ("Layers of the core")
+- change the search or the objective: there are two search engines, which have to
+  agree on the codelength ("The two search engines")
+- change a file that is generated ("Generated files"): the SWIG wrappers, the
+  option files and signatures, the R man pages and the JavaScript metadata.
+  Change the source and regenerate. Do not edit the copy
 
 ## Bootstrap From Clean Clone
 
@@ -133,16 +114,13 @@ Run the smallest sufficient verification for the changed surface:
 - Python wrapper or packaging changes: `make build-python`,
   `make dev-python-install`, and `make test-python`
 - R wrapper or packaging changes: `make test-r` (R CMD check) plus
-  `make test-r-examples`. Refresh tracked SWIG outputs with
-  `make build-r-swig` and verify with `make test-r-swig-freshness`.
-  Regenerate the man pages and `NAMESPACE` with `make build-r-man`.
+  `make test-r-examples`
 - JavaScript worker or package changes: `npm ci` plus `make build-js` or `make test-js`
 - docs-only text changes: no code build needed; run `make build-docs` to verify the site still builds
 - workflow or release changes: run the smallest relevant local smoke check and say what remains unverified
 
-Before you push, run `make check` (seconds, no build). `make test-fast` adds
-the C++ tests (`make test-native`) and the Python unit tests
-(`make test-python-unit`).
+`make test-fast` runs the C++ tests (`make test-native`) and the Python unit
+tests (`make test-python-unit`).
 
 CI runs in two tiers. A pull request gets a fast subset: Linux and Windows,
 Python 3.14, and R release, and only the lanes whose files it changes
@@ -202,7 +180,6 @@ from) belongs in the commit message; `make check` flags it in new comments.
 
 - Verify tool availability before use: `python`, `node`, `swig`, `em++`, and the compiler toolchain
 - On some local macOS setups, Homebrew tools need `PATH="/opt/homebrew/bin:$PATH"`
-- Never develop directly on `master`; create or use a task-specific branch
 
 ## Commits and Pull Requests
 

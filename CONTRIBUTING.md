@@ -24,14 +24,12 @@ request.
 
 Before you open an agreed pull request, read:
 
-- `BUILD.md` for local build and verification commands
-- `ARCHITECTURE.md` for source-of-truth and ownership rules
-- `AGENTS.md` for repo-local maintenance guidance and the verification matrix
-- `RELEASING.md` before you touch release or publishing behavior, for the
-  Python API deprecation policy before you deprecate or remove public names,
-  and for the Python version support policy before you change the floor
+- [BUILD.md](BUILD.md) to build and test
+- [ARCHITECTURE.md](ARCHITECTURE.md) for which files own what, and which are generated
+- [AGENTS.md](AGENTS.md) for what to run to verify a change, and for the format of
+  commit messages
+- [RELEASING.md](RELEASING.md) before you change a release workflow, deprecate or
+  remove a public name in Python, or change which Python versions we support
 
-Branch from `master`. Do not push directly to `master`. Use
-[Conventional Commits](https://www.conventionalcommits.org/) for commit
-messages. Run the smallest sufficient verification from `AGENTS.md` before
-requesting review.
+Branch from `master`, and run `make check` and the smallest sufficient
+verification before you request review.
