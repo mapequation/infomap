@@ -848,3 +848,14 @@ def test_removed_field_on_options_is_visible_in_a_plain_script(tmp_path):
     assert "'threads' leaves the Python surface in 3.0" in result.stderr, result.stderr
     # Line 4 of the dedented script is the Options(...) call.
     assert "analysis.py:4" in result.stderr, result.stderr
+
+
+def test_an_option_of_the_instance_warns_once_however_often_it_runs():
+    with warnings.catch_warnings(record=True) as records:
+        warnings.simplefilter("always")
+        im = Infomap(include_self_links=False)
+        im.add_links([(1, 2), (2, 3), (3, 1)])
+        im.run()
+        im.run()
+
+    assert sum("include_self_links" in str(r.message) for r in records) == 1

@@ -109,19 +109,20 @@ one convention:
 Reading a collection-valued property like `result.names` with parentheses
 raises a plain `TypeError` (`'dict' object is not callable`); drop them.
 
-A `Result` keeps its partition when the {class}`~infomap.Network` or
-{class}`~infomap.Infomap` it came from runs again. The scalar properties,
-`modules()`, `multilevel_modules()`, `nodes()`, `to_dataframe()`, and the
-effective module counts stay readable, so you can collect the results of a sweep
-over one network and compare them afterwards. What walks the live engine does
-not survive the re-run: `tree()`, `leaf_modules()`, `links()`, the file writers,
-and the graph exports raise {class}`~infomap.StaleResultError` on the earlier
-`Result`. Call them before the network runs again. A re-run that fails counts
-too, because the engine may have reset its tree before it stopped.
+A `Result` stays as it was when the {class}`~infomap.Network` or
+{class}`~infomap.Infomap` it came from runs again, so you can collect the results
+of a sweep over one network and compare them afterwards. Each one keeps the tree
+of its run in memory. For many runs of a large network, keep `modules()` or
+`summary()` instead.
+
+The links belong to the network. Once it has changed, `links()`, the file
+writers, and the graph exports raise {class}`~infomap.StaleResultError`. A
+multilayer network also changes when it runs with another relax rate or flow
+model, which give it other links.
 
 A `Result` can be pickled, so a worker process can return one. The copy carries
-the partition without the engine, and behaves like the `Result` of an earlier
-run.
+the partition without the engine, so those methods raise on it, and so do
+`tree()` and `leaf_modules()`.
 
 ### Summary statistics
 
@@ -357,10 +358,9 @@ keep the `Result` objects: each one stays readable after its network runs again.
 
 ## Pitfalls
 
-- **A `Result` stops reading the engine when its network runs again.** Its
-  partition stays readable (`modules()`, `nodes()`, `to_dataframe()`, the
-  scalars), but `tree()`, `links()`, the file writers, and the graph exports
-  raise on it. Write files and export graphs before you re-run.
+- **The links of a `Result` are those of its network.** Write files and export
+  graphs before you add to the network: afterwards `links()`, the file writers,
+  and the graph exports raise. The partition stays readable.
 - **Module ids carry no order or meaning.** They are stable within one run but
   arbitrary across runs; compare partitions with a metric, not id equality.
 - **`modules()` returns the top level by default.** Pass `level=-1` for the

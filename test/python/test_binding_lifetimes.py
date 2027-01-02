@@ -2,7 +2,7 @@
 
 Two kinds did: iterator positions collected from a physical tree pointed into per-iterator
 storage the source dropped a step later, and the network accessors handed out a non-owning
-proxy with no tie to its owner. Both read freed heap from ordinary code -- silently when
+proxy of a network that the engine owned. Both read freed heap from ordinary code -- silently when
 the page still held the old values, which is how a partition full of zeros reached a user
 about to publish it (#900).
 """
@@ -69,26 +69,36 @@ def test_sorting_collected_positions_sees_real_flows():
     assert {node.node_id for node in by_flow} == {1, 2, 3, 4, 5}
 
 
-def test_network_proxy_keeps_its_owner_alive():
+def test_network_outlives_the_instance():
     """A helper that returns im.network and drops the instance is ordinary code."""
-    core_ref = None
 
     def helper():
-        nonlocal core_ref
         im = infomap.Infomap(silent=True)
         im.add_links(((1, 2), (2, 3), (3, 1)))
         im.run()
-        core_ref = weakref.ref(im._core)
         return im.network
 
     network = helper()
     gc.collect()
 
-    assert core_ref() is not None, (
-        "the owner was collected while its proxy was still held"
-    )
     assert network.numNodes() == 3
     assert network.numLinks() == 3
+
+
+@pytest.mark.parametrize("accessor", ["tree", "nodes", "leaf_modules"])
+def test_an_iterator_keeps_the_engine_it_walks(accessor):
+    im = _state_run()
+    expected = [(node.node_id, node.flow) for node in getattr(im, accessor)]
+    iterator = getattr(im, accessor)
+    core = weakref.ref(im._core)
+
+    im.run(no_infomap=True)
+    gc.collect()
+
+    assert core() is not None
+    assert [(node.node_id, node.flow) for node in iterator] == expected
+    del iterator
+    assert core() is None
 
 
 @pytest.mark.parametrize("run", [False, True])

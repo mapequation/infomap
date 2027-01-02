@@ -168,14 +168,14 @@ def _resolve_run_source(im_or_result: Any) -> Any:
     """Return an engine-bearing object for the annotate/write helpers.
 
     Accepts a run :class:`~infomap.Infomap` / :class:`~infomap.Network`
-    (returned unchanged) or the :class:`~infomap.Result` it produced, which
-    is generation-checked and unwrapped to its engine — so the annotate/write
-    helpers share the ``to_networkx``/``to_igraph`` input contract.
+    or the :class:`~infomap.Result` it produced, so the annotate/write helpers
+    share the ``to_networkx``/``to_igraph`` input contract.
     """
-    if hasattr(im_or_result, "_check_generation"):  # Result
-        im_or_result._check_generation()
-        return im_or_result._engine
-    return im_or_result
+    result = getattr(im_or_result, "_result", im_or_result)
+    if result is None:  # has not run
+        return im_or_result
+    getattr(result, "_engine", None)  # raises where a copy has none
+    return result
 
 
 def _annotate_networkx(
@@ -396,7 +396,7 @@ def annotate_igraph(
 
 def _result_nodes(result: Any) -> Iterator[tuple[int, Any, tuple[int, ...], float]]:
     """Yield ``(state_id, name, path, flow)`` of the leaf state nodes of a
-    ``Result`` (generation-guarded), as ``Result.nodes`` has them."""
+    ``Result``, as ``Result.nodes`` has them."""
     nodes = result._snapshot(1, True)
     names = result._names
     return zip(
@@ -411,7 +411,8 @@ def _result_nodes(result: Any) -> Iterator[tuple[int, Any, tuple[int, ...], floa
 def _result_links(result: Any):
     """Yield ``(source_state_id, target_state_id, weight)`` for a ``Result``.
 
-    Reads through the public, generation-guarded ``Result.links`` accessor.
+    Reads through the public ``Result.links``, which refuses a network that has
+    changed since the run.
     """
     return result.links(data="weight")
 
@@ -462,7 +463,6 @@ def to_networkx(
         (string-valued attributes).
     """
     nx = _import_networkx()
-    result._check_generation()
 
     directed = result._summary["directed"]
     graph = nx.DiGraph() if directed else nx.Graph()

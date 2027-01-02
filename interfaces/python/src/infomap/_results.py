@@ -229,7 +229,10 @@ class _InfomapResultsMixin:
     # TYPE_CHECKING so pyright resolves these mixin accesses without affecting
     # runtime (annotations only; the host supplies the real values).
     if TYPE_CHECKING:
-        _core: Core
+
+        @property
+        def _core(self) -> Core: ...
+
         network: Any  # the untyped SWIG network instance
 
     # -- internal, non-deprecated implementations -------------------------------
@@ -289,7 +292,7 @@ class _InfomapResultsMixin:
         return self._core.getStateNames()
 
     def _leaf_modules_impl(self):
-        return self._core.iterLeafModules()
+        return self._core.iter_leaf_modules()
 
     def _num_leaf_modules_impl(self):
         return sum(1 for _ in self._leaf_modules_impl())

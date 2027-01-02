@@ -45,22 +45,6 @@ from ._bindings import build_info as build_info  # module-level engine function
 from ._bindings import run as run  # module-level engine function (CLI driver)
 from .errors import _translate_engine_errors
 
-# The arguments of an engine that is only an in-memory builder
-SILENT_ARGS = "--silent --no-file-output"
-
-
-def _with_owner(proxy, owner):
-    """Keep `owner` alive for as long as `proxy` is reachable.
-
-    The network accessors hand out a SWIG proxy over a C++ member of the wrapper, with
-    thisown false and no lifetime tie declared anywhere in interfaces/swig. Once the
-    owning object became unreachable the wrapper was deleted and every read through the
-    proxy was a use-after-free -- silent when the freed page still held the old values,
-    a segfault otherwise (#900).
-    """
-    proxy._infomap_owner = owner
-    return proxy
-
 
 def _arrays(columns):
     """The columns of an engine table as ``array`` objects of the engine's own C types."""
@@ -70,16 +54,15 @@ def _arrays(columns):
 class NetworkInput:
     """The engine's network, to add nodes and links to.
 
-    Every method of the C++ network is reached through this. It is a network of
-    its own, or the one of an engine.
+    Every method of the C++ network is reached through this. Each run on it has
+    an engine (``Core``) of its own.
     """
 
-    def __init__(self, core: Core | None = None):
-        if core is None:
-            self.network = _Network(SILENT_ARGS)
-        else:
-            self.network = _with_owner(core.network(), core)
-        self._flow_model_is_set = core is not None and core.flowModelIsSet()
+    def __init__(self, args: str):
+        # Argument/config errors ("Unrecognized option: ...", option
+        # conflicts) are thrown while the network parses ``args``.
+        with _translate_engine_errors():
+            self.network = _Network(args)
         # Flow model an input adapter resolved from the input itself (a
         # directed graph object, an explicit ``directed=`` on the matrix and
         # edge-index adapters). Recorded rather than set on the engine: see
@@ -101,7 +84,7 @@ class NetworkInput:
         wins over a later one so a second adapter call cannot silently change
         the model.
         """
-        if self._flow_model_is_set or self.inferred_flow_model is not None:
+        if self.network.flowModelIsSet() or self.inferred_flow_model is not None:
             return
         self.inferred_flow_model = flow_model
 
@@ -113,19 +96,11 @@ class NetworkInput:
 
 
 class Core:
-    """An engine: the settings, the search and the result of the last run.
+    """The engine of one run: its settings, its search and its result."""
 
-    It has a network of its own, or runs on the one of a ``NetworkInput``.
-    """
-
-    def __init__(self, args, network_input: NetworkInput | None = None):
-        # Argument/config errors ("Unrecognized option: ...", option
-        # conflicts) are thrown while the wrapper parses ``args``.
+    def __init__(self, args: str, network_input: NetworkInput):
         with _translate_engine_errors():
-            if network_input is None:
-                self._im = InfomapWrapper(args)
-            else:
-                self._im = InfomapWrapper(args, network_input.network)
+            self._im = InfomapWrapper(args, network_input.network)
         # The engine refers to the network without owning it
         self._network_input = network_input
 
@@ -150,14 +125,24 @@ class Core:
     def iter_tree(self, level: int, states: bool):
         """An iterator over the modules and the leaf nodes."""
         if self._have_physical_tree(states):
-            return self._im.iterTreePhysical(level)
-        return self._im.iterTree(level)
+            return self._owned(self._im.iterTreePhysical(level))
+        return self._owned(self._im.iterTree(level))
 
     def iter_leaf_nodes(self, level: int, states: bool):
         """An iterator over the leaf nodes."""
         if self._have_physical_tree(states):
-            return self._im.iterLeafNodesPhysical(level)
-        return self._im.iterLeafNodes(level)
+            return self._owned(self._im.iterLeafNodesPhysical(level))
+        return self._owned(self._im.iterLeafNodes(level))
+
+    def iter_leaf_modules(self):
+        """An iterator over the leaf modules."""
+        return self._owned(self._im.iterLeafModules())
+
+    def _owned(self, iterator):
+        # It walks the tree of this engine, which the next run of the network
+        # lets go of.
+        iterator._core = self
+        return iterator
 
     def get_link_columns(self, flow=False):
         """The links as ``(source, target, weight)`` columns, or with their flow
@@ -196,7 +181,7 @@ def _args_after_input_defaults(network_input: Any, args: str | None, **defaults)
     return f"{rendered} {args}" if args else rendered
 
 
-def apply_initial_partition(core: Any, module_ids) -> None:
+def apply_initial_partition(core: Any, module_ids) -> dict:
     """Set an initial partition on ``core`` for the next run.
 
     Accepts ``{node_or_state_id: module_id}`` (integers) or, for a multilayer
@@ -231,7 +216,7 @@ def apply_initial_partition(core: Any, module_ids) -> None:
             node_ids.append(int(node_id))
             modules.append(int(module))
         core.setMultilayerInitialPartition(layer_ids, node_ids, modules)
-        return
+        return dict(zip(zip(layer_ids, node_ids, strict=True), modules, strict=True))
     # First-order path: the engine takes the partition as parallel id arrays.
     # Validate int-castability so a malformed value -- e.g. a {node: (path,)}
     # tuple -- raises a clear error instead of a raw SWIG TypeError.
@@ -246,3 +231,4 @@ def apply_initial_partition(core: Any, module_ids) -> None:
             "module ids, e.g. {1: 0, 2: 0, 3: 1}."
         ) from exc
     core.setInitialPartition(node_ids, modules)
+    return dict(zip(node_ids, modules, strict=True))

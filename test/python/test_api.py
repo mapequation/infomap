@@ -293,13 +293,10 @@ def test_result_summary_stays_valid_after_rerun(make_infomap):
     result = im.run()
 
     before = result.summary()
-    im.run()  # re-run: the Result is now stale, and no longer reads the engine
+    im.run(no_infomap=True)
 
-    # summary reads only the eager snapshot scalars, so it stays valid and
-    # never raises, unlike a walk over the engine from a stale Result.
+    assert im.summary()["top_modules"] != before["num_top_modules"]
     assert result.summary() == before
-    with pytest.raises(infomap_module.StaleResultError):
-        list(result.tree())
 
 
 def test_result_to_series_matches_summary():
@@ -411,15 +408,14 @@ def test_from_options_uses_package_construct_args(monkeypatch):
     captured = {}
 
     def fake_construct_args(args=None, **kwargs):
-        captured["args"] = args
         captured["kwargs"] = kwargs
-        return "--silent"
+        return " --two-level"
 
     init = InfomapWrapper.__init__
 
-    def fake_init(self, args):
+    def fake_init(self, args, network):
         captured["rendered_args"] = args
-        init(self, args)
+        init(self, args, network)
 
     monkeypatch.setattr(infomap_module, "_construct_args", fake_construct_args)
     monkeypatch.setattr(InfomapWrapper, "__init__", fake_init)
@@ -429,12 +425,11 @@ def test_from_options_uses_package_construct_args(monkeypatch):
         no_file_output=True,
         num_trials=7,
     )
-    im = infomap_module.Infomap.from_options(options, args="--existing")
+    im = infomap_module.Infomap.from_options(options, args="--directed")
 
     assert isinstance(im, infomap_module.Infomap)
-    assert captured["args"] == "--existing"
-    assert captured["rendered_args"] == "--silent"
-    assert captured["kwargs"]["silent"] is True
+    im._core  # an engine of this instance
+    assert captured["rendered_args"] == "--directed --silent --two-level"
     assert captured["kwargs"]["no_file_output"] is True
     assert captured["kwargs"]["num_trials"] == 7
 
@@ -546,7 +541,7 @@ def test_infomap_html_repr_shows_run_summary_and_flow(make_infomap):
 def test_infomap_html_repr_escapes_rendered_values(monkeypatch, make_infomap):
     im = make_infomap()
 
-    def fake_summary():
+    def fake_summary(im):
         return {
             "nodes": "<script>",
             "links": 0,
@@ -555,7 +550,7 @@ def test_infomap_html_repr_escapes_rendered_values(monkeypatch, make_infomap):
             "status": "not run",
         }
 
-    monkeypatch.setattr(im, "summary", fake_summary)
+    monkeypatch.setattr(summary_module, "summary_data", fake_summary)
 
     html = im._repr_html_()
 
@@ -575,13 +570,10 @@ def test_top_module_flow_bars_caps_tail_as_other(monkeypatch):
             assert depth == 1
             return [FakeModule(module_id, 1.0) for module_id in range(1, 21)]
 
-    class FakeInfomap:
-        _result = FakeResult()
-
     monkeypatch.setattr(summary_module, "_REPR_MAX_FLOW_FRACTION", 0.5)
     monkeypatch.setattr(summary_module, "_REPR_MAX_MODULES", 4)
 
-    bars = summary_module._top_module_flow_bars(FakeInfomap())
+    bars = summary_module._top_module_flow_bars(FakeResult())
 
     assert len(bars) == 5
     assert [bar["label"] for bar in bars[:-1]] == [

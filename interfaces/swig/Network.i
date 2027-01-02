@@ -23,6 +23,8 @@ public:
 #ifdef SWIGPYTHON
   // Without an engine around it
   Network(const std::string& flags);
+  bool haveLinksThatAreLeftOutBy(double weightThreshold, bool noSelfLinks) const;
+  %extend { bool flowModelIsSet() { return $self->config().flowModelIsSet; } }
 #else
   bool haveMemoryInput() const;
 #endif

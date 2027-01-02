@@ -450,12 +450,8 @@ logging.getLogger("infomap").setLevel(logging.INFO)
 
 {func}`~infomap.enable_log` (above) is the supported way to see the engine log;
 the `silent=` and `verbosity_level=` keywords are deprecated and leave
-the API in 3.0. One timing nuance if you route through logging: a stateful
-{class}`~infomap.Infomap` bakes its silence in at construction, so configure
-logging *before* you build one (its runs warn otherwise). By contrast, the
-one-shot {func}`infomap.run` always respects the current configuration.
-{class}`~infomap.Network` engines stay silent for their whole lifetime (see
-{meth}`Network.run <infomap.Network.run>`).
+the API in 3.0. Every run respects the logging configuration at that moment,
+whichever way you start it.
 
 ## Going deeper
 
