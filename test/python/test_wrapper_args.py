@@ -82,11 +82,9 @@ def test_run_forwards_variable_markov_options(monkeypatch):
     # engine's run().
     assert isinstance(result, infomap_module.Result)
     assert captured["rendered_args"] == "--synthetic"
-    # The options of the run, and those of the instance for its new engine
-    options, instance_options = captured["kwargs"]
+    (options,) = captured["kwargs"]
     assert options["variable_markov_time"] is True
     assert options["variable_markov_damping"] == 0.25
-    assert instance_options["variable_markov_time"] is False
 
 
 def test_construct_args_renders_variable_markov_min_scale():

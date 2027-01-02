@@ -86,12 +86,11 @@ from .network import Network
 from .result import Result, TreeNode
 
 
-def _engine_args(args, options):
+def _engine_args(args, log_options, rendered):
     """The arguments every engine of an instance is made with."""
     # In routed log mode (handlers on the "infomap" logger), logging is the
     # emission control, whatever ``silent`` says.
-    kwargs = _apply_engine_log_overrides(options.to_kwargs())
-    return _package_construct_args()(args, **kwargs)
+    return _construct_args(args, **_apply_engine_log_overrides(log_options)) + rendered
 
 
 def _package_construct_args():
@@ -216,7 +215,15 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         self._options = options
         # Without a reference to self: a cycle would keep the engine until a
         # full garbage collection.
-        engine_args = partial(_engine_args, args, options)
+        log_options = {
+            "silent": options.silent,
+            "verbosity_level": options.verbosity_level,
+        }
+        # Rendered once, as some options warn when they are
+        rendered = _package_construct_args()(
+            **{**options.to_kwargs(), "silent": False, "verbosity_level": 1}
+        )
+        engine_args = partial(_engine_args, args, log_options, rendered)
         self._network = Network._with_input(NetworkInput(engine_args()), engine_args)
         self._input = self._network._input
         self._partition = {}
