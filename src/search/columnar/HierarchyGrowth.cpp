@@ -10,7 +10,7 @@
 #include "HierarchyGrowth.h"
 #include "ColumnarProblem.h"
 #include "StackScorer.h"
-#include "../../objective/StackCodelength.h"
+#include "../../objective/columnar/StackCodelength.h"
 
 #include <cstdlib>
 #include <utility>

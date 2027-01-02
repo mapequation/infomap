@@ -1,6 +1,8 @@
 #include "vendor/doctest.h"
 
+#include "Infomap.h"
 #include "TestUtils.h"
+#include "config/CommandLineOption.h"
 #include "config/Config.h"
 #include "utils/InfomapError.h"
 #include "config/OutputFormats.h"
@@ -17,6 +19,8 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>

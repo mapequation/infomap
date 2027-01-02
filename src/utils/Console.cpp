@@ -14,6 +14,8 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <ostream>
+#include <utility>
 
 #ifndef _WIN32
 #include <unistd.h>

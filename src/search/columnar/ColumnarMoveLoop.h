@@ -11,10 +11,10 @@
 #define COLUMNARMOVELOOP_H_
 
 #include "ModulePartition.h"
-#include "../../core/ColumnarLevel.h"
+#include "../../core/columnar/ColumnarLevel.h"
 #include "../../core/IdVector.h"
-#include "../../objective/ColumnarCorrection.h"
-#include "../../objective/MoveCandidates.h"
+#include "../../objective/columnar/ColumnarCorrection.h"
+#include "../../objective/columnar/MoveCandidates.h"
 
 namespace infomap {
 

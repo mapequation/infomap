@@ -10,6 +10,7 @@
 #include "FlowOutput.h"
 #include "FlowWorkspace.h"
 #include "MarkovTime.h"
+#include "../network/ImplicitLinks.h"
 #include "../utils/Console.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"

@@ -157,26 +157,27 @@ build-binding-options: build-native ## Regenerate Python, R, and TypeScript opti
 print-parameter-policy: build-native ## Render the parameter-policy surface matrix as Markdown.
 	@$(PYTHON_FOR_BUILD_CONFIG) scripts/render_parameter_policy.py --binary ./Infomap
 
+report_tool = @printf "%s (%s): %s\n" "$(1)" "$(2)" "$$(command -v $(2) 2>/dev/null || echo missing)"
+
 doctor: ## Inspect tool availability and active build flags.
 	@printf "%s\n" "Infomap doctor" ""
 	@printf "Platform: %s\n" "$(UNAME_S)"
 	@printf "Mode: MODE=%s OPENMP=%s NATIVE_ARCH=%s FEATURES=%s\n" "$(MODE)" "$(OPENMP)" "$(NATIVE_ARCH)" "$(if $(BUILD_CONFIG_ENABLED_FEATURES),$(BUILD_CONFIG_ENABLED_FEATURES),none)"
 	@printf "Policy: MODE drives Infomap optimization/debug flags for native, Python, and CMake targets.\n"
 	@printf "Opt-in: NATIVE_ARCH=1 enables -march=native+LTO+unroll and produces a non-portable binary.\n"
-	@printf "Mode detail: %s\n" "$(if $(filter debug,$(MODE)),$(if $(filter msvc,$(BUILD_CONFIG_COMPILER_FAMILY)),debug => /Od /Zi,debug => -O0 -g),$(if $(filter msvc,$(BUILD_CONFIG_COMPILER_FAMILY)),release => /O2,release => -O3))"
 	@printf "CMake detail: CMAKE_BUILD_TYPE=%s is kept for generator/output behavior; MODE still owns Infomap compile flags.\n" "$(CMAKE_BUILD_TYPE)"
 	@printf "Parallel jobs: %s\n" "$(JOBS)"
 	@printf "ccache: %s\n" "$(or $(CCACHE_LAUNCHER),disabled)"
 	@printf "make: %s\n" "$$(command -v $(MAKE) 2>/dev/null || echo missing)"
-	@printf "cxx (%s): %s\n" "$(CXX)" "$$(command -v $(CXX) 2>/dev/null || echo missing)"
-	@printf "python (%s): %s\n" "$(PYTHON)" "$$(command -v $(PYTHON) 2>/dev/null || echo missing)"
+	$(call report_tool,cxx,$(CXX))
+	$(call report_tool,python,$(PYTHON))
 	@printf "python build module: %s\n" "$$($(PYTHON) -c 'from importlib.metadata import version; print(version(\"build\"))' 2>/dev/null || echo 'missing (pip install build)')"
-	@printf "swig (%s): %s\n" "$(SWIG)" "$$(command -v $(SWIG) 2>/dev/null || echo missing)"
+	$(call report_tool,swig,$(SWIG))
 	@printf "swig version: %s\n" "$$($(SWIG) -version 2>/dev/null | sed -nE 's/.*SWIG Version[[:space:]]+([0-9.]+).*/\1/p' | head -1 || echo unknown) (tracked wrappers require $(REQUIRED_SWIG_VERSION))"
-	@printf "R (%s): %s\n" "$(R)" "$$(command -v $(R) 2>/dev/null || echo missing)"
+	$(call report_tool,R,$(R))
 	@printf "R version: %s\n" "$$($(R) --version 2>/dev/null | sed -nE 's/^R version ([0-9.]+).*/\1/p' | head -1 || echo missing)"
-	@printf "Rscript (%s): %s\n" "$(RSCRIPT)" "$$(command -v $(RSCRIPT) 2>/dev/null || echo missing)"
-	@printf "air (%s): %s\n" "$(AIR)" "$$(command -v $(AIR) 2>/dev/null || echo missing)"
+	$(call report_tool,Rscript,$(RSCRIPT))
+	$(call report_tool,air,$(AIR))
 	@printf "air version: %s\n" "$$($(AIR) --version 2>/dev/null || echo missing)"
 	@printf "R packages:\n"
 	@if command -v $(RSCRIPT) >/dev/null 2>&1; then \
@@ -191,17 +192,17 @@ doctor: ## Inspect tool availability and active build flags.
 	else \
 		printf "  Rscript not available; cannot probe R packages\n"; \
 	fi
-	@printf "node (%s): %s\n" "$(NODE)" "$$(command -v $(NODE) 2>/dev/null || echo missing)"
-	@printf "npm (%s): %s\n" "$(NPM)" "$$(command -v $(NPM) 2>/dev/null || echo missing)"
+	$(call report_tool,node,$(NODE))
+	$(call report_tool,npm,$(NPM))
 	@printf "sphinx (%s): %s\n" "$(SPHINX_BUILD)" "$(if $(SPHINX_BUILD_BIN),$(SPHINX_BUILD_BIN),python -m sphinx)"
-	@printf "cmake (%s): %s\n" "$(CMAKE)" "$$(command -v $(CMAKE) 2>/dev/null || echo missing)"
-	@printf "ctest (%s): %s\n" "$(CTEST)" "$$(command -v $(CTEST) 2>/dev/null || echo missing)"
-	@printf "clang-format (%s): %s\n" "$(CLANG_FORMAT)" "$$(command -v $(CLANG_FORMAT) 2>/dev/null || echo missing)"
-	@printf "clang-tidy (%s): %s\n" "$(CLANG_TIDY)" "$$(command -v $(CLANG_TIDY) 2>/dev/null || echo missing)"
-	@printf "clangd (%s): %s\n" "$(CLANGD)" "$$(command -v $(CLANGD) 2>/dev/null || echo missing)"
-	@printf "ninja (%s): %s\n" "$(NINJA)" "$$(command -v $(NINJA) 2>/dev/null || echo missing)"
+	$(call report_tool,cmake,$(CMAKE))
+	$(call report_tool,ctest,$(CTEST))
+	$(call report_tool,clang-format,$(CLANG_FORMAT))
+	$(call report_tool,clang-tidy,$(CLANG_TIDY))
+	$(call report_tool,clangd,$(CLANGD))
+	$(call report_tool,ninja,$(NINJA))
 	@printf "compile_commands.json: %s\n" "$$([ -e compile_commands.json ] && printf present || printf missing)"
-	@printf "em++ (%s): %s\n" "$(EMXX)" "$$(command -v $(EMXX) 2>/dev/null || echo missing)"
+	$(call report_tool,em++,$(EMXX))
 	@printf "NATIVE_CXXFLAGS=%s\n" "$(NATIVE_CXXFLAGS)"
 	@printf "NATIVE_LDFLAGS=%s\n" "$(NATIVE_LDFLAGS)"
 	@if [ "$(UNAME_S)" = "Darwin" ]; then \

@@ -1,3 +1,4 @@
+#include "Infomap.h"
 #include "TestUtils.h"
 #include "config/Config.h"
 
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>

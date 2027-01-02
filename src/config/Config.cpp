@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "Config.h"
+#include "CommandLineOption.h"
 #include "ConfigRules.h"
 #include "../utils/FileSystem.h"
 #include "../utils/InfomapError.h"
@@ -19,6 +20,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <iterator>
+#include <ostream>
 #include <vector>
 #include <stdexcept>
 #include <utility>

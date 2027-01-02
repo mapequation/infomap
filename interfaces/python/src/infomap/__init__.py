@@ -135,7 +135,6 @@ try:
     from . import tl as tl
     from ._facade import *  # noqa: F403
     from ._facade import __all__ as _FACADE_ALL
-    from ._options import _construct_args as _construct_args
 
     __all__.extend(_FACADE_ALL)
     __all__.append("datasets")

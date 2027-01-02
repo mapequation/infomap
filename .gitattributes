@@ -8,8 +8,8 @@
 # `linguist-generated=true` collapses them in GitHub pull-request diffs and
 # drops them from the repository language stats — without changing the build.
 # Regenerate with `make build-python-swig build-r-swig build-binding-options`
-# (+ js metadata) and `devtools::document()` for the R docs; CI verifies
-# freshness for everything except the roxygen output.
+# and `devtools::document()` for the R docs; CI verifies freshness for
+# everything except the roxygen output.
 
 # SWIG wrappers + the binding/metadata files that live in the generated/ dirs
 interfaces/**/generated/** linguist-generated=true

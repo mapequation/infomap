@@ -11,6 +11,7 @@
 #include "RunResult.h"
 #include "SearchEngine.h"
 #include "../core/iterators/InfomapIterator.h"
+#include "../output/PerLevelCodelength.h"
 #include "../search/PartitionTree.h"
 
 #include <sstream>

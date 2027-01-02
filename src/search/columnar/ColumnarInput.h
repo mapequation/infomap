@@ -11,7 +11,7 @@
 #define COLUMNARINPUT_H_
 
 #include "ColumnarProblem.h"
-#include "../../core/ColumnarLevel.h"
+#include "../../core/columnar/ColumnarLevel.h"
 
 #include <memory>
 

@@ -4,19 +4,7 @@ Use this reference when the user asks why a result looks surprising, why a run i
 
 ## One module or fewer modules than expected
 
-Start from `references/reproducibility.md` for codelength interpretation. A one-module result usually means the current representation and flow model did not find a modular description shorter than the one-level baseline.
-
-Practical checks:
-
-- Confirm weights mean stronger interaction/flow, not distance or dissimilarity.
-- Confirm directionality and the installed flow-model or directedness options.
-- Run more trials or compare seeds if the network is stochastic or hard to optimize.
-- For dense or aggregated networks, test whether filtering weak links changes the signal, using the installed option name.
-- For scale sensitivity, explore lower Markov-time settings to look for smaller modules, but treat this as a modeling choice.
-- To bias the search toward a target granularity, consider the installed preferred-module-count option if available, but treat it as a modeling choice and report it.
-- If you can stratify the data by context, model layers/state nodes; do not flatten.
-- To evaluate an expected partition, look for the installed cluster-data / no-optimization options or initial-partition API. Use them to calculate codelength without optimization when the installed interface supports it. For Python, see *Scoring a partition you already have* in `references/python.md`.
-- Confirm that the weights were read at all. The Python graph adapters read only the edge attribute named `weight`; see *Before you trust a run* in `references/python.md`.
+A one-module result usually means that no modular description was shorter than the one-level baseline under the current representation and flow model. *Codelength and one-module results* in `references/reproducibility.md` explains the numbers and lists what to check.
 
 Source discussions: [#241](https://github.com/mapequation/infomap/discussions/241), [#340](https://github.com/mapequation/infomap/discussions/340).
 

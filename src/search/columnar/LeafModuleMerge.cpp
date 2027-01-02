@@ -10,9 +10,12 @@
 #include "LeafModuleMerge.h"
 #include "ColumnarProblem.h"
 #include "LeafPartition.h"
-#include "../../core/ColumnarIds.h"
-#include "../../core/ColumnarStack.h"
-#include "../../core/ColumnarTeleportSums.h"
+#include "../../core/columnar/ColumnarIds.h"
+#include "../../core/columnar/ColumnarLevel.h"
+#include "../../core/columnar/ColumnarStack.h"
+#include "../../core/columnar/ColumnarTeleportSums.h"
+#include "../../core/IdVector.h"
+#include "../../objective/columnar/ColumnarCorrection.h"
 #include "../../utils/infomath.h"
 
 #include <numeric>

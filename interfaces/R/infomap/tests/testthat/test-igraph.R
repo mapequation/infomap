@@ -188,3 +188,17 @@ test_that("igraph edge weights reach the engine", {
   expect_equal(by_name$codelength, baseline$codelength)
   expect_equal(by_vector$codelength, baseline$codelength)
 })
+
+test_that("add_igraph takes a vector with the weight of each edge", {
+  skip_if_not_installed("igraph")
+  g <- igraph::make_graph(c(1, 2, 2, 3, 3, 1), directed = FALSE)
+  named <- Infomap(silent = TRUE)
+  named$add_igraph(igraph::set_edge_attr(g, "weight", value = c(1, 2, 3)))
+  given <- Infomap(silent = TRUE)
+  given$add_igraph(g, weight = c(1, 2, 3))
+  expect_equal(given$get_links(), named$get_links())
+
+  im <- Infomap(silent = TRUE)
+  expect_error(im$add_igraph(g, weight = c(1, 2)), "one value per edge")
+  expect_error(im$add_igraph(g, weight = c(1, NA, 2)), "missing values")
+})

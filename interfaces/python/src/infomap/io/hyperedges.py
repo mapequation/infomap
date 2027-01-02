@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from numbers import Real
@@ -13,6 +14,9 @@ from .networkx import _label_to_internal_id, _stable_unique_labels
 # Network.from_hyperedges. Empty __all__ so the submodule does not surface its
 # plumbing.
 __all__: list[str] = []
+
+# Bounds the memory that the links take on their way to the engine
+_LINKS_AT_A_TIME = 100_000
 
 
 def _positive_weight(value: Any, owner: str) -> float:
@@ -68,6 +72,35 @@ def _read_weights(weights: Any, hyperedges: list[Any], *, keyed: bool) -> list[f
     ]
 
 
+def _add_links_within(infomap: Any, hyperedges: list[tuple], *, lazy: bool) -> None:
+    """Link the nodes of each hyperedge, all of which have the same number of nodes.
+
+    A hyperedge is its layer id, its weight, and the ids and the weights of its
+    nodes.
+    """
+    import numpy as np
+
+    layer_ids, edge_weights, node_ids, node_weights = map(
+        np.array, zip(*hyperedges, strict=True)
+    )
+    # steps[i, j, k] is the weight of the link from node j to node k in hyperedge i
+    size = node_ids.shape[1]
+    steps = np.repeat(node_weights[:, np.newaxis, :], size, axis=1)
+    if not lazy:
+        steps[:, np.arange(size), np.arange(size)] = 0.0
+    steps *= edge_weights[:, np.newaxis, np.newaxis] / steps.sum(axis=2, keepdims=True)
+
+    links = np.empty((steps.size, 4))
+    links[:, 0] = np.repeat(layer_ids, size**2)
+    links[:, 1] = np.repeat(node_ids, size)
+    links[:, 2] = np.repeat(node_ids, size, axis=0).ravel()
+    links[:, 3] = steps.ravel()
+    is_link = links[:, 3] != 0.0
+    if not is_link.all():
+        links = links[is_link]
+    infomap.add_multilayer_intra_links(links)
+
+
 def add_hyperedges(
     infomap: Any,
     hyperedges: Any,
@@ -87,7 +120,7 @@ def add_hyperedges(
     weight. Those are the visit rates of the lazy walk when no node weight
     depends on the hyperedge, and teleportation then leaves them as they are.
     """
-    np = require_numpy("hypergraph support")
+    require_numpy("hypergraph support")
 
     keyed = isinstance(hyperedges, Mapping)
     if keyed:
@@ -110,38 +143,36 @@ def add_hyperedges(
     # A walker that has to leave its node never enters a hyperedge with nobody
     # else in it. Such a hyperedge only keeps a node that is in no other one.
     placed = {node for nodes in members if len(nodes) > 1 for node in nodes}
-    state_id = 0
+    layer_ids: list[int] = []
+    node_ids: list[int] = []
+    node_weights: list[float] = []
+    linked: defaultdict[int, list[tuple]] = defaultdict(list)
     for layer_id, (nodes, edge_weight) in enumerate(
         zip(members, edge_weights, strict=True)
     ):
-        can_enter = lazy or len(nodes) > 1
-        for node, node_weight in nodes.items():
-            if not can_enter:
-                if node in placed:
-                    continue
-                placed.add(node)
-            infomap.network.add_multilayer_node(
-                state_id,
-                layer_id,
-                node_map[node],
-                edge_weight * node_weight if can_enter else 0.0,
-            )
-            state_id += 1
-        if not nodes or not can_enter:
+        if lazy or len(nodes) > 1:
+            ids = [node_map[node] for node in nodes]
+            weights_within = list(nodes.values())
+            layer_ids += [layer_id] * len(ids)
+            node_ids += ids
+            node_weights += [edge_weight * weight for weight in weights_within]
+            if ids:
+                linked[len(ids)].append((layer_id, edge_weight, ids, weights_within))
             continue
+        for node in nodes:
+            if node not in placed:
+                placed.add(node)
+                layer_ids.append(layer_id)
+                node_ids.append(node_map[node])
+                node_weights.append(0.0)
+    infomap.network.addMultilayerNodes(
+        list(range(len(node_ids))), layer_ids, node_ids, node_weights
+    )
 
-        node_ids = np.array([node_map[node] for node in nodes], dtype=np.float64)
-        steps = np.tile(np.array(list(nodes.values())), (len(nodes), 1))
-        if not lazy:
-            np.fill_diagonal(steps, 0.0)
-        steps *= edge_weight / steps.sum(axis=1, keepdims=True)
-
-        sources, targets = np.nonzero(steps)
-        links = np.empty((sources.size, 4))
-        links[:, 0] = layer_id
-        links[:, 1] = node_ids[sources]
-        links[:, 2] = node_ids[targets]
-        links[:, 3] = steps[sources, targets]
-        infomap.add_multilayer_intra_links(links)
+    # Hyperedges of one size fit in one array, so NumPy and the engine take many at a time
+    for size, same_size in linked.items():
+        step = max(1, _LINKS_AT_A_TIME // size**2)
+        for start in range(0, len(same_size), step):
+            _add_links_within(infomap, same_size[start : start + step], lazy=lazy)
 
     return {node_id: label for label, node_id in node_map.items()}

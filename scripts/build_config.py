@@ -12,7 +12,7 @@ from pathlib import Path
 
 # Single source of truth for the C++ language standard across every build
 # surface: the native/Python flag lists below embed it, and the JS/Emscripten
-# build reads it back via the `field` / `make-export` interfaces. Bump here only.
+# build reads it back via the `make-export` format. Bump here only.
 # C++14 because igraph vendors src/ and compiles it as C++14. The R package keeps
 # CXX_STD = CXX17, which compiles the same sources.
 CXX_STANDARD = "c++14"
@@ -22,26 +22,18 @@ FEATURE_REGISTRY = {
     "regularized-multilayer": {
         "define": "INFOMAP_FEATURE_REGULARIZED_MULTILAYER",
         "description": "Enable experimental regularized flow for multilayer networks.",
-        "requires": [],
-        "conflicts": [],
     },
     "lossy-map-equation": {
         "define": "INFOMAP_FEATURE_LOSSY_MAP_EQUATION",
         "description": "Enable the experimental lossy map equation (noise modules, rate-distortion objective).",
-        "requires": [],
-        "conflicts": [],
     },
     "metadata-encoding": {
         "define": "INFOMAP_FEATURE_METADATA_ENCODING",
         "description": "Enable the experimental metadata-dependent encoding of random walks.",
-        "requires": [],
-        "conflicts": [],
     },
     "test-feature": {
         "define": "INFOMAP_FEATURE_TEST_FEATURE",
         "description": "Internal canary used to verify compile-time feature gates.",
-        "requires": [],
-        "conflicts": [],
     },
 }
 
@@ -227,22 +219,6 @@ def _normalize_features(features):
     return [feature for feature in FEATURE_REGISTRY if feature in requested]
 
 
-def _validate_features(features):
-    enabled = set(features)
-    for feature in features:
-        spec = FEATURE_REGISTRY[feature]
-        missing = [
-            dependency for dependency in spec["requires"] if dependency not in enabled
-        ]
-        if missing:
-            raise ValueError(f"Feature '{feature}' requires: {', '.join(missing)}.")
-        conflicts = [conflict for conflict in spec["conflicts"] if conflict in enabled]
-        if conflicts:
-            raise ValueError(
-                f"Feature '{feature}' conflicts with: {', '.join(conflicts)}."
-            )
-
-
 def _define_flag(compiler_family, define):
     if compiler_family == "msvc":
         return f"/D{define}=1"
@@ -346,7 +322,6 @@ def resolve_build_config(
     compiler_family = _compiler_family_for_platform(compiler, platform_name)
     is_darwin = platform_name in {"darwin", "Darwin"}
     enabled_features = _normalize_features(features)
-    _validate_features(enabled_features)
 
     brew_prefix = _brew_prefix() if is_darwin else ""
     libomp_prefix = _brew_prefix("libomp") if is_darwin else ""
@@ -409,7 +384,7 @@ def resolve_build_config(
         + _split_flags(cppflags)
         + _split_flags(cxxflags)
     )
-    # The flow invariant checks (InfomapBase::checkInvariants) are on in debug builds. CMake
+    # The flow invariant checks (src/search/SearchInvariants.h) are on in debug builds. CMake
     # sets the define itself, PUBLIC on infomap_core, so it is not in cmake_compile_flags.
     debug_compile_flags = (
         [_define_flag(compiler_family, "INFOMAP_CHECK_INVARIANTS")]
@@ -465,12 +440,8 @@ def _field_value(config, field):
 # the `make-export` format so the Makefile can resolve the whole build config in
 # a single invocation instead of one process per field.
 MAKE_EXPORT_FIELDS = (
-    ("BUILD_CONFIG_MODE", "mode"),
     ("BUILD_CONFIG_CXX_STANDARD", "cxx_standard"),
-    ("BUILD_CONFIG_OPENMP", "openmp"),
     ("BUILD_CONFIG_ENABLED_FEATURES", "enabled_features"),
-    ("BUILD_CONFIG_PLATFORM", "platform"),
-    ("BUILD_CONFIG_COMPILER", "compiler"),
     ("BUILD_CONFIG_COMPILER_FAMILY", "compiler_family"),
     ("BUILD_CONFIG_BREW_PREFIX", "brew_prefix"),
     ("BUILD_CONFIG_LIBOMP_PREFIX", "libomp_prefix"),
@@ -493,28 +464,7 @@ def _make_export(config):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("format", choices=["json", "field", "make-export"])
-    parser.add_argument(
-        "--field",
-        choices=[
-            "mode",
-            "cxx_standard",
-            "openmp",
-            "native_arch",
-            "enabled_features",
-            "enabled_feature_defines",
-            "platform",
-            "compiler",
-            "compiler_family",
-            "brew_prefix",
-            "libomp_prefix",
-            "deployment_target",
-            "cmake_compile_flags",
-            "cmake_openmp_compile_flags",
-            "compile_flags",
-            "link_flags",
-        ],
-    )
+    parser.add_argument("format", choices=["json", "make-export"])
     parser.add_argument("--mode", default="release", choices=["release", "debug"])
     parser.add_argument("--openmp", default="1")
     parser.add_argument("--native-arch", default="0")
@@ -548,13 +498,8 @@ def main():
     if args.format == "json":
         json.dump(config, sys.stdout)
         sys.stdout.write("\n")
-    elif args.format == "make-export":
-        sys.stdout.write(_make_export(config))
-        sys.stdout.write("\n")
     else:
-        if not args.field:
-            parser.error("--field is required when format=field")
-        sys.stdout.write(_field_value(config, args.field))
+        sys.stdout.write(_make_export(config))
         sys.stdout.write("\n")
 
 

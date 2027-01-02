@@ -114,14 +114,6 @@ def _weighted_edges(g, weight):
             seen.add(source)
 
 
-def _announce_removed_fields(options, infomap_options):
-    from .._options import _warn_removed_overrides
-
-    _warn_removed_overrides(infomap_options, "init")
-    if isinstance(options, Mapping):
-        _warn_removed_overrides(options, "init")
-
-
 def _state_label_name(label, attribute_name):
     # Decided per node, not from the first label of the graph: a string label
     # is the name, any other label type (an int, a tuple, ...) is not and the
@@ -229,80 +221,42 @@ def find_communities(
     layer_id: str | None = _UNSET,
     **infomap_options: Any,
 ) -> list[set[Any]]:
-    """Find communities in a NetworkX-style graph.
+    """Find communities in a NetworkX graph.
 
-    This is the NetworkX variant; its igraph counterpart is
-    :func:`~infomap.find_igraph_communities`. The unqualified name is kept
-    for backward compatibility.
-
-    This helper is duck-typed and does not import NetworkX. It accepts the same
-    graph objects as :meth:`Infomap.add_networkx_graph`, runs Infomap, and
-    returns communities using the original graph node labels.
+    Use :func:`~infomap.find_igraph_communities` for a python-igraph graph.
 
     Parameters
     ----------
-    g : nx.Graph
-        A NetworkX-compatible graph.
+    g : networkx.Graph
     weight : str or None, optional
-        Key to look up link weight in edge data if present. Default
-        ``"weight"``. Use ``None`` to treat every edge as weight 1. The name
-        matches networkx; the igraph counterpart
-        :func:`~infomap.find_igraph_communities` uses ``edge_weights`` /
-        ``vertex_weights`` (python-igraph's own ``community_infomap`` names).
-    node_id_attribute : str, optional
-        Node attribute for physical node ids, implying a state network.
-        Default ``"node_id"``.
-    layer_id_attribute : str, optional
-        Node attribute for layer ids, implying a multilayer network. Default
-        ``"layer_id"``.
-    multilayer_inter_intra_format : bool, optional
-        Use intra/inter format to simulate inter-layer links. Default
-        ``True``.
+        Edge attribute with the weights, ``"weight"`` by default. With ``None`` every
+        edge has weight 1.
+    node_id_attribute, layer_id_attribute, multilayer_inter_intra_format, meta_attribute
+        How a state or multilayer network, or metadata, is read from the graph. See
+        :meth:`Network.from_networkx`.
     options : Options, mapping, or None, optional
-        Base engine configuration carried the 3.0-safe way -- an
-        :class:`~infomap.Options` instance or a mapping. Any bare keyword below
-        (and an explicit ``trials`` / ``num_trials``) takes precedence.
+        Options for the run. A keyword argument replaces the same option in it.
     trials : int, optional
-        Number of independent trials; the best solution is kept. Convenience
-        alias for the ``num_trials`` Infomap option (matching
-        :func:`~infomap.find_igraph_communities`). Pass ``trials`` or
-        ``num_trials``, not both; if neither is given the engine default
-        ``num_trials=1`` applies -- raise it for research runs.
+        The same as the option ``num_trials``, and not together with it. The default is
+        1, so raise it for research.
+    initial_partition : mapping, optional
+        The modules to start from, as ``{node: module_id}``.
+    module_attribute : str, optional
+        If set, write the module of each node to this attribute of ``g``.
+    flow_attribute : str, optional
+        If set, write the flow of each node to this attribute of ``g``.
     node_id, layer_id : str, optional
         .. deprecated:: 2.16
-            The pre-2.16 spellings of ``node_id_attribute`` and
-            ``layer_id_attribute``; they emit a :class:`DeprecationWarning`
-            and leave in 3.0.
-    module_attribute : str, optional
-        If set, write each node's module id back to this node attribute on
-        ``g``.
-    flow_attribute : str, optional
-        If set, write each node's flow back to this node attribute on ``g``.
-    meta_attribute : str, optional
-        Node attribute to read categorical metadata from, for use with the
-        meta-data map equation. Values are encoded to integers in first-seen
-        order and set as Infomap metadata; nodes with missing values are
-        skipped. Raises :class:`ValueError` if the attribute is not set on
-        any node.
-    initial_partition : mapping, optional
-        Initial module assignment passed to :meth:`infomap.Infomap.run`.
-        Keys may use the original NetworkX node labels.
+            The former names of ``node_id_attribute`` and ``layer_id_attribute``.
+            They emit a :class:`DeprecationWarning` and leave in 3.0.
     **infomap_options
-        Engine options passed to :class:`infomap.Infomap`. The engine is quiet
-        by default; call ``infomap.enable_log()`` for the log. Prefer carrying
-        non-common options via the ``options=`` argument above (the 3.0-safe
-        path).
+        ``seed``, ``num_trials``, ``two_level``, ``directed`` or ``markov_time``. Give
+        other options in ``options``.
 
     Returns
     -------
     list of set
-        A partition of ``g.nodes`` grouped by top-level Infomap module. This is
-        the list-of-sets shape NetworkX's own community functions return (e.g.
-        ``networkx.community.louvain_communities``), which also keeps it drop-in
-        for a NetworkX ``community`` backend. The igraph counterpart
-        :func:`~infomap.find_igraph_communities` instead returns an
-        ``igraph.VertexClustering`` -- each finder returns its ecosystem's
-        idiomatic partition type, so the shape differs by design.
+        The nodes of each top module, as from the community functions in NetworkX.
 
     Raises
     ------
@@ -343,11 +297,11 @@ def find_communities(
         default="layer_id",
     )
     if len(g.nodes) == 0:
-        # No engine is built for an empty graph, so the constructor's merge --
-        # which is where a removed field typed here is normally announced --
-        # never runs. Announce it before returning, so the notice does not
-        # depend on the input's size (#915).
-        _announce_removed_fields(options, infomap_options)
+        # No engine is made for an empty graph, but the options are checked and
+        # warned about all the same.
+        from .._options import _merge_options
+
+        _merge_options(options, infomap_options)
         return []
 
     # The options= carrier goes through as the base configuration and the
@@ -390,28 +344,9 @@ def add_networkx_graph(
     multilayer_inter_intra_format: bool = True,
     meta_attribute: str | None = None,
 ) -> dict[int, Any]:
-    """Add a NetworkX-style graph to an Infomap instance.
+    """Add a NetworkX graph to an :class:`Infomap` or :class:`Network`.
 
-    Directedness
-    ------------
-    Auto-detected from the graph: when ``g.is_directed()`` is true (e.g. an
-    ``nx.DiGraph``) and no flow model has been set on the instance, the
-    ``directed`` flag is enabled. (The graph-library adapters diverge here:
-    networkx and igraph auto-detect via ``is_directed()``; ``add_scipy_sparse_matrix``
-    defaults ``directed=False``; ``add_edge_index`` defaults ``directed=True``.)
-
-    Weight parameter
-    ----------------
-    This adapter names its edge-weight parameter ``weight`` (the edge-data key
-    to read; ``None`` treats every edge as weight 1). The other adapters use
-    different names: igraph ``edge_weights``, scipy ``weighted`` (a bool),
-    edge_index ``edge_weight``.
-
-    MultiGraph / self-loops
-    -----------------------
-    Parallel edges from an ``nx.MultiGraph``/``nx.MultiDiGraph`` are each
-    handed to the engine, where their weights accumulate, and self-loops
-    (``g.add_edge(n, n)``) are handed over as they are.
+    :meth:`Network.from_networkx` describes the arguments.
     """
     nodes = list(g.nodes)
     if not nodes:

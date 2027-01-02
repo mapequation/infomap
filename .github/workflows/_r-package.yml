@@ -88,7 +88,8 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
 
-      - name: Use a fast apt mirror
+      - &use-fast-apt-mirror
+        name: Use a fast apt mirror
         # A republish of a release tag that predates the action checks out a
         # tree without it.
         if: hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
@@ -98,7 +99,8 @@ jobs:
       # mirror until the job timeout (60 min, several times in Nov 2026). Each
       # gets a bounded attempt; on a timeout, use-fast-apt-mirror clears the
       # stalled apt and flips the mirror order, and the step runs once more.
-      - name: Set up R
+      - &setup-r
+        name: Set up R
         id: setup-r
         continue-on-error: true
         timeout-minutes: 6
@@ -107,13 +109,15 @@ jobs:
           r-version: ${{ matrix.r }}
           use-public-rspm: true
 
-      - name: Reset apt for the R setup retry
+      - &reset-apt-for-r
+        name: Reset apt for the R setup retry
         if: steps.setup-r.outcome == 'failure' && hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
         uses: ./.github/actions/use-fast-apt-mirror
         with:
           retry: "true"
 
-      - name: Set up R (retry)
+      - &setup-r-retry
+        name: Set up R (retry)
         if: steps.setup-r.outcome == 'failure'
         timeout-minutes: 12
         uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
@@ -121,17 +125,8 @@ jobs:
           r-version: ${{ matrix.r }}
           use-public-rspm: true
 
-      - name: Install macOS OpenMP runtime
-        if: startsWith(matrix.os, 'macos')
-        run: |
-          brew install libomp
-          mkdir -p ~/.R
-          {
-            printf 'CPPFLAGS += -I%s/include\n' "$(brew --prefix libomp)"
-            printf 'LDFLAGS  += -L%s/lib\n' "$(brew --prefix libomp)"
-          } >> ~/.R/Makevars
-
-      - name: Set up Python (for staging script)
+      - &setup-python
+        name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
@@ -148,9 +143,11 @@ jobs:
       # version-dependent (8.0.0 rewrites the whole R6 section), so the tracked man
       # pages only match one version and make test-r-man-freshness asserts it. Keep
       # in step with R_ROXYGEN_VERSION in mk/r.mk and the note in AGENTS.md.
+      # The packages in Imports and Suggests are installed without being listed.
       # Note extra-packages is a list of package refs, not a script: a '#' line
       # inside the block is parsed as a package name, not a comment.
-      - name: Install R package dependencies
+      - &r-deps
+        name: Install R package dependencies
         id: r-deps
         continue-on-error: true
         timeout-minutes: 8
@@ -158,36 +155,29 @@ jobs:
         with:
           working-directory: interfaces/R/infomap
           extra-packages: |
-            any::testthat
-            any::igraph
-            any::knitr
-            any::rmarkdown
-            any::tibble
             any::rcmdcheck
             roxygen2@7.3.3
 
-      - name: Reset apt for the R dependency retry
+      - &reset-apt-for-r-deps
+        name: Reset apt for the R dependency retry
         if: steps.r-deps.outcome == 'failure' && hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
         uses: ./.github/actions/use-fast-apt-mirror
         with:
           retry: "true"
 
-      - name: Install R package dependencies (retry)
+      - &r-deps-retry
+        name: Install R package dependencies (retry)
         if: steps.r-deps.outcome == 'failure'
         timeout-minutes: 15
         uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           working-directory: interfaces/R/infomap
           extra-packages: |
-            any::testthat
-            any::igraph
-            any::knitr
-            any::rmarkdown
-            any::tibble
             any::rcmdcheck
             roxygen2@7.3.3
 
-      - name: Set up ccache
+      - &setup-ccache
+        name: Set up ccache
         uses: ./.github/actions/setup-ccache
         with:
           key-prefix: r-${{ matrix.os }}-${{ matrix.r }}
@@ -200,7 +190,8 @@ jobs:
       # the same way; Rtools gcc honors a launcher prefix through the package
       # Makevars (the same launcher branch mk/r.mk uses for ccache on non-macOS
       # unix), so pointing CCACHE_BIN at sccache is all the build needs.
-      - name: Set up sccache (Windows)
+      - &setup-sccache
+        name: Set up sccache (Windows)
         if: startsWith(matrix.os, 'windows')
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
 
@@ -211,7 +202,8 @@ jobs:
       # exports the ACTIONS_* tokens but not the enable flag, so set it here (and
       # again on the build, insurance against an idle-timeout restart) -- without
       # it sccache uses local disk, which does not persist across runs.
-      - name: Start sccache server (Windows)
+      - &start-sccache
+        name: Start sccache server (Windows)
         if: startsWith(matrix.os, 'windows')
         env:
           SCCACHE_GHA_ENABLED: "true"
@@ -243,6 +235,9 @@ jobs:
     if: inputs.build-release-artifacts
     name: R source tarball
     runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        r: [release]
     timeout-minutes: 30
 
     steps:
@@ -251,72 +246,14 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
 
-      - name: Use a fast apt mirror
-        # A republish of a release tag that predates the action checks out a
-        # tree without it.
-        if: hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
-        uses: ./.github/actions/use-fast-apt-mirror
-
-      # On Linux these two steps go through apt, which has stalled on a slow
-      # mirror until the job timeout (60 min, several times in Nov 2026). Each
-      # gets a bounded attempt; on a timeout, use-fast-apt-mirror clears the
-      # stalled apt and flips the mirror order, and the step runs once more.
-      - name: Set up R
-        id: setup-r
-        continue-on-error: true
-        timeout-minutes: 6
-        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
-        with:
-          r-version: release
-          use-public-rspm: true
-
-      - name: Reset apt for the R setup retry
-        if: steps.setup-r.outcome == 'failure' && hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
-        uses: ./.github/actions/use-fast-apt-mirror
-        with:
-          retry: "true"
-
-      - name: Set up R (retry)
-        if: steps.setup-r.outcome == 'failure'
-        timeout-minutes: 12
-        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
-        with:
-          r-version: release
-          use-public-rspm: true
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-
-      - name: Install R package dependencies
-        id: r-deps
-        continue-on-error: true
-        timeout-minutes: 8
-        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
-        with:
-          working-directory: interfaces/R/infomap
-          extra-packages: |
-            any::knitr
-            any::rmarkdown
-            any::igraph
-
-      - name: Reset apt for the R dependency retry
-        if: steps.r-deps.outcome == 'failure' && hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
-        uses: ./.github/actions/use-fast-apt-mirror
-        with:
-          retry: "true"
-
-      - name: Install R package dependencies (retry)
-        if: steps.r-deps.outcome == 'failure'
-        timeout-minutes: 15
-        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
-        with:
-          working-directory: interfaces/R/infomap
-          extra-packages: |
-            any::knitr
-            any::rmarkdown
-            any::igraph
+      - *use-fast-apt-mirror
+      - *setup-r
+      - *reset-apt-for-r
+      - *setup-r-retry
+      - *setup-python
+      - *r-deps
+      - *reset-apt-for-r-deps
+      - *r-deps-retry
 
       - name: Build source tarball
         run: make build-r
@@ -357,20 +294,7 @@ jobs:
           r-version: ${{ matrix.r }}
           use-public-rspm: true
 
-      - name: Install macOS OpenMP runtime
-        if: startsWith(matrix.os, 'macos')
-        run: |
-          brew install libomp
-          mkdir -p ~/.R
-          {
-            printf 'CPPFLAGS += -I%s/include\n' "$(brew --prefix libomp)"
-            printf 'LDFLAGS  += -L%s/lib\n' "$(brew --prefix libomp)"
-          } >> ~/.R/Makevars
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
+      - *setup-python
 
       - name: Install R package dependencies
         uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
@@ -396,23 +320,9 @@ jobs:
       # full run of master (it covers release and oldrel), so restore-keys
       # find a warm cache here; the save from this run is unreadable but
       # harmless.
-      - name: Set up ccache
-        uses: ./.github/actions/setup-ccache
-        with:
-          key-prefix: r-${{ matrix.os }}-${{ matrix.r }}
-
-      - name: Set up sccache (Windows)
-        if: startsWith(matrix.os, 'windows')
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-
-      # Start the server explicitly, in the GHA-cache env, before the build: R's
-      # nested compiles otherwise spawn it too late and fall back to plain g++.
-      # sccache-action exports the ACTIONS_* tokens but not the enable flag.
-      - name: Start sccache server (Windows)
-        if: startsWith(matrix.os, 'windows')
-        env:
-          SCCACHE_GHA_ENABLED: "true"
-        run: sccache --start-server
+      - *setup-ccache
+      - *setup-sccache
+      - *start-sccache
 
       - name: Build platform binary
         env:
@@ -470,6 +380,9 @@ jobs:
     if: inputs.run-tests && inputs.full-matrix
     name: R r-universe simulation
     runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        r: [release]
     timeout-minutes: 60
 
     defaults:
@@ -482,76 +395,14 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
 
-      - name: Use a fast apt mirror
-        # A republish of a release tag that predates the action checks out a
-        # tree without it.
-        if: hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
-        uses: ./.github/actions/use-fast-apt-mirror
-
-      # On Linux these two steps go through apt, which has stalled on a slow
-      # mirror until the job timeout (60 min, several times in Nov 2026). Each
-      # gets a bounded attempt; on a timeout, use-fast-apt-mirror clears the
-      # stalled apt and flips the mirror order, and the step runs once more.
-      - name: Set up R
-        id: setup-r
-        continue-on-error: true
-        timeout-minutes: 6
-        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
-        with:
-          r-version: release
-          use-public-rspm: true
-
-      - name: Reset apt for the R setup retry
-        if: steps.setup-r.outcome == 'failure' && hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
-        uses: ./.github/actions/use-fast-apt-mirror
-        with:
-          retry: "true"
-
-      - name: Set up R (retry)
-        if: steps.setup-r.outcome == 'failure'
-        timeout-minutes: 12
-        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
-        with:
-          r-version: release
-          use-public-rspm: true
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-
-      - name: Install R package dependencies
-        id: r-deps
-        continue-on-error: true
-        timeout-minutes: 8
-        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
-        with:
-          working-directory: interfaces/R/infomap
-          extra-packages: |
-            any::testthat
-            any::igraph
-            any::knitr
-            any::rmarkdown
-            any::tibble
-
-      - name: Reset apt for the R dependency retry
-        if: steps.r-deps.outcome == 'failure' && hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
-        uses: ./.github/actions/use-fast-apt-mirror
-        with:
-          retry: "true"
-
-      - name: Install R package dependencies (retry)
-        if: steps.r-deps.outcome == 'failure'
-        timeout-minutes: 15
-        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
-        with:
-          working-directory: interfaces/R/infomap
-          extra-packages: |
-            any::testthat
-            any::igraph
-            any::knitr
-            any::rmarkdown
-            any::tibble
+      - *use-fast-apt-mirror
+      - *setup-r
+      - *reset-apt-for-r
+      - *setup-r-retry
+      - *setup-python
+      - *r-deps
+      - *reset-apt-for-r-deps
+      - *r-deps-retry
 
       - name: Set up ccache
         uses: ./.github/actions/setup-ccache

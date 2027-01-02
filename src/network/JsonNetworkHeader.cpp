@@ -13,9 +13,11 @@
 #include "../utils/Log.h"
 #include "../utils/format.h"
 
+#include <cstddef>
 #include <iterator>
 #include <algorithm>
 #include <limits>
+#include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <utility>
 

@@ -10,7 +10,11 @@
 #ifndef OPTIMIZER_PARALLEL_SWEEP_H_
 #define OPTIMIZER_PARALLEL_SWEEP_H_
 
+#include "ActiveNodes.h"
+#include "BestMove.h"
 #include "OptimizerFor.h"
+#include "../../core/InfoNode.h"
+#include "../../objective/MapEquation.h"
 #include "../../utils/FaultInjection.h"
 #include "../../utils/Log.h"
 #include "../../utils/Random.h"
@@ -18,6 +22,7 @@
 #include "../../utils/infomath.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <exception>
 #include <limits>
 #include <numeric>

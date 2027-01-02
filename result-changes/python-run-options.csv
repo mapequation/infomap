@@ -1,0 +1,2 @@
+version,affects,flags,changes,description,issue,pr
+unreleased,"Python: im.run() with an option that the instance im = Infomap(...) was created with too, such as Infomap(directed=True) and then run(directed=False), or a seed or number of trials set back to its default",,codelength partition flow,"The option given to run() was ignored without a warning, and the value from Infomap() was used. infomap.run() and Network.run() were right, as was a new instance for each setting.",,1861

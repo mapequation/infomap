@@ -250,16 +250,10 @@ communities[["id", "level", "size", "entity_ids"]]
 
 ## API pointers
 
-The `infomap.tl.graphrag` helpers:
-{func}`~infomap.tl.graphrag.read_graphrag` builds a
-{class}`~infomap.tl.graphrag.GraphRAGGraph` from entity/relationship tables or
-Parquet paths; {func}`~infomap.tl.graphrag.run_graphrag_communities` is the
-one-call pipeline, returning a {class}`~infomap.tl.graphrag.GraphRAGRunResult`
-(read run metrics off its `.result` — the immutable {class}`~infomap.Result`,
-for example `run_result.result.codelength` — not the deprecated accessors on
-`.infomap`); and {func}`~infomap.tl.graphrag.write_graphrag_communities` writes a
-finished result back to GraphRAG-compatible Parquet. The `Result` metrics are
-covered in {doc}`/working-with-infomap/results-and-iteration`.
+{func}`infomap.tl.graphrag.read_graphrag`,
+{func}`infomap.tl.graphrag.run_graphrag_communities`,
+{class}`infomap.tl.graphrag.GraphRAGRunResult`, and
+{func}`infomap.tl.graphrag.write_graphrag_communities`.
 
 ## Going deeper
 

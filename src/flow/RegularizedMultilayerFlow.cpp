@@ -7,6 +7,8 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
+#include "FlowIteration.h"
+#include "FlowLinks.h"
 #include "FlowWorkspace.h"
 #include "FlowModels.h"
 #include "LinkWeightPerNode.h"

@@ -10,7 +10,7 @@
 #ifndef BEST_OF_TRIALS_H_
 #define BEST_OF_TRIALS_H_
 
-#include "../network/ClusterMap.h"
+#include "../network/InitialPartition.h"
 
 #include <atomic>
 #include <limits>
