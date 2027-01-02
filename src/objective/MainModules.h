@@ -12,6 +12,7 @@
 
 #include "PhysicalFlows.h"
 #include "../core/IdVector.h"
+#include "../utils/Range.h"
 
 namespace infomap {
 

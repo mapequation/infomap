@@ -8,8 +8,10 @@
  ******************************************************************************/
 
 #include "SuperModules.h"
+#include "../../core/InfoNode.h"
 #include "../PartitionSearch.h"
 #include "../../utils/Log.h"
+#include "../PartitionTree.h"
 
 #include <algorithm>
 #include <numeric>

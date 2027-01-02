@@ -12,7 +12,9 @@
 
 #include "../config/Config.h"
 #include "../core/EdgeScratch.h"
+#include "../core/InfoEdge.h"
 #include "../core/InfoNode.h"
+#include "../core/LeafIds.h"
 #include "../core/ModuleTree.h"
 #include "../objective/MapEquationBase.h"
 

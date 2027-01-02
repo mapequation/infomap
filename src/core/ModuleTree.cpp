@@ -9,10 +9,12 @@
 
 #include "ModuleTree.h"
 #include "ColumnarLevel.h"
+#include "../utils/Range.h"
 
 #include <algorithm>
 #include <limits>
 #include <numeric>
+#include <stdexcept>
 
 namespace infomap {
 

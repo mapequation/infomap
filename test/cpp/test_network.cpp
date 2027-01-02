@@ -1,6 +1,10 @@
 #include "vendor/doctest.h"
 
+#include "Infomap.h"
 #include "config/Config.h"
+#include "flow/NetworkFlow.h"
+#include "network/IdMap.h"
+#include "network/LayerNodes.h"
 #include "network/Network.h"
 #include "network/InputFile.h"
 #include "network/InputNumbers.h"
@@ -9,6 +13,7 @@
 #include "network/NetworkSink.h"
 #include "network/NetworkSource.h"
 #include "network/JsonNetworkInputParser.h"
+#include "network/StateNetwork.h"
 #include "output/RunMetadata.h"
 
 #include "TestUtils.h"
@@ -20,11 +25,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <limits>
 #include <map>
 #include <memory>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <utility>

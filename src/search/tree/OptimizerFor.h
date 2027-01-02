@@ -13,12 +13,16 @@
 #include "ActiveNodes.h"
 #include "BestMove.h"
 #include "Optimizer.h"
+#include "../../core/EdgeScratch.h"
+#include "../../core/InfoEdge.h"
+#include "../../objective/MapEquationBase.h"
 #include "../PartitionSearch.h"
 #include "../../core/FlowData.h"
 #include "../../core/InfoNode.h"
 #include "../../objective/MapEquation.h"
 #include "../../utils/Range.h"
 #include "../../utils/VectorMap.h"
+#include "../PartitionTree.h"
 
 #include <cstddef>
 #include <cstdint>

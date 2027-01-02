@@ -1,9 +1,11 @@
 // Tests for the soft --preferred-number-of-levels depth preference (issue #308).
 
+#include "Infomap.h"
 #include "TestUtils.h"
 
 #include <cstdio>
 #include <sstream>
+#include <string>
 
 using infomap::InfomapWrapper;
 

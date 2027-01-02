@@ -1,6 +1,9 @@
 #include "vendor/doctest.h"
 
 #include "Infomap.h"
+#include "core/LeafIds.h"
+#include "network/LayerNodes.h"
+#include "search/PartitionTree.h"
 #include "utils/InfomapError.h"
 #include "output/OutputArtifacts.h"
 #include "output/OutputView.h"
@@ -8,9 +11,13 @@
 #include "utils/Log.h"
 
 #include "TestUtils.h"
+#include "utils/Random.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdio>
+#include <exception>
 #include <fstream>
 #include <iostream>
 #include <limits>

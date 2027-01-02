@@ -10,9 +10,12 @@
 #include "PartitionInput.h"
 #include "PartitionSearch.h"
 #include "TreeFlow.h"
+#include "../config/Config.h"
 #include "../core/ColumnarStack.h"
 #include "../core/IdVector.h"
 #include "../core/InfoNode.h"
+#include "../core/LeafIds.h"
+#include "../network/InitialPartition.h"
 #include "../utils/InfomapError.h"
 #include "../utils/Console.h"
 #include "../utils/Log.h"
@@ -20,9 +23,11 @@
 #include "../utils/format.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <functional>
 #include <map>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace infomap {

@@ -7,6 +7,7 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
+#include "FlowIteration.h"
 #include "FlowWorkspace.h"
 #include "FlowModels.h"
 #include "../config/Config.h"
@@ -15,7 +16,9 @@
 #include "../utils/InfomapError.h"
 #include "../utils/format.h"
 #include "../utils/infomath.h"
+#include <iterator>
 #include <numeric>
+#include <vector>
 
 // The flow models that need no power iteration
 

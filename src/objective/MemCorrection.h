@@ -12,6 +12,7 @@
 
 #include "ColumnarCorrection.h"
 #include "MainModules.h"
+#include "MoveCandidates.h"
 #include "PhysicalFlows.h"
 #include "../core/ColumnarIds.h"
 #include "../core/IdVector.h"

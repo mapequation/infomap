@@ -9,6 +9,9 @@
 
 #include "TreeFlow.h"
 #include "PartitionTree.h"
+#include "../core/EdgeScratch.h"
+#include "../core/FlowData.h"
+#include "../core/InfoEdge.h"
 #include "../utils/Console.h"
 
 #include <cmath>

@@ -16,7 +16,9 @@
 #include "../utils/convert.h"
 #include "../utils/format.h"
 #include <cmath>
+#include <cstddef>
 #include <limits>
+#include <stdexcept>
 #include <unordered_set>
 #include <utility>
 

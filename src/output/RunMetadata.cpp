@@ -15,6 +15,7 @@
 #include "../version.h"
 
 #include <iomanip>
+#include <nlohmann/json.hpp>
 #include <sstream>
 #include <sys/stat.h>
 #include <utility>

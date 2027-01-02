@@ -10,7 +10,7 @@
 #ifndef RUN_RESULT_H_
 #define RUN_RESULT_H_
 
-#include "../network/ClusterMap.h"
+#include "../network/InitialPartition.h"
 #include "../utils/ThreadConfig.h"
 
 #include <cmath>
