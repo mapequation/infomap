@@ -187,14 +187,7 @@ namespace {
 
   void RecursiveSearch::search(const ModulesToSearch& start, std::vector<ModuleRecord>& records) const
   {
-    const bool shouldSilence = m_search.isMainSearch() && !Log::isThreadMuted();
-    Log::ScopedSilentRestore restoreSilent(shouldSilence);
-    if (shouldSilence)
-      Log::setSilent(true);
-
     runPartitionTasks(start, orderLargestFirst(start.modules), records);
-
-    restoreSilent.restore();
     rethrowFirstError(records);
     m_search.throwIfInterrupted();
   }
@@ -251,6 +244,7 @@ namespace {
 
   void RecursiveSearch::partitionModuleRecursively(InfoNode& module, unsigned int level, ModuleRecord& record) const noexcept
   {
+    const Log::ScopedMute mute;
     try {
       partitionModule(module, level, record);
     } catch (const InterruptionError&) { // NOLINT(bugprone-empty-catch) -- search() throws it
@@ -270,10 +264,8 @@ namespace {
     // The two that are compared
     observeCodebook(m_tree, module, module.codelength(), "the module before a search within it");
     observeTree(subSearch->tree(), subSearch->tree().getHierarchicalCodelength(), "the search within a module");
-    if (!isBetterWithSubModules(module, subSearch->tree(), level + 1)) {
-      Console::detail(1, "leaving the module whole");
+    if (!isBetterWithSubModules(module, subSearch->tree(), level + 1))
       return;
-    }
 
     recordSubModules(record, subSearch->tree());
     const double codelengthOfSearch = subSearch->tree().getHierarchicalCodelength();

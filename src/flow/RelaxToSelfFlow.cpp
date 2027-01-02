@@ -30,7 +30,7 @@ namespace flow {
 
     // Which links connect layers. A walker on one of those comes to the same physical node in another
     // layer, which is no visit, and goes on along the intra-layer links from there in the same step.
-    std::vector<char> findInterLayerLinks(const FlowWorkspace& data, const StateNetwork& network)
+    std::vector<char> findInterLayerLinks(const FlowWorkspace& data, const Network& network)
     {
       const auto physId = data.physicalIds(network);
       std::vector<char> isInterLayer(data.flowLinks.size(), 0);
@@ -126,7 +126,7 @@ namespace flow {
 
   } // namespace
 
-  void calcDirectedRelaxToSelfFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
+  void calcDirectedRelaxToSelfFlow(FlowWorkspace& data, const Network& network, const Config& config)
   {
     data.method = "directed multilayer relax-to-self (two-step)";
     data.describeTeleportation(config);
@@ -182,7 +182,7 @@ namespace flow {
   // adjustBipartiteFlow().) Multilayer input only: on a state network a link between
   // two states of one physical node is not a layer switch, and relaying its flow would give
   // modules negative enter flow under --regularized.
-  void relayInterLayerFlow(FlowWorkspace& data, const StateNetwork& network)
+  void relayInterLayerFlow(FlowWorkspace& data, const Network& network)
   {
     const auto physId = data.physicalIds(network);
     std::vector<std::vector<unsigned int>> intraOutLinks(data.numNodes);

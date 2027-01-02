@@ -14,7 +14,7 @@
 #include "FlowOutput.h"
 #include "NetworkFlow.h"
 #include "../config/Config.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include <stdexcept>
 
 namespace infomap {
@@ -24,18 +24,18 @@ namespace flow {
 
     // The option sets how the expansion links the layers. Links between layers that the input gives
     // are steps like any other.
-    bool relaxesToSelf(const StateNetwork& network, const Config& config)
+    bool relaxesToSelf(const Network& network, const Config& config)
     {
       return config.multilayerRelaxToSelf && !config.regularized && config.isMultilayerNetwork() && network.isExpandedFromLayers();
     }
 
     // Only the directed model's flow is worked out on links in factored form
-    bool followsImplicitLinks(const StateNetwork& network, const Config& config)
+    bool followsImplicitLinks(const Network& network, const Config& config)
     {
       return config.flowModel == FlowModel::directed && !config.regularized && !network.isBipartite() && !relaxesToSelf(network, config);
     }
 
-    void calcFlowOfUndirectedModel(FlowWorkspace& data, const StateNetwork& network, const Config& config)
+    void calcFlowOfUndirectedModel(FlowWorkspace& data, const Network& network, const Config& config)
     {
       if (!config.regularized)
         calcUndirectedFlow(data);
@@ -45,7 +45,7 @@ namespace flow {
         calcUndirectedRegularizedFlow(data, network, config);
     }
 
-    void calcFlowOfDirectedModel(FlowWorkspace& data, const StateNetwork& network, const Config& config)
+    void calcFlowOfDirectedModel(FlowWorkspace& data, const Network& network, const Config& config)
     {
       if (network.isBipartite() && config.bipartiteTeleportation)
         calcDirectedBipartiteFlow(data, network, config);
@@ -60,7 +60,7 @@ namespace flow {
     }
 
     // Returns whether the node flow is still to be normalized
-    bool calcFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
+    bool calcFlow(FlowWorkspace& data, const Network& network, const Config& config)
     {
       switch (config.flowModel) {
       case FlowModel::undirected:
@@ -84,7 +84,7 @@ namespace flow {
     }
 
     // What the kind of network, and not the flow model, does to the flow
-    void adjustFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config, bool normalizeNodeFlow)
+    void adjustFlow(FlowWorkspace& data, const Network& network, const Config& config, bool normalizeNodeFlow)
     {
       if (network.isBipartite() && adjustBipartiteFlow(data, config))
         normalizeNodeFlow = true;
@@ -94,7 +94,7 @@ namespace flow {
 
       if (config.useNodeWeightsAsFlow) {
         data.notes.push_back("Using node weights as flow");
-        data.forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) { data.nodeFlow[nodeIndex] = node.weight; });
+        data.forEachNode(network.nodes(), [&](const StateNode& node, unsigned int nodeIndex) { data.nodeFlow[nodeIndex] = node.weight; });
         normalizeNodeFlow = true;
       }
 
@@ -104,7 +104,7 @@ namespace flow {
 
   } // namespace
 
-  void arrangeLinks(StateNetwork& network, const Config& config)
+  void arrangeLinks(Network& network, const Config& config)
   {
     network.finalizeLinks();
     // The undirected coding reads a link a b and its opposite link b a as one link. The multilayer
@@ -116,7 +116,7 @@ namespace flow {
     }
   }
 
-  NetworkFlow calculateFlow(const StateNetwork& network, const Config& config)
+  NetworkFlow calculateFlow(const Network& network, const Config& config)
   {
     FlowWorkspace data(network);
     bool normalizeNodeFlow = false;

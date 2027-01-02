@@ -11,8 +11,8 @@
 #include "InputFile.h"
 #include "JsonFields.h"
 #include "JsonNetworkHeader.h"
-#include "NetworkSink.h"
-#include "StateNetwork.h"
+#include "Network.h"
+#include "NetworkInputParser.h"
 #include "../utils/Console.h"
 #include "../utils/format.h"
 
@@ -65,34 +65,37 @@ namespace input {
     // What has been read of an object in one of the arrays
 
     struct PendingNode {
-      PendingNode() { vertex.hasName = false; }
-
-      ParsedVertex vertex;
+      unsigned int id = 0;
       bool hasId = false;
+      std::string name;
+      bool hasName = false;
+      double weight = 1.0;
+      bool hasWeight = false;
       bool hasMeta = false;
       int meta = 0;
       std::vector<unsigned int> path;
     };
 
     struct PendingState {
-      ParsedStateNode parsed;
+      StateNode node;
       bool hasId = false;
-      bool hasNode = false;
+      bool hasPhysicalId = false;
+      bool hasWeight = false;
       std::vector<unsigned int> path;
     };
 
     struct PendingEdge {
-      ParsedLink link;
+      LinkTriple link { 0, 0, 1.0 };
       bool hasSource = false;
       bool hasTarget = false;
       std::vector<unsigned int> layers;
     };
 
     // Takes the values of the document as the JSON parser comes to them, and gives each node, state
-    // and edge to the sink when its object ends
+    // and edge to the network when its object ends
     class ContentSaxHandler {
     public:
-      ContentSaxHandler(const JsonNetworkHeader& header, NetworkSink& sink) : m_header(header), m_sink(sink) {}
+      ContentSaxHandler(const JsonNetworkHeader& header, Network& network) : m_header(header), m_network(network) {}
 
       bool null()
       {
@@ -129,10 +132,10 @@ namespace input {
         checkValue(ValueType::String);
         if (isFieldValue() && isAt(ElementField::Name)) {
           if (m_section == Section::Nodes) {
-            m_node.vertex.name = value;
-            m_node.vertex.hasName = true;
+            m_node.name = value;
+            m_node.hasName = true;
           } else if (m_section == Section::States) {
-            m_state.parsed.node.name = value;
+            m_state.node.name = value;
           }
         }
         return true;
@@ -354,11 +357,11 @@ namespace input {
       void onNodeNumber(const Number& number)
       {
         if (isAt(ElementField::Id)) {
-          m_node.vertex.id = toId(number, "node id");
+          m_node.id = toId(number, "node id");
           m_node.hasId = true;
         } else if (isAt(ElementField::Weight)) {
-          m_node.vertex.weight = toNodeWeight(number, "node weight");
-          m_node.vertex.hasWeight = true;
+          m_node.weight = toNodeWeight(number, "node weight");
+          m_node.hasWeight = true;
         } else if (isAt(ElementField::Meta)) {
           m_node.meta = static_cast<int>(toUnsigned(number, "node meta", "a non-negative integer no greater than 2147483647", 0, maxCategory));
           m_node.hasMeta = true;
@@ -370,14 +373,14 @@ namespace input {
       void onStateNumber(const Number& number)
       {
         if (isAt(ElementField::Id)) {
-          m_state.parsed.node.id = toId(number, "state id");
+          m_state.node.id = toId(number, "state id");
           m_state.hasId = true;
         } else if (isAt(ElementField::Node)) {
-          m_state.parsed.node.physicalId = toUnsigned(number, "state physical node", "a non-negative integer");
-          m_state.hasNode = true;
+          m_state.node.physicalId = toUnsigned(number, "state physical node", "a non-negative integer");
+          m_state.hasPhysicalId = true;
         } else if (isAt(ElementField::Weight)) {
-          m_state.parsed.node.weight = toNodeWeight(number, "state weight");
-          m_state.parsed.hasWeight = true;
+          m_state.node.weight = toNodeWeight(number, "state weight");
+          m_state.hasWeight = true;
         } else if (isAt(ElementField::Path) && isInFieldArray()) {
           m_state.path.push_back(toModule(number));
         }
@@ -424,20 +427,26 @@ namespace input {
           throw std::runtime_error("JSON node is missing the required 'id' field");
         if (m_header.networkType == JsonNetworkType::Multilayer && !m_node.path.empty())
           throw std::runtime_error("'path' on a node is invalid for a multilayer network; use type 'state' with states[].path");
-        m_sink.onPhysicalNode(m_node.vertex);
+        if (m_node.hasWeight)
+          m_network.addPhysicalNode(m_node.id, m_node.weight);
+        else
+          m_network.addPhysicalNode(m_node.id);
+        // A node without a name is written with its id. An empty name would replace it.
+        if (m_node.hasName)
+          m_network.addPhysicalNode(m_node.id, m_node.name);
         if (m_node.hasMeta)
-          m_sink.onMetaData(m_node.vertex.id, { m_node.meta });
+          m_network.addMetaData(m_node.id, m_node.meta);
         if (!m_node.path.empty())
-          m_sink.onInitialPartitionPath(m_node.vertex.id, m_node.path, false);
+          m_network.addInitialPartitionPath(m_node.id, m_node.path, TreeLeafIdType::physical);
       }
 
       void addState()
       {
-        if (!m_state.hasId || !m_state.hasNode)
+        if (!m_state.hasId || !m_state.hasPhysicalId)
           throw std::runtime_error("JSON state is missing the required 'id'/'node' field");
-        m_sink.onStateNode(m_state.parsed);
+        addStateNode(m_network, m_state.node, m_state.hasWeight);
         if (!m_state.path.empty())
-          m_sink.onInitialPartitionPath(m_state.parsed.node.id, m_state.path, true);
+          m_network.addInitialPartitionPath(m_state.node.id, m_state.path, TreeLeafIdType::state);
       }
 
       void addEdge()
@@ -452,15 +461,15 @@ namespace input {
           addMultilayerEdge();
           break;
         case JsonNetworkType::Bipartite:
-          m_sink.onBipartiteLink(fmt::format(FMT_STRING("{} {} {:g}"), link.source, link.target, link.weight), link);
+          addBipartiteLink(m_network, link, fmt::format(FMT_STRING("{} {} {:g}"), link.source, link.target, link.weight));
           break;
         case JsonNetworkType::State:
           addImplicitState(link.source);
           addImplicitState(link.target);
-          m_sink.onLink(link);
+          m_network.addLink(link.source, link.target, link.weight);
           break;
         case JsonNetworkType::Standard:
-          m_sink.onLink(link);
+          m_network.addLink(link.source, link.target, link.weight);
           break;
         }
       }
@@ -476,23 +485,23 @@ namespace input {
         case JsonMultilayerMode::Full:
           if (layers.size() != 2)
             throw std::runtime_error("multilayer 'full' edge requires exactly two layer ids");
-          m_sink.onMultilayerLink({ layers[0], link.source, layers[1], link.target, link.weight });
+          m_network.addMultilayerLink({ layers[0], link.source }, { layers[1], link.target }, link.weight);
           break;
         case JsonMultilayerMode::Intra:
           if (layers.size() != 1)
             throw std::runtime_error("multilayer 'intra' edge requires exactly one layer id");
-          m_sink.onMultilayerIntraLink({ layers[0], link.source, link.target, link.weight });
+          m_network.addMultilayerIntraLink(layers[0], link.source, link.target, link.weight);
           break;
         case JsonMultilayerMode::IntraInter:
           if (layers.size() > 2)
             throw std::runtime_error("multilayer 'intra-inter' edge requires one or two layer ids");
           if (layers.size() == 1) {
-            m_sink.onMultilayerIntraLink({ layers[0], link.source, link.target, link.weight });
+            m_network.addMultilayerIntraLink(layers[0], link.source, link.target, link.weight);
             break;
           }
           if (link.source != link.target)
             throw std::runtime_error("multilayer 'intra-inter' inter-layer edge requires source == target (use multilayer 'full' for non-diagonal inter-layer links)");
-          m_sink.onMultilayerInterLink({ layers[0], link.source, layers[1], link.weight });
+          m_network.addMultilayerInterLink({ layers[0], link.source }, layers[1], link.weight);
           break;
         }
       }
@@ -502,13 +511,11 @@ namespace input {
       {
         if (m_header.hasStates || !m_implicitStates.insert(id).second)
           return;
-        ParsedStateNode state;
-        state.node = StateNetwork::StateNode(id);
-        m_sink.onStateNode(state);
+        addStateNode(m_network, StateNode(id), false);
       }
 
       const JsonNetworkHeader& m_header;
-      NetworkSink& m_sink;
+      Network& m_network;
 
       std::size_t m_objectDepth = 0;
       std::size_t m_arrayDepth = 0;
@@ -526,18 +533,18 @@ namespace input {
       std::set<std::string> m_notedFields;
     };
 
-    void parseDocument(InputFile& file, NetworkSink& sink, const NetworkInputOptions& options)
+    void parseDocument(InputFile& file, Network& network)
     {
       auto header = readJsonNetworkHeader(file.stream());
-      header.validate(options);
+      header.validate(network.config().isUndirectedClustering());
       Console::detail(1, "infomap-network type '{}'", header.type);
 
       // Before the links, wherever it is in the document
       if (header.networkType == JsonNetworkType::Bipartite)
-        sink.onBipartiteStart(header.bipartiteStartId);
+        network.setBipartiteStartId(header.bipartiteStartId);
 
       file.rewind();
-      ContentSaxHandler handler(header, sink);
+      ContentSaxHandler handler(header, network);
       nlohmann::json::sax_parse(file.stream(), &handler);
     }
 
@@ -548,13 +555,13 @@ namespace input {
     return file.firstNonBlank() == '{';
   }
 
-  void parseJsonNetworkInput(InputFile& file, NetworkSink& sink, const NetworkInputOptions& options)
+  void parseJsonNetworkInput(InputFile& file, Network& network)
   {
     Console::detail(1, "parsing infomap-network from {}", file.path());
     file.allowRewind();
 
     try {
-      parseDocument(file, sink, options);
+      parseDocument(file, network);
     } catch (const std::exception&) {
       // A syntax error can look like another fault, as the header is read without the contents of the
       // arrays, and mismatched brackets can hide the edges. If there is one, report that instead.

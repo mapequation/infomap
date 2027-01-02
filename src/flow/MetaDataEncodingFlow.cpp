@@ -11,7 +11,7 @@
 
 #include "MetaDataEncodingFlow.h"
 #include "NetworkFlow.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../config/Config.h"
 #include "../utils/infomath.h"
 
@@ -52,7 +52,7 @@ namespace {
     std::vector<double> strength;
   };
 
-  WalkLinks readWalkLinks(const StateNetwork& network)
+  WalkLinks readWalkLinks(const Network& network)
   {
     struct Half {
       unsigned int source;
@@ -92,7 +92,7 @@ namespace {
   }
 
   // The classes in the order of their metadata value. Nodes without a value share a class.
-  std::vector<unsigned int> readClasses(const StateNetwork& network, unsigned int& numClasses)
+  std::vector<unsigned int> readClasses(const Network& network, unsigned int& numClasses)
   {
     const auto& metaData = network.metaData();
     std::map<int, unsigned int> classOfValue;
@@ -1741,7 +1741,7 @@ namespace {
 
 } // namespace
 
-std::shared_ptr<const MetaDataEncodingFlow> flow::calculateMetaDataEncodingFlow(const StateNetwork& network, const NetworkFlow& networkFlow, const std::vector<unsigned int>& plainModules, const Config& config)
+std::shared_ptr<const MetaDataEncodingFlow> flow::calculateMetaDataEncodingFlow(const Network& network, const NetworkFlow& networkFlow, const std::vector<unsigned int>& plainModules, const Config& config)
 {
   const WalkLinks links = readWalkLinks(network);
   if (plainModules.size() != links.numNodes)

@@ -8,10 +8,13 @@
  ******************************************************************************/
 
 #include "Network.h"
+#include "InputFile.h"
+#include "JsonNetworkInputParser.h"
+#include "NetworkInputParser.h"
 #include "NetworkSource.h"
-#include "../utils/InfomapError.h"
-#include "NetworkBuilder.h"
 #include "../utils/Console.h"
+#include "../utils/FileURI.h"
+#include "../utils/InfomapError.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
@@ -23,11 +26,22 @@
 
 namespace infomap {
 
+namespace {
+
+  // A node weight feeds the flow like a link weight, so it gets the same check as the
+  // network file readers give it. The bindings come this way.
+  void requireNodeWeight(unsigned int id, double weight)
+  {
+    if (!std::isfinite(weight) || weight < 0) {
+      throw std::invalid_argument(fmt::format(FMT_STRING("Node weight must be finite and non-negative, got {} for node {}"), weight, id));
+    }
+  }
+
+} // namespace
+
 void Network::setConfig(Config config)
 {
   m_config = std::move(config);
-  m_weightThreshold = m_config.weightThreshold;
-  m_skipSelfLinks = m_config.noSelfLinks;
   m_multilayerStateIdBitShift = m_config.matchableMultilayerIds == 0
       ? 0
       : static_cast<unsigned int>(std::ceil(std::log2(m_config.matchableMultilayerIds)));
@@ -47,7 +61,21 @@ bool Network::haveLinksThatAreLeftOutBy(double weightThreshold, bool noSelfLinks
 
 void Network::clear()
 {
-  StateNetwork::clear();
+  m_nodes.clear();
+  m_knownNodeIds.clear();
+  m_links.clear();
+  m_physNodes.clear();
+  m_knownPhysIds.clear();
+  m_names.clear();
+  m_source.clear();
+
+  m_input = InputTraits();
+  m_numPhysicalNodesFound = 0;
+  m_physNodesAreReleased = false;
+  m_bipartiteStartId = 0;
+  m_interLayerPriorWeight = 0.0;
+  m_layers.clear();
+
   m_multilayerInput.clear();
   m_expandedInput.clear();
   m_isExpanded = false;
@@ -65,6 +93,337 @@ void Network::clear()
   // Embedded initial partition
   m_initialPartitionPaths.clear();
 }
+
+// --- Nodes and links ---
+
+std::pair<Network::NodeMap::iterator, bool> Network::addStateNode(const StateNode& node)
+{
+  m_source.addOther();
+  // Built links hold each node by its index among the nodes they are built for, and a new
+  // node moves those indexes. So the links go back to what they are built from, and the
+  // factored form to links of its own, for the next finalize to build them for the nodes
+  // there are then. This comes before the node is added: it can move the nodes in memory,
+  // and it throws when the links are too many to list.
+  if (m_links.isBuilt() && m_nodes.find(node.id) == m_nodes.end()) {
+    m_links.reopen();
+  }
+  // Also before the node is added: to walk the nodes can move them, and ret with them.
+  if (m_physNodesAreReleased && m_nodes.find(node.id) == m_nodes.end()) {
+    restorePhysicalNodes();
+  }
+  auto ret = m_nodes.emplace(node.id, node);
+  if (ret.second) {
+    m_knownNodeIds.insert(node.id, m_nodes.size());
+    // If state node didn't exist, also create the associated physical node
+    addPhysicalNode(node.physicalId);
+    if (node.id != node.physicalId) {
+      m_input.haveMemory = true;
+    }
+  }
+  return ret;
+}
+
+void Network::KnownIds::insert(unsigned int id, std::size_t numKnown)
+{
+  if (id < bits.size()) {
+    bits[id] = true;
+    return;
+  }
+  // Grow by doubling, but keep the bitmap within 64 bits per known id (plus a
+  // floor), so a few large ids don't allocate a bitmap out of proportion.
+  const std::size_t limit = 64 * (numKnown + 1024);
+  if (id >= limit) {
+    return;
+  }
+  const std::size_t newSize = std::min(limit, std::max<std::size_t>(static_cast<std::size_t>(id) + 1, 2 * bits.size()));
+  bits.resize(newSize, false);
+  bits[id] = true;
+}
+
+void Network::addNodeIfNew(unsigned int id)
+{
+  if (m_knownNodeIds.contains(id)) {
+    return;
+  }
+  if (!addNode(id).second) {
+    m_knownNodeIds.insert(id, m_nodes.size()); // known before, but its id didn't fit the bitmap then
+  }
+}
+
+void Network::addPhysicalNodeIfNew(unsigned int physId)
+{
+  if (!m_knownPhysIds.contains(physId)) {
+    addPhysicalNode(physId);
+  }
+}
+
+std::pair<Network::NodeMap::iterator, bool> Network::addStateNode(unsigned int id, unsigned int physId)
+{
+  m_input.askedForHigherOrder = true;
+  return addStateNode(StateNode(id, physId));
+}
+
+std::pair<Network::NodeMap::iterator, bool> Network::addStateNode(unsigned int id, unsigned int physId, std::string name)
+{
+  m_input.askedForHigherOrder = true;
+  return addStateNode(StateNode(id, physId, std::move(name)));
+}
+
+std::pair<Network::NodeMap::iterator, bool> Network::addStateNode(unsigned int id, unsigned int physId, double weight)
+{
+  return addStateNode(id, physId, std::string(), weight);
+}
+
+std::pair<Network::NodeMap::iterator, bool> Network::addStateNode(unsigned int id, unsigned int physId, std::string name, double weight)
+{
+  requireNodeWeight(id, weight);
+  auto ret = addStateNode(id, physId, std::move(name));
+  ret.first->second.weight = weight;
+  m_input.haveStateNodeWeights = true;
+  return ret;
+}
+
+std::pair<Network::NodeMap::iterator, bool> Network::addNode(unsigned int id)
+{
+  return addStateNode(StateNode(id));
+}
+
+std::pair<Network::NodeMap::iterator, bool> Network::addNode(unsigned int id, double weight)
+{
+  requireNodeWeight(id, weight);
+  auto ret = addNode(id);
+  auto& node = ret.first->second;
+  node.weight = weight;
+  return ret;
+}
+
+std::pair<Network::NodeMap::iterator, bool> Network::addNode(unsigned int id, std::string name)
+{
+  m_names.emplace(id).first->second = std::move(name);
+  return addNode(id);
+}
+
+std::pair<Network::NodeMap::iterator, bool> Network::addNode(unsigned int id, std::string name, double weight)
+{
+  requireNodeWeight(id, weight); // before the name is kept
+  m_names.emplace(id).first->second = std::move(name);
+  return addNode(id, weight);
+}
+
+PhysNode& Network::addPhysicalNode(unsigned int physId)
+{
+  m_source.addOther();
+  if (m_physNodesAreReleased) {
+    restorePhysicalNodes();
+  }
+  auto result = m_physNodes.emplace(physId, PhysNode(physId));
+  if (result.second) {
+    ++m_numPhysicalNodesFound; // count uniques so numPhysicalNodes() survives a freed map
+  }
+  m_knownPhysIds.insert(physId, m_physNodes.size());
+  auto& physNode = result.first->second;
+  physNode.physId = physId;
+  return physNode;
+}
+
+void Network::releasePhysicalNodes()
+{
+  m_physNodes.clear();
+  m_knownPhysIds.clear();
+  m_physNodesAreReleased = true;
+}
+
+void Network::restorePhysicalNodes()
+{
+  for (const auto& it : m_nodes) {
+    const auto physId = it.second.physicalId;
+    m_physNodes.emplace(physId, PhysNode(physId));
+    m_knownPhysIds.insert(physId, m_physNodes.size());
+  }
+  m_numPhysicalNodesFound = static_cast<unsigned int>(m_physNodes.size());
+  m_physNodesAreReleased = false;
+}
+
+PhysNode& Network::addPhysicalNode(unsigned int physId, double weight)
+{
+  auto& physNode = addPhysicalNode(physId);
+  physNode.weight = weight;
+  physNode.hasWeight = true;
+  m_input.haveNodeWeights = true;
+  return physNode;
+}
+
+PhysNode& Network::addPhysicalNode(unsigned int physId, const std::string& name)
+{
+  auto& physNode = addPhysicalNode(physId);
+  m_names.emplace(physId).first->second = name;
+  return physNode;
+}
+
+PhysNode& Network::addPhysicalNode(unsigned int physId, double weight, const std::string& name)
+{
+  auto& physNode = addPhysicalNode(physId, weight);
+  m_names.emplace(physId).first->second = name;
+  return physNode;
+}
+
+std::pair<IdMap<std::string>::iterator, bool> Network::addName(unsigned int id, const std::string& name)
+{
+  m_source.addOther();
+  return m_names.emplace(id, name);
+}
+
+bool Network::addLink(unsigned int sourceId, unsigned int targetId, double weight)
+{
+  m_source.addOther();
+  m_input.haveStateLinks = true;
+  // Every link comes this way, from a file as well as from the bindings
+  requireLinkWeight(sourceId, targetId, weight);
+
+  if (weight < m_config.weightThreshold || weight == 0) {
+    m_links.countIgnored(weight);
+    return false;
+  }
+  if (sourceId == targetId && m_config.noSelfLinks) {
+    m_links.countSkippedSelfLink(weight);
+    return false;
+  }
+
+  addNodeIfNew(sourceId);
+  addNodeIfNew(targetId);
+  return m_links.add(sourceId, targetId, weight);
+}
+
+bool Network::addLink(unsigned int sourceId, unsigned int targetId, unsigned long weight)
+{
+  return addLink(sourceId, targetId, static_cast<double>(weight));
+}
+
+bool Network::removeLink(unsigned int sourceId, unsigned int targetId)
+{
+  m_source.addOther();
+  m_input.haveStateLinks = true;
+  if (!m_links.isEditable()) {
+    m_links.listFactoredLinks();
+    finalizeLinks();
+  }
+  return m_links.remove(sourceId, targetId);
+}
+
+void Network::clearLinks()
+{
+  m_links.release();
+}
+
+void Network::clearNodes()
+{
+  m_nodes.clear();
+  m_physNodes.clear();
+  m_knownNodeIds.clear();
+  m_knownPhysIds.clear();
+}
+
+std::pair<Network::NodeMap::iterator, bool> Network::addStateNodeWithAutogeneratedId(unsigned int physId)
+{
+  unsigned int stateId = m_nodes.empty() ? 0 : m_nodes.maxId() + 1;
+  return addStateNode(stateId, physId);
+}
+
+std::pair<Network::NodeMap::iterator, bool> Network::addStateNodeWithDeterministicId(LayerNode node, unsigned int numLayersLog2)
+{
+  // The shift has to fit in 32 bits. Only the layer id was checked (Network.cpp), so a
+  // physical id at or above this bound wrapped and produced a state id already
+  // taken by a smaller id in the same layer -- 2147483748 << 2 is 400, and so is
+  // 100 << 2. Network::addMultilayerNode then aliased the second physical node
+  // onto the first, so a node disappeared from the partition and every flow moved,
+  // at exit 0 with no warning. With --matchable-multilayer-ids 2 the safe range is
+  // only [0, 2^30), which ordinary ids can exceed.
+  const unsigned int shift = numLayersLog2 + 1;
+  // Its own error: with shift >= 32 the bound below is 0, so every id would be
+  // reported as "must be below 0", which describes neither the cause nor a fix.
+  // Config::adaptDefaults rejects a largest-layer-id this big, but a caller that
+  // builds a Network directly never goes through it.
+  if (shift >= 32) {
+    const unsigned int maxLargestLayerId = Config::maxMatchableMultilayerIds;
+    throw std::runtime_error(fmt::format(FMT_STRING("Matchable multilayer ids need to shift the physical id left by {} bits, which does not fit a 32-bit id. Reduce the largest layer id to at most {}."), shift, maxLargestLayerId));
+  }
+
+  const unsigned int maxPhysId = 1u << (32 - shift);
+  if (node.node >= maxPhysId) {
+    throw std::runtime_error(fmt::format(FMT_STRING("Physical node id {} is too large for matchable multilayer ids: the id is shifted left by {} bits to make room for the layer, so ids must be below {}. Use smaller physical ids, or drop --matchable-multilayer-ids."), node.node, shift, maxPhysId));
+  }
+
+  unsigned int stateId = node.node << shift | node.layer;
+  return addStateNode(stateId, node.node);
+}
+
+unsigned int Network::indexOfId(unsigned int id) const
+{
+  // The id has to be that of a node, as the index of any other id can be out of range
+  const auto& ids = m_links.nodeIds();
+  return static_cast<unsigned int>(std::lower_bound(ids.begin(), ids.end(), id) - ids.begin());
+}
+
+void Network::finalizeLinks() const
+{
+  if (m_links.isBuilt())
+    return;
+  m_links.build(sortedNodeIds());
+  compactNodes();
+}
+
+void Network::setImplicitLinks(std::unique_ptr<ImplicitLinks::Build> build, unsigned long long numLinks, unsigned int numSelfLinks)
+{
+  m_links.setFactored(std::move(build), numLinks, numSelfLinks, sortedNodeIds());
+  compactNodes();
+}
+
+void Network::compactNodes() const
+{
+  m_nodes.compact();
+  m_physNodes.compact();
+  m_names.compact();
+}
+
+std::vector<unsigned int> Network::sortedNodeIds() const
+{
+  std::vector<unsigned int> ids;
+  ids.reserve(m_nodes.size());
+  for (const auto& node : m_nodes)
+    ids.push_back(node.first);
+  return ids;
+}
+
+void Network::useUndirectedLinkView(bool undirected)
+{
+  if (undirected) {
+    m_links.listFactoredLinks();
+    finalizeLinks();
+  }
+  m_links.setUndirectedView(undirected);
+}
+
+const StateLinks::Totals& Network::mergedTotals() const
+{
+  if (!m_links.isEditable())
+    finalizeLinks();
+  return m_links.totals();
+}
+
+unsigned int Network::numAggregatedLinks() const { return mergedTotals().numAggregatedLinks; }
+unsigned int Network::numLinks() const { return mergedTotals().numLinks; }
+unsigned int Network::numSelfLinks() const { return mergedTotals().numSelfLinks; }
+double Network::sumLinkWeight() const { return m_links.totals().sumLinkWeight; }
+double Network::sumSelfLinkWeight() const { return m_links.totals().sumSelfLinkWeight; }
+
+std::map<unsigned int, double>& Network::outWeights()
+{
+  if (!m_links.isEditable())
+    finalizeLinks();
+  return m_links.outWeights();
+}
+
+// --- Files ---
 
 template <typename Read>
 InputIdentity Network::readFile(Read read)
@@ -93,7 +452,19 @@ void Network::readInputData(std::string filename, bool accumulate)
   if (filename.empty()) {
     throw std::runtime_error("No input file to read network");
   }
-  m_inputIdentity = readFile([&] { return buildNetworkFromInput(*this, filename); });
+  m_inputIdentity = readFile([&] {
+    FileURI { filename };
+    m_input.isFromFile = true;
+    InputFile file(filename);
+    if (input::looksLikeJsonNetwork(file))
+      input::parseJsonNetworkInput(file, *this);
+    else
+      input::parseNetworkInput(file, *this);
+    // Before the network is built: this is where a failed read is reported.
+    auto identity = file.identity();
+    postProcessInputData();
+    return identity;
+  });
   m_source.addFile(m_inputIdentity);
   printSummary();
 }
@@ -269,39 +640,42 @@ void Network::readMetaData(const std::string& filename)
   if (!m_metaData.empty()) {
     Console::note(0, "External meta-data '{}' overrides {} meta-data entries already on the network (e.g. embedded JSON 'meta').", filename, m_metaData.size());
   }
-  m_metaDataIdentity = readFile([&] { return buildMetaDataFromInput(*this, filename); });
+  m_metaDataIdentity = readFile([&] {
+    InputFile file(filename);
+    input::parseMetaDataInput(file, *this);
+    return file.identity();
+  });
 }
 
 void Network::printSummary()
 {
-  Console console;
-  console.section("Network");
-  console.metric("Input", m_config.networkFile);
-  console.metric("Direction", m_config.isUndirectedClustering() ? "undirected" : "directed");
+  Console::section("Network");
+  Console::metric("Input", m_config.networkFile);
+  Console::metric("Direction", m_config.isUndirectedClustering() ? "undirected" : "directed");
   if (haveMemoryInput()) {
-    console.metric("Type", isMultilayerNetwork() ? "higher-order multilayer" : "higher-order state");
-    console.metric("State nodes", fmt::to_string(numNodes()));
-    console.metric("Physical nodes", fmt::to_string(numPhysicalNodes()));
+    Console::metric("Type", isMultilayerNetwork() ? "higher-order multilayer" : "higher-order state");
+    Console::metric("State nodes", "{}", numNodes());
+    Console::metric("Physical nodes", "{}", numPhysicalNodes());
   } else if (m_bipartiteStartId > 0) {
-    console.metric("Type", "bipartite first-order");
-    console.metric("Bipartite start id", fmt::to_string(m_bipartiteStartId));
-    console.metric("Nodes", fmt::to_string(numNodes()));
+    Console::metric("Type", "bipartite first-order");
+    Console::metric("Bipartite start id", "{}", m_bipartiteStartId);
+    Console::metric("Nodes", "{}", numNodes());
   } else {
-    console.metric("Type", "first-order");
-    console.metric("Nodes", fmt::to_string(numNodes()));
+    Console::metric("Type", "first-order");
+    Console::metric("Nodes", "{}", numNodes());
   }
   if (isMultilayerNetwork()) {
-    console.metric("Layers", fmt::to_string(m_layers.size()));
-    console.metric("Layer links", fmt::format(FMT_STRING("{} ({} intra, {} inter)"), m_numIntraLayerLinks + m_numInterLayerLinks, m_numIntraLayerLinks, m_numInterLayerLinks));
+    Console::metric("Layers", "{}", m_layers.size());
+    Console::metric("Layer links", "{} ({} intra, {} inter)", m_numIntraLayerLinks + m_numInterLayerLinks, m_numIntraLayerLinks, m_numInterLayerLinks);
   }
-  console.metric("Links", fmt::to_string(numLinks()));
+  Console::metric("Links", "{}", numLinks());
   const auto& totals = m_links.totals();
-  console.metric("Total weight", fmt::format(FMT_STRING("{:g}"), totals.linkWeightAdded));
+  Console::metric("Total weight", "{:g}", totals.linkWeightAdded);
   if (totals.numLinksIgnored > 0) {
     const double totalWeight = totals.linkWeightIgnored + totals.linkWeightAdded;
     // Links of zero weight only have no share of the weight to show.
     const std::string share = totalWeight > 0.0 ? fmt::format(FMT_STRING(" ({})"), Console::percent(totals.linkWeightIgnored / totalWeight * 100)) : "";
-    console.metric("Ignored by threshold", fmt::format(FMT_STRING("{} links, weight {:g}{}"), totals.numLinksIgnored, totals.linkWeightIgnored, share));
+    Console::metric("Ignored by threshold", "{} links, weight {:g}{}", totals.numLinksIgnored, totals.linkWeightIgnored, share);
   }
 }
 

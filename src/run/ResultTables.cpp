@@ -13,7 +13,7 @@
 #include "../core/iterators/leafModules.h"
 #include "../output/PartitionResult.h"
 #include "../flow/NetworkFlow.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../search/PartitionTree.h"
 #include "../utils/infomath.h"
 
@@ -53,7 +53,7 @@ namespace {
   // The links that forEachLink(fn) lists with fn(sourceIndex, targetIndex, value), by id. They
   // come in that order except in factored form, and only then is the map needed.
   template <typename ForEachLink>
-  LinkColumns linkColumnsById(const StateNetwork& network, ForEachLink forEachLink)
+  LinkColumns linkColumnsById(const Network& network, ForEachLink forEachLink)
   {
     LinkColumns links;
     const auto add = [&links](unsigned int source, unsigned int target, double value) {
@@ -88,7 +88,7 @@ namespace {
 ResultSummary resultSummary(const PartitionResult& result)
 {
   const PartitionTree& partition = result.partition;
-  const StateNetwork& network = result.network;
+  const Network& network = result.network;
   ResultSummary summary;
   summary.have_memory = result.config().haveMemory();
   summary.directed = !result.config().isUndirectedClustering();
@@ -166,7 +166,7 @@ std::map<unsigned int, std::vector<unsigned int>> multilevelModulesByNode(const 
   return modules;
 }
 
-std::map<std::pair<unsigned int, unsigned int>, double> linkValues(const StateNetwork& network)
+std::map<std::pair<unsigned int, unsigned int>, double> linkValues(const Network& network)
 {
   std::map<std::pair<unsigned int, unsigned int>, double> links;
   network.forEachLink([&](unsigned int source, unsigned int target, double weight) {
@@ -175,7 +175,7 @@ std::map<std::pair<unsigned int, unsigned int>, double> linkValues(const StateNe
   return links;
 }
 
-std::map<std::pair<unsigned int, unsigned int>, double> linkFlows(const StateNetwork& network, const NetworkFlow& flow)
+std::map<std::pair<unsigned int, unsigned int>, double> linkFlows(const Network& network, const NetworkFlow& flow)
 {
   std::map<std::pair<unsigned int, unsigned int>, double> links;
   flow.forEachLinkFlow(network, [&](unsigned int source, unsigned int target, double linkFlow) {
@@ -184,17 +184,17 @@ std::map<std::pair<unsigned int, unsigned int>, double> linkFlows(const StateNet
   return links;
 }
 
-LinkColumns linkValueColumns(const StateNetwork& network)
+LinkColumns linkValueColumns(const Network& network)
 {
   return linkColumnsById(network, [&](const auto& fn) { network.forEachLink(fn); });
 }
 
-LinkColumns linkFlowColumns(const StateNetwork& network, const NetworkFlow& flow)
+LinkColumns linkFlowColumns(const Network& network, const NetworkFlow& flow)
 {
   return linkColumnsById(network, [&](const auto& fn) { flow.forEachLinkFlow(network, fn); });
 }
 
-std::vector<LinkResult> linkTable(const StateNetwork& network, const NetworkFlow& flow)
+std::vector<LinkResult> linkTable(const Network& network, const NetworkFlow& flow)
 {
   std::vector<LinkResult> links;
   links.reserve(network.numLinks());
@@ -204,7 +204,7 @@ std::vector<LinkResult> linkTable(const StateNetwork& network, const NetworkFlow
   return links;
 }
 
-std::map<unsigned int, std::string> stateNodeNames(const StateNetwork& network)
+std::map<unsigned int, std::string> stateNodeNames(const Network& network)
 {
   std::map<unsigned int, std::string> names;
   for (const auto& node : network.nodes()) {

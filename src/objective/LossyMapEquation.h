@@ -75,7 +75,7 @@ public:
   bool readsLeafEdges() const override { return true; }
 
   // Keeps the flow on the self-links, which are no edges of the leaf nodes
-  void initLeafNodes(InfoNode& root, const StateNetwork& network, const NetworkFlow& flow) override;
+  void initLeafNodes(InfoNode& root, const Network& network, const NetworkFlow& flow) override;
 
   void initNetwork(InfoNode& root) override;
 

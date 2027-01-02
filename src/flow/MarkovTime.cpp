@@ -10,7 +10,7 @@
 #include "MarkovTime.h"
 #include "../config/Config.h"
 #include "../network/LinkStatistics.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../utils/infomath.h"
 
 #include <algorithm>
@@ -28,7 +28,7 @@ namespace flow {
     };
 
     // From the entropy of the link weights of each node
-    LocalScales scalesFromEntropy(const StateNetwork& network, const Config& config)
+    LocalScales scalesFromEntropy(const Network& network, const Config& config)
     {
       const auto toScale = [&](double entropy) { return infomath::linlog(std::pow(2.0, entropy), -config.variableMarkovTimeDamping); };
       const auto entropy = calcLinkStatistics(network, config.isUndirectedFlow()).entropy;
@@ -41,7 +41,7 @@ namespace flow {
 
     // From the effective degree of each node, which is its share of the flow times the degree of
     // the network
-    LocalScales scalesFromDegree(const StateNetwork& network, const std::vector<NetworkFlow::Node>& nodes, const Config& config)
+    LocalScales scalesFromDegree(const Network& network, const std::vector<NetworkFlow::Node>& nodes, const Config& config)
     {
       const double sumDegree = network.sumDegree();
       const auto toScale = [&](double effectiveDegree) { return infomath::linlog(effectiveDegree, config.variableMarkovTimeDamping); };
@@ -61,7 +61,7 @@ namespace flow {
 
   } // namespace
 
-  std::vector<double> calcNodeMarkovTimes(const StateNetwork& network, const std::vector<NetworkFlow::Node>& nodes, const Config& config)
+  std::vector<double> calcNodeMarkovTimes(const Network& network, const std::vector<NetworkFlow::Node>& nodes, const Config& config)
   {
     // Without links, there is nothing to rescale
     const bool isVariable = config.variableMarkovTime && network.sumDegree() > 0;

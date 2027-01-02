@@ -12,7 +12,6 @@
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
 #include "../core/LeafIds.h"
-#include "../utils/Log.h"
 #include "../utils/format.h"
 
 #include <stdexcept>
@@ -203,10 +202,8 @@ void MemMapEquation::initPhysicalNodes(InfoNode& root)
   const bool haveModules = firstLeaf.depth() > 1;
   const bool isNew = firstLeaf->isModule() ? firstLeaf->physicalNodes().empty() : tree().leafData().physicalNodes().empty();
   if (isNew) {
-    Log(3) << "MemMapEquation::initPhysicalNodesOnOriginalNetwork()...\n";
     addPhysicalNodesOfLeafNodes();
   } else if (!haveModules) {
-    Log(3) << "MemMapEquation::initPhysicalNodesOnSubNetwork()...\n";
     renumberPhysicalNodes(root);
   }
   if (haveModules)
@@ -215,7 +212,6 @@ void MemMapEquation::initPhysicalNodes(InfoNode& root)
 
 void MemMapEquation::initPartitionOfPhysicalNodes(const std::vector<InfoNode*>& nodes)
 {
-  Log(4) << "MemMapEquation::initPartitionOfPhysicalNodes()...\n";
   // Keep the memory of the lists, which a trial fills again many times
   m_physToModuleToMemNodes.resize(m_numPhysicalNodes);
   for (auto& moduleToMemNodes : m_physToModuleToMemNodes)

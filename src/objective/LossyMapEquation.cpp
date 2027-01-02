@@ -14,9 +14,8 @@
 #include "../core/InfoEdge.h"
 #include "../core/InfoNode.h"
 #include "../flow/NetworkFlow.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../utils/InfomapError.h"
-#include "../utils/Log.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -123,7 +122,7 @@ bool LossyMapEquation::isNoiseModule(const InfoNode& module) const
   return loss > m_lambda * module.objectiveData.lossyEntropy + 1e-12;
 }
 
-void LossyMapEquation::initLeafNodes(InfoNode& /*root*/, const StateNetwork& network, const NetworkFlow& flow)
+void LossyMapEquation::initLeafNodes(InfoNode& /*root*/, const Network& network, const NetworkFlow& flow)
 {
   m_selfLinkFlow.clear();
   flow.forEachCodedLink(network, [&](unsigned int source, unsigned int target, double linkFlow) {

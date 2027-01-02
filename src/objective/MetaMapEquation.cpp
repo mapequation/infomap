@@ -11,9 +11,8 @@
 #include "../config/Config.h"
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../utils/InfomapError.h"
-#include "../utils/Log.h"
 #include "../utils/convert.h"
 #include "../utils/infomath.h"
 
@@ -55,7 +54,7 @@ void MetaMapEquation::checkSupported(const Config& config) const
     throw InfomapError(ExitCode::InvalidArguments, "--regularized with multilayer input does not support meta data");
 }
 
-void MetaMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network, const NetworkFlow& /*flow*/)
+void MetaMapEquation::initLeafNodes(InfoNode& root, const Network& network, const NetworkFlow& /*flow*/)
 {
   for (InfoNode& node : root) {
     const auto meta = network.metaData().find(tree().leafIds().stateId(node.number));
@@ -123,7 +122,6 @@ void MetaMapEquation::initMetaNodes(InfoNode& root)
   const MetaCollection* ofFirstChild = metaCollectionOf(*root.firstChild());
   if (ofFirstChild != nullptr && !ofFirstChild->empty())
     return;
-  Log(3) << "MetaMapEquation::initMetaNodes()...\n";
   // The children come before their parent
   for (InfoNode& node : root.postOrder()) {
     if (!node.isRoot() && (node.isLeaf() || metaCollectionOf(node) != nullptr))
@@ -133,7 +131,6 @@ void MetaMapEquation::initMetaNodes(InfoNode& root)
 
 void MetaMapEquation::initPartitionOfMetaNodes(const std::vector<InfoNode*>& nodes)
 {
-  Log(4) << "MetaMapEquation::initPartitionOfMetaNodes()...\n";
   m_moduleMeta.assign(nodes.size(), ModuleMeta());
 
   for (InfoNode* node : nodes) {
