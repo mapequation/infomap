@@ -409,7 +409,7 @@ def test_from_options_uses_package_construct_args(monkeypatch):
 
     def fake_construct_args(args=None, **kwargs):
         captured["kwargs"] = kwargs
-        return " --rendered"
+        return " --two-level"
 
     init = InfomapWrapper.__init__
 
@@ -425,11 +425,11 @@ def test_from_options_uses_package_construct_args(monkeypatch):
         no_file_output=True,
         num_trials=7,
     )
-    im = infomap_module.Infomap.from_options(options, args="--existing")
+    im = infomap_module.Infomap.from_options(options, args="--directed")
 
     assert isinstance(im, infomap_module.Infomap)
     im._core  # an engine of this instance
-    assert captured["rendered_args"] == "--existing --silent --rendered"
+    assert captured["rendered_args"] == "--directed --silent --two-level"
     assert captured["kwargs"]["no_file_output"] is True
     assert captured["kwargs"]["num_trials"] == 7
 
