@@ -78,7 +78,7 @@ void Infomap::run(const std::string& parameters)
   setRunParameters(parameters);
   const Config& config = getConfig();
   const ScopedNetworkConfig scopedNetworkConfig(m_network, config);
-  Log::init(config.verbosity, config.silent, config.verboseNumberPrecision);
+  Log::init(config.verbosity, config.silent);
 
   printRunStart(config, m_run.startDate, static_cast<unsigned int>(m_initialPartition.size()));
   readNetwork();
@@ -119,8 +119,6 @@ void Infomap::readNetwork()
 
 void Infomap::run(Network& network)
 {
-  Log::precision(getConfig().verboseNumberPrecision);
-
   m_runControl.start();
   m_runControl.askInterruptHandler();
   m_runControl.throwIfInterrupted();

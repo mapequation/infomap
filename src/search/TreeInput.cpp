@@ -333,7 +333,7 @@ void PartitionSearch::initTreeInput(const TreePaths& paths, bool hard, const cha
 
 void PartitionSearch::initTree(const NodePaths& tree)
 {
-  Log(4) << "Init tree... ";
+  Log::write(4, "Init tree...\n");
   m_tree.useIndexCodelengthOfObjective();
   auto leafIndex = leafIndexByStateId(m_tree);
   const auto maxDepth = maxDepthOf(tree, leafIndex);
@@ -353,7 +353,7 @@ void PartitionSearch::initTree(const NodePaths& tree)
 
 void PartitionSearch::initTree(const ColumnarStack& stack)
 {
-  Log(4) << "Init tree... ";
+  Log::write(4, "Init tree...\n");
   m_tree.useIndexCodelengthOfObjective();
   if (stack.topLevel() <= 1 || m_config.twoLevel) {
     initTwoLevelTree(topModulesOf(stack));

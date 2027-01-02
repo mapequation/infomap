@@ -89,8 +89,8 @@ public:
       vDetail(level, format.get(), fmt::make_format_args(args...));
   }
 
-  // detail with an explicit upper verbosity bound (e.g. Log(1, 3)): visible only
-  // when level <= verbosity <= maxLevel.
+  // detail with an explicit upper verbosity bound: visible only when
+  // level <= verbosity <= maxLevel.
   template <typename... Args>
   static void detail(unsigned int level, unsigned int maxLevel, fmt::format_string<Args...> format, Args&&... args)
   {

@@ -211,7 +211,6 @@ struct Config {
   bool printStateNetwork = false;
   bool noFileOutput = false;
   unsigned int verbosity = 0;
-  unsigned int verboseNumberPrecision = 9;
   bool silent = false;
   // Pretty (structured) console output is the only console rendering and is
   // always on; -v/-vv add diagnostics on top. --pretty/--no-pretty are

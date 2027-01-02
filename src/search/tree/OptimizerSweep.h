@@ -515,7 +515,7 @@ bool OptimizerFor<Objective>::startNoiseModule()
 
   const double startCodelength = m_objective.getCodelength();
   const std::size_t numMoved = moveBestPrefix(ranked, m_emptyModules.back());
-  Log(4).print("Noise seed: kept {} of {} ranked nodes, codelength {} -> {}\n", numMoved, ranked.size(), startCodelength, m_objective.getCodelength());
+  Log::print(4, "Noise seed: kept {} of {} ranked nodes, codelength {} -> {}\n", numMoved, ranked.size(), startCodelength, m_objective.getCodelength());
   if (numMoved == 0)
     return false;
 

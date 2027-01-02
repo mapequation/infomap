@@ -67,7 +67,7 @@ void OptimizerFor<Objective>::consolidateModules(OldModules oldModules)
   links.addTo(modules, numberModules());
 
   if (nodesAreSubModules) {
-    Log(4) << "Consolidated sub-modules, removing modules...\n";
+    Log::write(4, "Consolidated sub-modules, removing modules...\n");
     replaceTopModulesByTheirModules();
   }
 

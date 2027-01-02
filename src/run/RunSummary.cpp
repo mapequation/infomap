@@ -38,22 +38,18 @@ namespace {
     Console console;
     const auto best = std::min_element(trials.begin(), trials.end(), [](const TrialResult& a, const TrialResult& b) { return a.codelength < b.codelength; });
     bool markedBest = false;
-    Log().print("  {}Trial  Codelength     Top modules  Best{}\n", console.dim(), console.reset());
+    Log::print(0, "  {}Trial  Codelength     Top modules  Best{}\n", console.dim(), console.reset());
     for (unsigned int i = 0; i < trials.size(); ++i) {
       const bool isMin = std::abs(trials[i].codelength - best->codelength) < codelengthTolerance;
       const bool isBest = isMin && !markedBest;
       const bool isTie = isMin && markedBest;
       if (isBest)
         markedBest = true;
-      Log().print("  {:>5}  {:>12}  {:>11}  {}{}{}\n",
-                  i + 1,
-                  text::toPrecision(trials[i].codelength),
-                  trials[i].numTopModules,
-                  isBest ? console.green() : isTie ? console.yellow()
-                                                   : "",
-                  isBest ? "best" : isTie ? "tie"
-                                          : "",
-                  console.reset());
+      Log::print(0, "  {:>5}  {:>12}  {:>11}  {}{}{}\n", i + 1, text::toPrecision(trials[i].codelength), trials[i].numTopModules, isBest ? console.green() : isTie ? console.yellow()
+                                                                                                                                                                   : "",
+                 isBest ? "best" : isTie ? "tie"
+                                         : "",
+                 console.reset());
     }
   }
 
@@ -129,33 +125,26 @@ namespace {
 void printRunStart(const Config& config, const Date& startDate, unsigned int numInitialModuleIds)
 {
   Console console;
-  Log().print("{}Infomap v{}{}\n", console.bold(), INFOMAP_VERSION, console.reset());
-  Log().print("{}{} started {}{}\n", console.dim(), console.branch(), startDate, console.reset());
-  Log().print("{} Input      {}\n", console.bullet(), config.networkFile);
-  Log().print("{} Output     {}\n", console.bullet(), config.noFileOutput ? "disabled" : config.outDirectory);
-  if (!config.parsedOptions.empty()) {
-    Log().print("{} Options    ", console.bullet());
-    for (unsigned int i = 0; i < config.parsedOptions.size(); ++i) {
-      if (i > 0)
-        Log() << ", ";
-      Log() << config.parsedOptions[i];
-    }
-    Log() << "\n";
-  }
+  Log::print(0, "{}Infomap v{}{}\n", console.bold(), INFOMAP_VERSION, console.reset());
+  Log::print(0, "{}{} started {}{}\n", console.dim(), console.branch(), startDate, console.reset());
+  Log::print(0, "{} Input      {}\n", console.bullet(), config.networkFile);
+  Log::print(0, "{} Output     {}\n", console.bullet(), config.noFileOutput ? "disabled" : config.outDirectory);
+  if (!config.parsedOptions.empty())
+    Log::print(0, "{} Options    {}\n", console.bullet(), text::stringify(config.parsedOptions, ", "));
   if (numInitialModuleIds > 0) {
-    Log().print("{} Initial    {} module ids\n", console.bullet(), numInitialModuleIds);
+    Log::print(0, "{} Initial    {} module ids\n", console.bullet(), numInitialModuleIds);
   }
-  Log() << "\n";
+  Log::write(0, "\n");
 #ifdef _OPENMP
   // The number of threads is told when it is settled. To ask OpenMP for it here would start them.
-  Log().print("{} Runtime    OpenMP {}\n", console.bullet(), _OPENMP);
+  Log::print(0, "{} Runtime    OpenMP {}\n", console.bullet(), _OPENMP);
 #endif
 }
 
 void printRunEnd(const Date& endDate, const Stopwatch& elapsedTime)
 {
   Console console;
-  Log().print("\n{}Finished {} in {}{}\n", console.dim(), endDate, elapsedTime, console.reset());
+  Log::print(0, "\n{}Finished {} in {}{}\n", console.dim(), endDate, elapsedTime, console.reset());
 }
 
 void printRunSummary(const RunResult& result, const PartitionResult& partitionResult)
@@ -176,8 +165,8 @@ void printRunSummary(const RunResult& result, const PartitionResult& partitionRe
     printLossyTerms(console, result, partitionResult);
 #endif
   console.metric("Relative savings", fmt::format(FMT_STRING("{}%"), text::toFixed(partitionResult.partition.relativeCodelengthSavings() * 100, 2)));
-  Log() << "\n";
-  Log().print("{}\n", result.bestStatistics);
+  Log::write(0, "\n");
+  Log::print(0, "{}\n", result.bestStatistics);
 }
 
 } // namespace infomap

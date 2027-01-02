@@ -211,7 +211,7 @@ namespace input {
     if (hasDirected && networkType != JsonNetworkType::Multilayer) {
       const bool runDirected = !options.undirectedLinks;
       if (directed != runDirected) {
-        Log() << "\n";
+        Log::write(0, "\n");
         Console::note(0, "JSON 'directed': {} but links parsed as {}.", directed ? "true" : "false", runDirected ? "directed" : "undirected");
       }
     }

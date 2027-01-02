@@ -16,7 +16,6 @@
 #include "../flow/NetworkFlow.h"
 #include "../network/StateNetwork.h"
 #include "../utils/InfomapError.h"
-#include "../utils/Log.h"
 
 #include <algorithm>
 #include <cstddef>

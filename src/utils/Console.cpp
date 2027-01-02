@@ -60,14 +60,14 @@ Console::Console() : m_ansi(consoleSupportsAnsi()) {}
 
 void Console::section(const std::string& title) const
 {
-  Log() << fmt::format(FMT_STRING("\n{}{}{}{}\n"), cyan(), bold(), title, reset());
+  Log::print(0, "\n{}{}{}{}\n", cyan(), bold(), title, reset());
 }
 
 void Console::metric(const std::string& label, const std::string& value) const
 {
   // {:<30} == std::left << std::setw(30) (min width, left-justified, space fill).
   // The label (and its padding) is dimmed; reset() lands before the value.
-  Log() << fmt::format(FMT_STRING("  {}{:<30}{}{}\n"), dim(), label, reset(), value);
+  Log::print(0, "  {}{:<30}{}{}\n", dim(), label, reset(), value);
 }
 
 std::string Console::statusLine(const std::string& label, const std::string& value) const
@@ -77,7 +77,7 @@ std::string Console::statusLine(const std::string& label, const std::string& val
 
 void Console::status(const std::string& label, const std::string& value) const
 {
-  Log() << statusLine(label, value) << "\n";
+  Log::print(0, "{}\n", statusLine(label, value));
 }
 
 Console::Progress Console::progress(const std::string& label) const
@@ -97,28 +97,21 @@ Console::Progress::~Progress()
 {
   // If updates were drawn but finish() was never reached (e.g. an early return
   // or exception), commit a newline so following output doesn't glue onto the
-  // dangling in-place line. Log(0, 0) matches update()'s gating, so this is a
-  // no-op unless a live line was actually shown.
+  // dangling in-place line.
   if (m_live)
-    Log(0, 0) << "\n";
+    Log::write(0, "\n");
 }
 
 void Console::Progress::update(const std::string& value)
 {
   // In-place redraw: carriage return, the line body, then clear-to-end-of-line
-  // (\033[K) to wipe any leftover from a longer value. Gated on a
-  // TTY (escapes would corrupt a file) and on Log(0, 0), which is visible only
-  // at verbosity 0 and is muted in silent / parallel-trial workers — so verbose
-  // mode keeps its detailed per-step lines instead of a clobbered live line.
-  if (!m_console.m_ansi)
+  // (\033[K) to wipe any leftover from a longer value. Only on a TTY, as the
+  // escapes would corrupt a file, and at verbosity 0, as verbose mode has its
+  // detailed per-step lines, which a live line would clobber.
+  if (!m_console.m_ansi || !Log::isVisible(0, 0))
     return;
-  // Only claim the on-screen line if this verbosity actually draws it. Log(0, 0)
-  // is muted in verbose / silent / parallel-trial modes, where no live line ever
-  // appears — setting m_live there would lie about screen state and make finish()
-  // emit a stray carriage-return/clear over output it never wrote.
-  if (!Log(0, 0).isVisible())
-    return;
-  Log(0, 0) << "\r" << m_console.statusLine(m_label, value) << "\033[K" << std::flush;
+  Log::print(0, "\r{}\033[K", m_console.statusLine(m_label, value));
+  Log::getOutputStream().flush();
   m_live = true;
 }
 
@@ -130,9 +123,9 @@ void Console::Progress::finish(const std::string& value)
   // prior update() — emit the plain line, identical to status(), with no stray
   // carriage-return / clear sequence.
   if (m_console.m_ansi && m_live)
-    Log() << "\r" << m_console.statusLine(m_label, value) << "\033[K\n";
+    Log::print(0, "\r{}\033[K\n", m_console.statusLine(m_label, value));
   else
-    Log() << m_console.statusLine(m_label, value) << "\n";
+    Log::print(0, "{}\n", m_console.statusLine(m_label, value));
   m_live = false;
 }
 
@@ -164,17 +157,17 @@ std::string Console::styleDetail(const std::string& message)
 
 void Console::vNote(unsigned int level, fmt::string_view format, fmt::format_args args)
 {
-  Log(level) << styleNote(fmt::vformat(format, args));
+  Log::write(level, styleNote(fmt::vformat(format, args)));
 }
 
 void Console::vWarn(unsigned int level, fmt::string_view format, fmt::format_args args)
 {
-  Log(level) << styleWarn(fmt::vformat(format, args));
+  Log::write(level, styleWarn(fmt::vformat(format, args)));
 }
 
 void Console::vDetail(unsigned int level, fmt::string_view format, fmt::format_args args)
 {
-  Log(level) << styleDetail(fmt::vformat(format, args));
+  Log::write(level, styleDetail(fmt::vformat(format, args)));
 }
 
 std::string Console::arrow()
