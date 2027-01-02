@@ -597,9 +597,12 @@ Run Infomap.
 \describe{
 \item{\code{args}}{Optional raw CLI argument string for this run only.}
 
-\item{\code{opts}}{Optional \code{\link[=infomap_options]{infomap_options()}} result for this run only.}
+\item{\code{opts}}{Optional \code{\link[=infomap_options]{infomap_options()}} result for this run only. What is
+at its default there leaves the option of the instance as it is.}
 
-\item{\code{...}}{Named option overrides for this run only.}
+\item{\code{...}}{Named options for this run only. They replace those the instance
+was made with, also by a default, as in \code{num_trials = 1L}. \code{NULL} leaves
+the option as it is.}
 
 \item{\code{initial_partition}}{Optional partition for this run: where the
 optimizer starts, or, with \code{no_infomap = TRUE}, the partition whose
