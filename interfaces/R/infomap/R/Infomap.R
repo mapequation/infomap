@@ -1,9 +1,8 @@
 #' Infomap network clustering
 #'
 #' @description
-#' Constructor for an Infomap network clustering instance. Mirrors the
-#' Python `Infomap` class in shape, with named arguments for every CLI
-#' flag and active bindings for read-only properties.
+#' A network and a configuration that can be run many times. To run Infomap
+#' once, use [cluster_infomap()].
 #'
 #' @details
 #' Build a network by calling `add_node()` / `add_link()` (or pass an
@@ -442,21 +441,11 @@ InfomapClass <- R6::R6Class(
 
     #' @description Import an igraph graph.
     #' @details
-    #' Translated from `interfaces/python/src/infomap/_networkx.py`.
+    #' The vertex ids of igraph, which start at 1, become the node ids. In a
+    #' graph with `phys_id` they become the state ids, and `phys_id` has the
+    #' node ids. Labels that are not numbers are numbered.
     #'
-    #' **Node id convention.** Infomap result accessors report the numeric
-    #' node ids used to build the network. For links added directly with
-    #' `add_link()` or `add_links()`, those user-supplied ids are preserved.
-    #' `add_igraph()` uses R igraph's 1-indexed vertex ids as state ids.
-    #' Plain graph results therefore use those ids directly. State and
-    #' multilayer graphs may use separate physical ids from `phys_id`; if
-    #' those ids are labels, they are mapped to stable internal integers and
-    #' returned as `attr(mapping, "phys_id")`. If the original igraph had
-    #' vertex names (`V(g)$name`), the returned mapping recovers them.
-    #'
-    #' If the graph is directed, `run()` will inject `--directed`
-    #' unless the user has already chosen a flow model via `opts` or
-    #' raw args.
+    #' A directed graph runs as directed unless another flow model is given.
     #'
     #' @param g An igraph graph.
     #' @param weight Edge attribute to use as link weight. Use `NULL` (the
@@ -471,12 +460,10 @@ InfomapClass <- R6::R6Class(
     #'   format is used; diagonal links (different layer AND different
     #'   physical node) trigger an error. Set to `FALSE` to allow
     #'   `add_multilayer_link()` for arbitrary (layer, node) pairs.
-    #' @return Invisibly returns a named character vector mapping igraph
-    #'   vertex ids to the original igraph vertex names (or stringified
-    #'   vertex ids when `V(g)$name` is absent). For state or multilayer
-    #'   networks with non-numeric `phys_id` labels, the returned vector has
-    #'   a `"phys_id"` attribute mapping internal physical ids to original
-    #'   labels. Useful for joining Infomap results back to the original graph.
+    #' @return Invisibly, the vertex names (or the vertex ids as strings when
+    #'   the graph has no names) as a character vector named by vertex id. When
+    #'   the labels in `phys_id` were numbered, its attribute `"phys_id"` has the
+    #'   label of each node id.
     add_igraph = function(
       g,
       weight = NULL,

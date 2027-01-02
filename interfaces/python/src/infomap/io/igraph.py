@@ -214,22 +214,9 @@ def add_igraph_graph(
     multilayer_inter_intra_format: bool = True,
     meta_attribute: str | None = None,
 ) -> dict[int, Any]:
-    """Add a python-igraph graph to an Infomap instance.
+    """Add a python-igraph graph to an :class:`Infomap` or :class:`Network`.
 
-    Directedness
-    ------------
-    Auto-detected from the graph: when ``g.is_directed()`` is true and no flow
-    model has been set on the instance, the ``directed`` flag is enabled. (The
-    graph-library adapters diverge here: networkx and igraph auto-detect via
-    ``is_directed()``; ``add_scipy_sparse_matrix`` defaults ``directed=False``;
-    ``add_edge_index`` defaults ``directed=True``.)
-
-    Weight parameter
-    ----------------
-    This adapter names its edge-weight parameter ``edge_weights`` (an edge
-    attribute name, an explicit per-edge sequence, or ``None`` for unit
-    weights). The other adapters use different names: networkx ``weight``, scipy
-    ``weighted`` (a bool), edge_index ``edge_weight``.
+    :meth:`Network.from_igraph` describes the arguments.
     """
     _validate_igraph_graph(g)
     if vertex_weights is not None:
@@ -374,74 +361,42 @@ def find_igraph_communities(
 ) -> igraph.VertexClustering:
     """Find communities in a python-igraph graph.
 
-    This helper builds an :class:`~infomap.Infomap` instance from ``g`` (via
-    :meth:`Infomap.add_igraph_graph`), runs Infomap, and returns the top-level
-    partition as an igraph clustering.
+    Use :func:`~infomap.find_communities` for a NetworkX graph.
 
     Parameters
     ----------
     g : igraph.Graph
-        A python-igraph graph.
     edge_weights : str, sequence, or None, optional
-        Edge weight attribute name or an explicit sequence with one value per
-        edge. Default ``None`` auto-detects a ``"weight"`` edge attribute
-        (mirroring the networkx adapter) and uses it when present, treating the
-        graph as unweighted otherwise. The ``edge_weights`` / ``vertex_weights``
-        names match python-igraph's own ``community_infomap`` signature; the
-        networkx counterpart :func:`~infomap.find_communities` uses ``weight``.
+        Edge attribute with the weights, or one weight per edge. With ``None``, the
+        default, the attribute ``"weight"`` is used if the graph has it.
     vertex_weights : None, optional
-        Accepted for igraph API familiarity but not supported yet.
+        Not supported yet. It is here as ``Graph.community_infomap`` has it.
+    node_id_attribute, layer_id_attribute, multilayer_inter_intra_format, meta_attribute
+        How a state or multilayer network, or metadata, is read from the graph. See
+        :meth:`Network.from_igraph`.
     options : Options, mapping, or None, optional
-        Base engine configuration carried the 3.0-safe way -- an
-        :class:`~infomap.Options` instance or a mapping. Any bare keyword below
-        (and an explicit ``trials`` / ``num_trials``) takes precedence.
+        Options for the run. A keyword argument replaces the same option in it.
     trials : int, optional
-        Number of independent trials; the best solution is kept. Convenience
-        alias for the ``num_trials`` Infomap option. Pass ``trials`` or
-        ``num_trials``, not both; if neither is given the engine default
-        ``num_trials=1`` applies -- raise it for research runs.
-    node_id_attribute : str, optional
-        Vertex attribute for physical node ids, implying a state network.
-        Default ``"node_id"``.
-    layer_id_attribute : str, optional
-        Vertex attribute for layer ids, implying a multilayer network when the
-        physical-id attribute is also present. Default ``"layer_id"``.
-    multilayer_inter_intra_format : bool, optional
-        Use intra/inter format to simulate inter-layer links. Default
-        ``True``.
+        The same as the option ``num_trials``, and not together with it. The default is
+        1, so raise it for research.
     module_attribute : str, optional
-        If set, write each vertex's module id back to this vertex attribute
-        on ``g``.
+        If set, write the module of each vertex to this attribute of ``g``.
     flow_attribute : str, optional
-        If set, write each vertex's flow back to this vertex attribute on
-        ``g``.
-    meta_attribute : str, optional
-        Vertex attribute to read categorical metadata from. Values are
-        encoded to integers in first-seen order and set as Infomap
-        metadata; vertices with missing values are skipped. Raises
-        :class:`ValueError` if the attribute does not exist.
+        If set, write the flow of each vertex to this attribute of ``g``.
     node_id, layer_id : str, optional
         .. deprecated:: 2.16
-            The pre-2.16 spellings of ``node_id_attribute`` and
-            ``layer_id_attribute``; they emit a :class:`DeprecationWarning`
-            and leave in 3.0.
+            The former names of ``node_id_attribute`` and ``layer_id_attribute``.
+            They emit a :class:`DeprecationWarning` and leave in 3.0.
     **infomap_options
-        Engine options passed to :class:`infomap.Infomap`. The engine is quiet
-        by default; call ``infomap.enable_log()`` for the log. Prefer carrying
-        non-common options via the ``options=`` argument above (the 3.0-safe
-        path).
+        ``seed``, ``num_trials``, ``two_level``, ``directed`` or ``markov_time``. Give
+        other options in ``options``.
 
     Returns
     -------
     igraph.VertexClustering
-        The top-level partition, with the codelength of the solution attached
-        as a ``codelength`` attribute. For an empty graph, an empty
-        clustering with ``codelength`` 0.0 is returned without running
-        Infomap. This is the same type python-igraph's own community methods
-        return (e.g. ``Graph.community_infomap``); the networkx counterpart
-        :func:`~infomap.find_communities` instead returns a ``list`` of
-        ``set`` -- each finder returns its ecosystem's idiomatic partition
-        type, so the shape differs by design.
+        The top modules, as from the community methods of python-igraph. Its attribute
+        ``codelength`` has the codelength. An empty graph gives an empty clustering with
+        codelength 0.
 
     Raises
     ------

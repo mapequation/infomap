@@ -1,8 +1,14 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
+
+OVERRIDES = (
+    Path(__file__).resolve().parents[1] / "interfaces" / "parameters" / "overrides.json"
+)
 
 GROUPS = ("Input", "Output", "Algorithm", "Accuracy")
 
@@ -66,7 +72,7 @@ class BindingOnlyParameter:
             language=language,
             name=entry["name"],
             flag=entry["flag"],
-            reason=entry["reason"],
+            reason=entry.get("reason", ""),
             type=entry.get("type"),
             default=entry.get("default"),
             render_policy=policy,
@@ -150,17 +156,6 @@ class Parameter:
         ``aliasOf`` for ``alias``).
         """
         return resolve_policy_decision(self.overrides, self.flag, surface)
-
-    def python_inert_without_outdir(self) -> bool:
-        """True for output-artifact parameters that are inert via kwargs.
-
-        In library mode (``isCLI=false``, the only mode the Python API uses)
-        the engine forces ``noFileOutput`` on when no output directory is
-        given (``src/config/Config.cpp``), and the directory can only arrive via
-        the positional ``args`` argument. Declared as
-        ``inertWithoutOutputDir: true`` on the python policy decision.
-        """
-        return bool(self.policy("python").get("inertWithoutOutputDir"))
 
     def uses_generic_spec(self) -> bool:
         return self.render_policy in {"flag", "value"}
@@ -320,6 +315,7 @@ class ParameterCatalog:
         self, parameters: list[dict[str, Any]], overrides: dict[str, Any]
     ) -> None:
         self.overrides = overrides
+        self.raw_parameters = parameters
         self.parameters = [
             Parameter(param, overrides)
             for param in parameters
@@ -411,6 +407,11 @@ class ParameterCatalog:
                     f"known languages: {sorted(languages)}"
                 )
             for entry in entries:
+                if not entry.get("reason"):
+                    raise RuntimeError(
+                        f"overrides.bindingOnly[{language!r}] entry "
+                        f"{entry.get('name')!r} must include a reason"
+                    )
                 unknown = set(entry) - allowed_entry_keys
                 if unknown:
                     raise RuntimeError(
@@ -532,3 +533,17 @@ class ParameterCatalog:
     def visible_parameters(self, language: str) -> list[Parameter]:
         hidden = self.hidden_bindings.get(language, set())
         return [param for param in self.parameters if param.flag not in hidden]
+
+
+def load_catalog(infomap_bin: Path) -> ParameterCatalog:
+    """The parameters that ``infomap_bin`` has, with the decisions in overrides.json."""
+    output = subprocess.run(
+        [str(infomap_bin.resolve()), "--print-json-parameters"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    return ParameterCatalog(
+        json.loads(output)["parameters"],
+        json.loads(OVERRIDES.read_text(encoding="utf-8")),
+    )

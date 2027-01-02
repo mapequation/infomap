@@ -1,0 +1,58 @@
+name: _Report Failure
+
+# Open an issue, or comment on the open one, when a scheduled workflow fails: a red
+# scheduled run is otherwise only visible to whoever looks at the Actions tab. The
+# caller decides when to report, and gives the job issues: write.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  report:
+    name: Report scheduled failure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Open or update the tracking issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WORKFLOW_NAME: ${{ github.workflow }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          label="ci-cron"
+          title="CI: scheduled \"$WORKFLOW_NAME\" is failing"
+
+          # Create the label on first use; ignore "already exists".
+          gh label create "$label" \
+            --color b60205 \
+            --description "A scheduled (cron) workflow is failing" 2>/dev/null || true
+
+          # One open issue per workflow: dedup on an exact title match among the
+          # open ci-cron issues. The title is passed to jq via --arg (not
+          # interpolated into the program) because it contains double quotes.
+          number="$(gh issue list --state open --label "$label" --json number,title \
+            | jq -r --arg t "$title" '[.[] | select(.title == $t)] | first | .number // empty')"
+
+          if [ -n "$number" ]; then
+            echo "Existing tracking issue #$number; adding a comment."
+            gh issue comment "$number" --body "Still failing: $RUN_URL"
+          else
+            echo "No open tracking issue; creating one."
+            body="$(printf '%s\n' \
+              "The scheduled workflow **$WORKFLOW_NAME** failed." \
+              "" \
+              "Latest failing run: $RUN_URL" \
+              "" \
+              "This issue was opened automatically and is deduplicated by title." \
+              "Close it once the failure is resolved; a new one opens if it recurs.")"
+            gh issue create --title "$title" --label "$label" --body "$body"
+          fi

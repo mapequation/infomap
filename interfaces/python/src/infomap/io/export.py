@@ -343,39 +343,20 @@ def annotate_igraph(
     copy: bool = True,
     strict: bool = True,
 ) -> igraph.Graph:
-    """Return a python-igraph graph annotated with Infomap result attributes.
+    """Return a python-igraph graph with the modules as vertex attributes.
 
-    Writes each vertex's module assignment (and optionally its tree path,
-    per-level module ids, and flow) as string-valued vertex attributes,
-    suitable for GraphML export. Vertices are matched to Infomap state ids by
-    igraph vertex index, as assigned by :meth:`infomap.Infomap.add_igraph_graph`.
+    The values are strings, for export to GraphML. A vertex is matched to the node with
+    its index as id, which is how :func:`infomap.run` reads the graph.
 
     Parameters
     ----------
     graph : igraph.Graph
         The graph to annotate.
     im : Infomap or Result
-        A run :class:`~infomap.Infomap` instance, or the
-        :class:`~infomap.Result` it returned (the result's engine is used).
-        Raises if :meth:`~infomap.Infomap.run` has not been called.
-    module_attribute : str or None, optional
-        Vertex attribute for the top-level module id. Default
-        ``"infomap_module"``. Use ``None`` to omit.
-    path_attribute : str or None, optional
-        Vertex attribute for the colon-joined tree path. Default
-        ``"infomap_path"``. Use ``None`` to omit.
-    include_hierarchy : bool, optional
-        Also write per-level ``infomap_level_{n}`` attributes (and the path
-        attribute). Default ``True``.
-    flow_attribute : str or None, optional
-        Vertex attribute for the node flow. Default ``None`` (omitted).
-    copy : bool, optional
-        Annotate a copy of ``graph`` instead of modifying it in place.
-        Default ``True``.
-    strict : bool, optional
-        Raise :class:`ValueError` when the graph vertices and the Infomap
-        assignments do not match exactly. If ``False``, only the matching
-        vertices are annotated and a warning is emitted. Default ``True``.
+        The :class:`~infomap.Result` of a run, or an :class:`~infomap.Infomap` that has
+        run.
+    module_attribute, path_attribute, include_hierarchy, flow_attribute, copy, strict
+        See :func:`annotate_networkx`.
 
     Returns
     -------
@@ -560,30 +541,19 @@ def write_graphml(
     path: str | os.PathLike[str],
     **options: Any,
 ) -> None:
-    """Write a GraphML file with Infomap result attributes on nodes.
-
-    Annotates ``graph`` (without modifying it) and writes it as GraphML.
-    Accepts both NetworkX and python-igraph graphs; the graph type selects
-    the annotate helper and writer.
+    """Write a graph with the modules as node attributes to a GraphML file.
 
     Parameters
     ----------
     graph : networkx.Graph or igraph.Graph
-        The graph to annotate and write.
+        The graph to write. It is not changed.
     im : Infomap or Result
-        A run :class:`~infomap.Infomap` instance, or the
-        :class:`~infomap.Result` it returned (the result's engine is used).
+        The :class:`~infomap.Result` of a run, or an :class:`~infomap.Infomap` that has
+        run.
     path : str or os.PathLike
-        Output file path.
     **options
-        Passed through to :func:`annotate_networkx` or
-        :func:`annotate_igraph` (e.g. ``module_attribute``,
-        ``flow_attribute``, ``strict``). The special key ``writer_options``
-        (a dict) is instead passed to the underlying GraphML writer.
-
-    Returns
-    -------
-    None
+        The arguments of :func:`annotate_networkx`, such as ``flow_attribute``. A dict
+        ``writer_options`` goes to the GraphML writer of the library.
     """
     path = os.fsdecode(path)
     if _is_igraph_graph(graph):
@@ -612,35 +582,25 @@ def write_gexf(
     path: str | os.PathLike[str],
     **options: Any,
 ) -> None:
-    """Write a GEXF file with Infomap result attributes on NetworkX nodes.
-
-    Annotates ``graph`` (without modifying it) and writes it as GEXF via
-    NetworkX.
+    """Write a NetworkX graph with the modules as node attributes to a GEXF file.
 
     Parameters
     ----------
     graph : networkx.Graph
-        The graph to annotate and write.
+        The graph to write. It is not changed.
     im : Infomap or Result
-        A run :class:`~infomap.Infomap` instance, or the
-        :class:`~infomap.Result` it returned (the result's engine is used).
+        The :class:`~infomap.Result` of a run, or an :class:`~infomap.Infomap` that has
+        run.
     path : str or os.PathLike
-        Output file path.
     **options
-        Passed through to :func:`annotate_networkx` (e.g.
-        ``module_attribute``, ``flow_attribute``, ``strict``). The special
-        key ``writer_options`` (a dict) is instead passed to
-        ``networkx.write_gexf``.
-
-    Returns
-    -------
-    None
+        The arguments of :func:`annotate_networkx`, such as ``flow_attribute``. A dict
+        ``writer_options`` goes to ``networkx.write_gexf``.
 
     Raises
     ------
     NotImplementedError
-        If ``graph`` is a python-igraph graph: python-igraph has no native
-        GEXF writer. Use :func:`write_graphml` or pass a NetworkX graph.
+        If ``graph`` is a python-igraph graph, as python-igraph cannot write GEXF. Use
+        :func:`write_graphml` or a NetworkX graph.
     """
     if _is_igraph_graph(graph):
         raise NotImplementedError(

@@ -43,35 +43,27 @@ backslash has no special meaning, so a Windows path needs no escaping.
 
 ### Why does `result.codelength()` raise `TypeError: 'float' object is not callable`?
 
-On a `Result`, the run's intrinsic results are **properties**, and anything that
-slices or converts the partition is a **method**. Read `result.codelength` and
-`result.num_top_modules` *without* parentheses, and call `result.modules()`,
-`result.nodes()`, `result.tree()`, and `result.to_dataframe()` *with* them. The
-label and per-trial tables (`result.names`, `result.state_names`,
-`result.codelengths`) are intrinsic too, so they are properties. (On the
-stateful `Infomap` instance those same names are properties -- another reason to
-read results off the returned `Result`, not the instance.) See
+On a `Result`, the results of the run are **properties**, and what selects or
+converts the partition is a **method**. Read `result.codelength`,
+`result.num_top_modules`, `result.names`, and `result.codelengths` without
+parentheses, and call `result.modules()`, `result.nodes()`, and
+`result.to_dataframe()` with them. See
 {doc}`Reading the Result <working-with-infomap/results-and-iteration>`.
 
 ### Why does `result.modules` give a bound method, or `result.modules().items` fail?
 
-Slicing the partition is a **method** -- call `result.modules()`, not
-`result.modules`. Accessing it without parentheses returns the method object, so
-`result.modules.items()` raises `AttributeError: 'function' object has no
-attribute 'items'`. And `result.modules()` returns a `{node_id: module_id}`
-dict: iterate `result.modules().items()`. Code ported from the stateful
-instance can also raise `TypeError: cannot unpack non-iterable int object` --
-its `modules` was a *property* that yielded `(node_id, module_id)` pairs.
-Iterating the `Result`'s dict yields keys, so unpack `result.modules().items()`
-instead. See {doc}`Reading the Result <working-with-infomap/results-and-iteration>`.
+`modules` is a method, so call `result.modules()`. It returns a
+`{node_id: module_id}` dict: iterate `result.modules().items()`. On the stateful
+`Infomap` it was a property with `(node_id, module_id)` pairs, so older code may
+need the `.items()` ("cannot unpack non-iterable int object"). See
+{doc}`The stateful Infomap class <the-infomap-class>`.
 
 ### How do I see Infomap's progress or engine log in Python?
 
 The Python API is quiet by default. Call `infomap.enable_log()` once to route the
 engine log through the standard `logging` module
 (`infomap.enable_log(logging.DEBUG)` for more detail), and `infomap.disable_log()`
-to stop. Prefer this over the legacy `silent` keyword, which is deprecated
-and leaves the API in 3.0. See
+to stop. See
 {doc}`Running Infomap and tuning options <working-with-infomap/running-and-options>`.
 
 ### What does `infomap.find_communities` return, and how does it differ from `infomap.run`?
@@ -99,14 +91,12 @@ with ProcessPoolExecutor() as pool:
     results = list(pool.map(cluster, range(1, 9)))
 ```
 
-The partition is all there: the scalars, `modules()`, `multilevel_modules()`,
-`nodes()`, and `to_dataframe()`. The engine is not, so `tree()`, `links()`, the
-file writers, and the graph exports raise `StaleResultError`. Call those in the
-process that ran it.
+The copy has the partition but not the engine, so `tree()`, `links()`, the file
+writers, and the graph exports raise `StaleResultError`. Call those in the process
+that ran it. Use processes and not threads: a run holds the interpreter lock.
 
-In one process, a sweep can reuse one `Network` and compare the results
-afterwards: each `Result` stays as it was when the network runs again. Processes are the way to run in parallel: threads take turns,
-because a run holds the interpreter lock.
+In one process, each `Result` stays as it was when its network runs again. See
+{doc}`Reading the Result <working-with-infomap/results-and-iteration>`.
 
 ## Results and determinism
 

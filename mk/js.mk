@@ -24,33 +24,22 @@ EMXX_LINK_FLAGS := $(EMXX_FLAGS) -s SINGLE_FILE=1 -s ALLOW_MEMORY_GROWTH=1
 EMXX_NODE_LINK_FLAGS := $(EMXX_LINK_FLAGS) -s ENVIRONMENT=node -s MODULARIZE=1 -s EXPORT_ES6=1 -s INVOKE_RUN=0 -s EXIT_RUNTIME=0
 PRE_WORKER_MODULE := interfaces/js/pre-worker-module.js
 PRE_NODE_MODULE := interfaces/js/pre-node-module.js
-JS_METADATA_DIR := interfaces/js/generated
-JS_PARAMETERS_JSON := $(JS_METADATA_DIR)/parameters.json
-JS_METADATA_FILES := $(JS_PARAMETERS_JSON)
 NPM_STAGE_DIR := dist/npm/package
 NPM_UNPACK_DIR := dist/npm/unpacked
-NPM_PACK_JSON := dist/npm/npm-pack.json
 
 .PHONY: build-js build-js-metadata test-js-metadata test-js build-node test-node clean-js format-js
 
-build-js: $(JS_WORKER_TARGET) $(JS_NODE_TARGET) $(JS_CLI_TARGET) $(JS_METADATA_FILES) ## Build the JS worker bundle and npm package assets from tracked metadata.
+build-js: $(JS_WORKER_TARGET) $(JS_NODE_TARGET) $(JS_CLI_TARGET) ## Build the JS worker bundle and npm package assets from tracked metadata.
 	$(RM) -r $(NPM_STAGE_DIR)
 	@mkdir -p $(NPM_STAGE_DIR)
 	$(NPM) run build:package
-	@$(PYTHON_FOR_BUILD_CONFIG) scripts/prepare_npm_package.py --source-package package.json --readme interfaces/js/README.md --readme-rst README.rst --license LICENSE_GPLv3.txt --node-module $(JS_NODE_TARGET) --cli-module $(JS_CLI_TARGET) --output-dir $(NPM_STAGE_DIR)
+	@$(PYTHON_FOR_BUILD_CONFIG) scripts/prepare_npm_package.py
 	@echo "Built $^ into $(NPM_STAGE_DIR)"
 
-build-js-metadata: build-native ## Refresh the tracked JS parameter metadata.
-	@$(PYTHON_FOR_BUILD_CONFIG) scripts/generate_js_metadata.py --infomap-bin ./Infomap --output-dir $(JS_METADATA_DIR)
-	@printf "Wrote JS metadata to %s\n" "$(JS_METADATA_DIR)"
+# parameters.json is one of the files that the option APIs are generated with.
+build-js-metadata: build-binding-options ## Refresh the tracked JS parameter metadata.
 
-test-js-metadata: build-native ## Regenerate JS metadata in a temp dir and verify tracked files are current.
-	@tmpdir="$$(mktemp -d)"; \
-	$(PYTHON_FOR_BUILD_CONFIG) scripts/generate_js_metadata.py --infomap-bin ./Infomap --output-dir "$$tmpdir"; \
-	status=0; \
-	diff -u "$(JS_PARAMETERS_JSON)" "$$tmpdir/parameters.json" || status=$$?; \
-	rm -rf "$$tmpdir"; \
-	exit $$status
+test-js-metadata: test-binding-options-freshness ## Verify the tracked JS parameter metadata is current.
 
 # The three artifacts differ only in how they are linked, so they share the objects.
 $(JS_OBJECT_DIR)/%.o: src/%.cpp $(MK_FILES) Makefile
@@ -66,18 +55,14 @@ $(JS_WORKER_TARGET): $(JS_OBJECTS) $(PRE_WORKER_MODULE)
 	$(EMXX) $(EMXX_LINK_FLAGS) -s ENVIRONMENT=worker --pre-js $(PRE_WORKER_MODULE) -o $@ $(JS_OBJECTS)
 
 test-js: build-js build-native ## Run JS lint/typecheck/unit/browser/package verification for the built npm package.
-	$(RM) -r $(NPM_UNPACK_DIR) $(NPM_STAGE_DIR)/*.tgz $(NPM_PACK_JSON)
-	@mkdir -p dist/npm
+	$(RM) -r $(NPM_UNPACK_DIR) dist/npm/*.tgz
 	$(NPM) run lint
 	$(NPM) run format:check
 	$(NPM) run typecheck
 	$(NPM) run test:unit
-	$(NPM) pack --json $(NPM_STAGE_DIR) > $(NPM_PACK_JSON)
-	@pack_json="$(NPM_PACK_JSON)"; \
-	pkg="$$(node --input-type=module -e "import fs from 'node:fs'; const [entry] = JSON.parse(fs.readFileSync(process.argv[1], 'utf8')); console.log(entry.filename);" "$$pack_json")"; \
-	mv "$$pkg" dist/npm/; \
-	mkdir -p $(NPM_UNPACK_DIR); \
-	tar -xzf dist/npm/"$$pkg" -C $(NPM_UNPACK_DIR)
+	$(NPM) pack --pack-destination dist/npm ./$(NPM_STAGE_DIR)
+	@mkdir -p $(NPM_UNPACK_DIR)
+	tar -xzf dist/npm/*.tgz -C $(NPM_UNPACK_DIR)
 	$(NPM) run test:package
 	$(NPM) run test:browser
 
