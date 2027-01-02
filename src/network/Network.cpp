@@ -8,10 +8,13 @@
  ******************************************************************************/
 
 #include "Network.h"
+#include "InputFile.h"
+#include "JsonNetworkInputParser.h"
+#include "NetworkInputParser.h"
 #include "NetworkSource.h"
-#include "../utils/InfomapError.h"
-#include "NetworkBuilder.h"
 #include "../utils/Console.h"
+#include "../utils/FileURI.h"
+#include "../utils/InfomapError.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
@@ -93,7 +96,19 @@ void Network::readInputData(std::string filename, bool accumulate)
   if (filename.empty()) {
     throw std::runtime_error("No input file to read network");
   }
-  m_inputIdentity = readFile([&] { return buildNetworkFromInput(*this, filename); });
+  m_inputIdentity = readFile([&] {
+    FileURI { filename };
+    m_input.isFromFile = true;
+    InputFile file(filename);
+    if (input::looksLikeJsonNetwork(file))
+      input::parseJsonNetworkInput(file, *this);
+    else
+      input::parseNetworkInput(file, *this);
+    // Before the network is built: this is where a failed read is reported.
+    auto identity = file.identity();
+    postProcessInputData();
+    return identity;
+  });
   m_source.addFile(m_inputIdentity);
   printSummary();
 }
@@ -217,7 +232,11 @@ void Network::readMetaData(const std::string& filename)
   if (!m_metaData.empty()) {
     Console::note(0, "External meta-data '{}' overrides {} meta-data entries already on the network (e.g. embedded JSON 'meta').", filename, m_metaData.size());
   }
-  m_metaDataIdentity = readFile([&] { return buildMetaDataFromInput(*this, filename); });
+  m_metaDataIdentity = readFile([&] {
+    InputFile file(filename);
+    input::parseMetaDataInput(file, *this);
+    return file.identity();
+  });
 }
 
 void Network::printSummary()

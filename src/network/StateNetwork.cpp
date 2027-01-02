@@ -184,6 +184,7 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, doubl
   auto& physNode = addPhysicalNode(physId);
   physNode.weight = weight;
   physNode.hasWeight = true;
+  m_input.haveNodeWeights = true;
   return physNode;
 }
 
@@ -196,9 +197,7 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, const
 
 StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, double weight, const std::string& name)
 {
-  auto& physNode = addPhysicalNode(physId);
-  physNode.weight = weight;
-  physNode.hasWeight = true;
+  auto& physNode = addPhysicalNode(physId, weight);
   m_names.emplace(physId).first->second = name;
   return physNode;
 }

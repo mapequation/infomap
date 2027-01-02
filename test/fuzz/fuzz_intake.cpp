@@ -1,7 +1,7 @@
 // libFuzzer harness for the network intake.
 //
 // Feeds arbitrary bytes through the real intake entry point
-// (buildNetworkFromInput), which sniffs a leading '{' to route between the JSON
+// (Network::readInputData), which sniffs a leading '{' to route between the JSON
 // and the Pajek-style parsers -- so this single target exercises both parsers
 // exactly as the CLI does. The intake reads from a path, so each input is
 // written to a temporary file.
@@ -22,7 +22,6 @@
 #include <unistd.h>
 
 #include "network/Network.h"
-#include "network/NetworkBuilder.h"
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
@@ -39,7 +38,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 
   try {
     infomap::Network network("--silent --no-file-output");
-    infomap::buildNetworkFromInput(network, path);
+    network.readInputData(path);
   } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch)
     // Expected rejection path for malformed input; only crashes/sanitizer
     // reports/hangs are findings.
