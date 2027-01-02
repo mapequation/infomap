@@ -63,7 +63,6 @@ jobs:
       javascript: ${{ steps.filter.outputs.javascript }}
       graphology: ${{ steps.filter.outputs.graphology }}
       r: ${{ steps.filter.outputs.r }}
-      r-package: ${{ steps.filter.outputs.r-package }}
       docs: ${{ steps.filter.outputs.docs }}
       docker: ${{ steps.filter.outputs.docker }}
       notebooks: ${{ steps.filter.outputs.notebooks }}
@@ -384,11 +383,9 @@ jobs:
     uses: ./.github/workflows/_r-package.yml
     with:
       run-tests: true
-      # PRs run R release on Linux, and on Windows when the R package or its
-      # build changes; the full tier adds macOS, oldrel and the r-universe
-      # simulation.
+      # PRs run R release on Linux and Windows; the full tier adds macOS, oldrel
+      # and the r-universe simulation.
       full-matrix: ${{ github.event_name != 'pull_request' }}
-      windows: ${{ needs.changes.outputs.all == 'true' || needs.changes.outputs.r-package == 'true' }}
       build-release-artifacts: false
 
   # The CLI, Python, R and JavaScript front ends on the same corpus, seed and

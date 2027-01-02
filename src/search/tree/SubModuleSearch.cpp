@@ -131,7 +131,7 @@ void SubModuleSearch::searchInParallel(const std::vector<InfoNode*>& modules, co
 #endif
     for (int i = 0; i < numSearches; ++i) {
       const auto moduleIndex = toSearch[static_cast<std::size_t>(i)];
-      Log::ScopedMute muteWorker(m_search.isMainSearch());
+      const Log::ScopedMute mute;
       searchModule(*modules[moduleIndex], searched.modules[moduleIndex], searched, errors[moduleIndex]);
     }
   }
@@ -166,7 +166,7 @@ void SubModuleSearch::spawnSearches(const std::vector<InfoNode*>& modules, const
 #pragma omp task firstprivate(module, found, error) shared(searched)
 #endif
     {
-      Log::ScopedMute muteTask;
+      const Log::ScopedMute mute;
       searchModule(*module, *found, searched, *error);
     }
   }

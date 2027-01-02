@@ -16,7 +16,8 @@
 # Makefile + build system + C++ sources: the compile inputs shared by every lane
 # that builds the core. vendor/ headers (fmt, nlohmann_json) are compiled into
 # every one of those builds (-Ivendor/... in mk/common.mk, CMakeLists.txt, and
-# setup.py), so a vendored bump must fire the same lanes as a src/ change.
+# setup.py), so a vendored bump must fire all of their lanes. The javascript and r lanes name
+# it themselves, as they take only part of src/.
 # scripts/build_config.py decides the compile and link flags of all of them.
 _build_core: &build_core
   - "Makefile"
@@ -25,33 +26,12 @@ _build_core: &build_core
   - "src/**"
   - "vendor/**"
 
-# The CMake/native-build inputs shared by the native, python-core, and
-# javascript lanes (each of which builds the C++ core through _native-build.yml).
+# The CMake/native-build inputs shared by the native and python-core lanes.
 _cmake_core: &cmake_core
   - "CMakeLists.txt"
   - "test/cpp/**"
   - "test/fixtures/**"
   - ".github/workflows/_native-build.yml"
-
-# The R package and what stages and checks it, without the C++ core.
-_r_package: &r_package
-  - "interfaces/swig/**"
-  - "interfaces/R/**"
-  - "examples/R/**"
-  - "scripts/generate_r_swig.py"
-  - "scripts/swig_outputs.py"
-  - "scripts/stage_r_package.py"
-  # The R CMD check driver mk/r.mk's test-r target executes: weakening it must
-  # run the R lane it gates.
-  - "scripts/r_check.R"
-  - ".github/actions/setup-swig/action.yml"
-  - ".github/actions/setup-ccache/action.yml"
-  - ".github/actions/apt-install/**"
-  - ".github/actions/setup-python-build/action.yml"
-  - ".github/actions/use-fast-apt-mirror/action.yml"
-  - ".github/workflows/ci.yml"
-  - ".github/workflows/_r-package.yml"
-  - ".github/filters.yml"
 
 policy:
   - *build_core
@@ -139,9 +119,17 @@ python-swig:
   - ".github/workflows/_python-package.yml"
   - ".github/filters.yml"
 
+# Deliberately NOT all of src/, as for r. src/config/ has the options that the
+# binding-options freshness gate below compares with, and the other two files have
+# code that only Emscripten compiles.
 javascript:
-  - *build_core
-  - *cmake_core
+  - "Makefile"
+  - "mk/**"
+  - "scripts/build_config.py"
+  - "vendor/**"
+  - "src/config/**"
+  - "src/main.cpp"
+  - "src/utils/Console.*"
   - ".github/workflows/ci.yml"
   - "biome.json"
   - "package.json"
@@ -176,21 +164,36 @@ graphology:
   - ".github/workflows/ci.yml"
   - ".github/filters.yml"
 
+# The R package and what stages, builds and checks it. Deliberately NOT all of
+# src/: a core change gets its C++ tests, the sanitizers and the Python package in
+# its pull request, and R in the full tier. The files named here have code that only
+# the R package compiles (INFOMAP_R).
 r:
-  - *build_core
-  - *r_package
-
-# R on Windows. Deliberately NOT *build_core (no src/** or vendor/**): a core
-# change gets R on Linux and the native and Python builds on Windows in its pull
-# request, and R on Windows in the full tier.
-r-package:
-  - *r_package
   - "Makefile"
   - "mk/**"
   - "scripts/build_config.py"
+  - "vendor/**"
+  - "src/utils/Log.*"
+  - "interfaces/swig/**"
+  - "interfaces/R/**"
+  - "examples/R/**"
+  - "scripts/generate_r_swig.py"
+  - "scripts/swig_outputs.py"
+  - "scripts/stage_r_package.py"
+  # The R CMD check driver mk/r.mk's test-r target executes: weakening it must
+  # run the R lane it gates.
+  - "scripts/r_check.R"
+  - ".github/actions/setup-swig/action.yml"
+  - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
+  - ".github/actions/setup-python-build/action.yml"
+  - ".github/actions/use-fast-apt-mirror/action.yml"
+  - ".github/workflows/ci.yml"
+  - ".github/workflows/_r-package.yml"
+  - ".github/filters.yml"
 
 # The site and what it is generated from: its sources, the docstrings and the
-# notebooks. Deliberately NOT *build_core, as for r-package.
+# notebooks. Deliberately NOT *build_core, as for r.
 docs:
   - "Makefile"
   - "mk/**"

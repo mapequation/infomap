@@ -2,7 +2,7 @@
 
 #include "Infomap.h"
 #include "flow/NetworkFlow.h"
-#include "network/StateNetwork.h"
+#include "network/Network.h"
 #include "reference/FlowReference.h"
 
 #include <algorithm>
@@ -277,7 +277,7 @@ namespace test {
           fn(m_nodes[index++], node);
       }
 
-      unsigned int numberOf(const StateNetwork::StateNode& node) const
+      unsigned int numberOf(const infomap::StateNode& node) const
       {
         return isMultilayer(m_input) ? 10 * (node.layerId - 1) + node.physicalId : node.id;
       }

@@ -14,17 +14,17 @@ namespace infomap {
 
 struct Config;
 struct NetworkFlow;
-class StateNetwork;
+class Network;
 
 namespace flow {
 
   // Puts the links in the form that the flow model of the config reads them in. It does not change
   // what links there are.
-  void arrangeLinks(StateNetwork& network, const Config& config);
+  void arrangeLinks(Network& network, const Config& config);
 
   // The flow on the nodes and links of the network, by the flow model of the config. The links have
   // to be arranged for it.
-  NetworkFlow calculateFlow(const StateNetwork& network, const Config& config);
+  NetworkFlow calculateFlow(const Network& network, const Config& config);
 
 } // namespace flow
 } // namespace infomap

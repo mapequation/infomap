@@ -95,7 +95,7 @@ namespace {
   // this large makes the shift count 32 or more: undefined behaviour, which in
   // practice changed the flows even for single-digit node ids at exit 0. Bounding N
   // keeps the shift inside 32 bits; the companion check on the physical id lives in
-  // StateNetwork::addStateNodeWithDeterministicId.
+  // Network::addStateNodeWithDeterministicId.
   void validateMatchableMultilayerIds(const Config& config)
   {
     // Local copy avoids odr-use of the constexpr member (no out-of-line definition).

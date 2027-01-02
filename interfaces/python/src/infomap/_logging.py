@@ -77,7 +77,7 @@ def engine_log_routing():
 
     Syncs the sink against the current handler configuration on entry and, on
     exit, drains lines queued by non-GIL-holding threads (OpenMP task threads
-    emit ``-vv`` detail lines) plus any trailing partial line.
+    emit ``-vv`` detail lines).
     """
     _sync_engine_routing()
     try:

@@ -12,7 +12,7 @@
 #include "FlowModels.h"
 #include "FlowLinks.h"
 #include "../network/ImplicitLinks.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../config/Config.h"
 #include <iterator>
 #include <memory>
@@ -27,7 +27,7 @@ namespace flow {
     // The links of the models here are listed one by one or kept in factored form
 
     template <typename Links>
-    void setTeleportWeights(FlowWorkspace& data, const StateNetwork& network, const Config& config, const Links& links)
+    void setTeleportWeights(FlowWorkspace& data, const Network& network, const Config& config, const Links& links)
     {
       if (config.teleportToNodes) {
         data.teleportToNodeWeights(network);
@@ -42,7 +42,7 @@ namespace flow {
     }
 
     template <typename Links>
-    void calcFlowAlong(FlowWorkspace& data, const StateNetwork& network, const Config& config, Links links)
+    void calcFlowAlong(FlowWorkspace& data, const Network& network, const Config& config, Links links)
     {
       data.method = "directed links";
       data.describeTeleportation(config);
@@ -99,12 +99,12 @@ namespace flow {
 
   } // namespace
 
-  void calcDirectedFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
+  void calcDirectedFlow(FlowWorkspace& data, const Network& network, const Config& config)
   {
     calcFlowAlong(data, network, config, ListedLinks { data.flowLinks });
   }
 
-  void calcDirectedImplicitFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
+  void calcDirectedImplicitFlow(FlowWorkspace& data, const Network& network, const Config& config)
   {
     const ImplicitLinks& links = network.implicitLinks();
 

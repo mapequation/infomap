@@ -8,13 +8,13 @@
  ******************************************************************************/
 
 #include "OptionalTerms.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 
 #include <algorithm>
 
 namespace infomap {
 
-double entropyBiasSampleSize(const StateNetwork& network)
+double entropyBiasSampleSize(const Network& network)
 {
   return std::max<double>(network.sumWeightedDegree(), network.sumDegree());
 }

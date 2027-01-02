@@ -25,7 +25,7 @@
 #include "search/PartitionSearch.h"
 #include "search/RunControl.h"
 #include "utils/Date.h"
-#include "utils/Log.h"
+#include "utils/Log.h" // IWYU pragma: export
 #include "utils/Stopwatch.h"
 
 #include <cstddef>
@@ -72,7 +72,6 @@ public:
   Infomap& setConfig(const Config& conf)
   {
     m_search.setConfig(conf);
-    Log::precision(conf.verboseNumberPrecision);
     return *this;
   }
 

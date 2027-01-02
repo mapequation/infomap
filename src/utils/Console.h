@@ -10,152 +10,136 @@
 #ifndef INFOMAP_CONSOLE_H_
 #define INFOMAP_CONSOLE_H_
 
-#include "Log.h" // verbosity gating + the Log sink; also pulls in fmt's core API
+#include "Log.h"
 
-#include <limits>
 #include <string>
+#include <utility>
 
 namespace infomap {
 
-// The console presentation layer: renders structured program state to the
-// terminal as section headers, key/value metrics, status bullets, live
-// progress, and verbose notes/warnings, with ANSI styling and TTY detection.
-// This is the human-facing console output, distinct from the file writers in
-// output/ (Output, OutputPlan, ...). Everything is routed through infomap::Log.
+class Date;
+
+// How the log looks: section headers, key/value metrics, status bullets, live progress, and the
+// notes, warnings and details between them. Log decides who sees it and where it goes. This is the
+// text for people, apart from the file writers in output/.
+//
+// A function that takes a format string only makes text of its arguments if the line is visible,
+// as the search asks for many lines that no one sees. The functions v... below do that in
+// Console.cpp, so that the heavy fmt/format.h stays out of this header.
+//
+// The colors and symbols are for a terminal. Elsewhere, and with NO_COLOR set, the text is plain
+// ASCII, which a program can search in.
 class Console {
 public:
-  Console();
+  // The escapes for each style, or empty strings where there are none
+  struct Style {
+    const char* reset;
+    const char* bold;
+    const char* dim;
+    const char* cyan;
+    const char* green;
+    const char* yellow;
+  };
+  static Style style();
 
-  const char* reset() const { return m_ansi ? "\033[0m" : ""; }
-  const char* bold() const { return m_ansi ? "\033[1m" : ""; }
-  const char* dim() const { return m_ansi ? "\033[2m" : ""; }
-  const char* cyan() const { return m_ansi ? "\033[36m" : ""; }
-  const char* green() const { return m_ansi ? "\033[32m" : ""; }
-  const char* yellow() const { return m_ansi ? "\033[33m" : ""; }
+  static const char* bullet();
+  static const char* branch();
+  static const char* arrow();
 
-  const char* bullet() const { return m_ansi ? "•" : "-"; }
-  const char* branch() const { return m_ansi ? "╰─" : "  "; }
+  static std::string percent(double value);
 
-  void section(const std::string& title) const;
-  void metric(const std::string& label, const std::string& value) const;
-  void status(const std::string& label, const std::string& value) const;
+  static void section(const std::string& title);
 
-  class Progress;
+  // "  Label          value", with the values in a column
+  static void metric(const std::string& label, const std::string& value);
 
-  // A live, single-line progress indicator for a long phase. On a TTY at
-  // verbosity 0 it redraws one "• Label  <live value>" line in place as the
-  // phase advances, then freezes into the permanent status() line via finish().
-  // When output is piped/redirected, or in verbose/silent mode, the live
-  // redraws are skipped and only the final frozen line is emitted (see
-  // Console::Progress). The label is conventionally the one passed to finish().
-  Progress progress(const std::string& label) const;
+  template <typename Arg, typename... Args>
+  static void metric(const std::string& label, fmt::format_string<Arg, Args...> format, Arg&& arg, Args&&... args)
+  {
+    if (Log::isVisible())
+      vMetric(label, format.get(), fmt::make_format_args(arg, args...));
+  }
 
-  // Verbose (-v/-vv) diagnostic emitters. Each gates on Log visibility for the
-  // given level BEFORE formatting, so an invisible verbose line (the common case
-  // at verbosity 0) costs nothing — no fmt::format, no allocation. Format string
-  // is checked at compile time (fmt::format_string), mirroring Log::print; the
-  // actual rendering lives in the v* helpers in Console.cpp so this header needs
-  // only fmt's core API, not the full renderer.
-  //
-  //   Console::detail(1, "generate sub network with {} nodes", numNodes);
-  //
-  // Styling matches the former string-returning helpers exactly (see styleNote
-  // /styleWarn/styleDetail). In plain mode (NO_COLOR / non-tty) the escapes
-  // collapse to "" so the output stays greppable.
+  // "  * Label  value", for a step that is done
+  static void status(const std::string& label, const std::string& value);
 
-  // Notes: greppable "  -> " marker, dimmed arrow on a terminal.
+  template <typename Arg, typename... Args>
+  static void status(const std::string& label, fmt::format_string<Arg, Args...> format, Arg&& arg, Args&&... args)
+  {
+    if (Log::isVisible())
+      vStatus(label, format.get(), fmt::make_format_args(arg, args...));
+  }
+
+  // The first and last line about a trial, or another part of the run that is worth its time
+  static void started(const std::string& title, const Date& date);
+  static void done(const std::string& title, double seconds, double codelength);
+
+  // "  -> ..."
   template <typename... Args>
   static void note(unsigned int level, fmt::format_string<Args...> format, Args&&... args)
   {
-    if (Log::isVisible(level, std::numeric_limits<int>::max()))
-      vNote(level, format, fmt::make_format_args(args...));
+    if (Log::isVisible(level))
+      vNote(level, format.get(), fmt::make_format_args(args...));
   }
 
-  // Warnings: yellow "Warning:" marker, set apart from informational notes.
+  // "  Warning: ..."
   template <typename... Args>
   static void warn(unsigned int level, fmt::format_string<Args...> format, Args&&... args)
   {
-    if (Log::isVisible(level, std::numeric_limits<int>::max()))
-      vWarn(level, format, fmt::make_format_args(args...));
+    if (Log::isVisible(level))
+      vWarn(level, format.get(), fmt::make_format_args(args...));
   }
 
-  // Tier-3 verbose trace: an indented, dimmed line subordinate to the section
-  // and status lines above it, so verbose output reads as a bright skimmable
-  // spine (sections + • bullets) with quiet detail nested beneath.
+  // What -v adds: indented below the lines above, and dimmed
   template <typename... Args>
   static void detail(unsigned int level, fmt::format_string<Args...> format, Args&&... args)
   {
-    if (Log::isVisible(level, std::numeric_limits<int>::max()))
-      vDetail(level, format, fmt::make_format_args(args...));
+    if (Log::isVisible(level))
+      vDetail(level, format.get(), fmt::make_format_args(args...));
   }
 
-  // detail with an explicit upper verbosity bound (e.g. Log(1, 3)): visible only
-  // when level <= verbosity <= maxLevel.
-  template <typename... Args>
-  static void detail(unsigned int level, unsigned int maxLevel, fmt::format_string<Args...> format, Args&&... args)
-  {
-    if (Log::isVisible(level, maxLevel))
-      vDetail(level, format, fmt::make_format_args(args...));
-  }
-
-  // The "→" status connector, gated like bullet()/branch(): a real arrow on a
-  // color-capable TTY, plain "->" otherwise so piped/dumb-terminal output stays
-  // ASCII. Static (no per-call-site object) and used inside the format strings of
-  // the optimization status/detail lines.
-  static std::string arrow();
-
-  static std::string percent(double value);
-  static std::string fixed(double value, unsigned int precision = 6);
+  class Progress;
 
 private:
-  // Renders the "  • Label  value" body shared by status() and Progress
-  // (no leading carriage return, no trailing newline).
-  std::string statusLine(const std::string& label, const std::string& value) const;
-
-  // Styling primitives for the verbose emitters: take an already-rendered
-  // message and return the complete styled line (trailing newline). Plain mode
-  // collapses the escapes to "". Internal — call note()/warn()/detail() instead.
-  static std::string styleNote(const std::string& message);
-  static std::string styleWarn(const std::string& message);
-  static std::string styleDetail(const std::string& message);
-
-  // Type-erased renderers behind note()/warn()/detail(): vformat the args, apply
-  // the matching style, and emit at the given level. Defined in Console.cpp so
-  // the heavy fmt renderer (vformat) stays out of this header — only reached
-  // after the public templates have confirmed the line is visible.
+  static void vMetric(const std::string& label, fmt::string_view format, fmt::format_args args);
+  static void vStatus(const std::string& label, fmt::string_view format, fmt::format_args args);
   static void vNote(unsigned int level, fmt::string_view format, fmt::format_args args);
   static void vWarn(unsigned int level, fmt::string_view format, fmt::format_args args);
   static void vDetail(unsigned int level, fmt::string_view format, fmt::format_args args);
-
-  bool m_ansi;
-
-  friend class Progress;
 };
 
-// Handle for an in-place progress line; see Console::progress(). Construct
-// one per phase, call update() in the work loop, and finish() with the final
-// summary. Owns the on-screen line for its scope.
+// The status line of a long phase. On a terminal it is drawn when the phase starts and redrawn in
+// place as it advances, and finish() leaves the last one. Elsewhere, and with -v, which has a line
+// for each step instead, there is only the last one.
 class Console::Progress {
 public:
   explicit Progress(std::string label);
-  // Movable so Console::progress() can return one by value; the moved-from
-  // instance relinquishes the on-screen line (m_live = false) so only the live
-  // owner commits a newline on destruction. Copying would duplicate ownership.
-  Progress(Progress&& other) noexcept;
   Progress(const Progress&) = delete;
   Progress& operator=(const Progress&) = delete;
-  Progress& operator=(Progress&&) = delete;
   ~Progress();
 
-  // Redraw the live line with the current metric (TTY + verbosity 0 only).
-  void update(const std::string& value);
-  // Freeze into the permanent status line (always emitted when visible).
-  void finish(const std::string& value);
+  template <typename... Args>
+  void update(fmt::format_string<Args...> format, Args&&... args)
+  {
+    if (isLive())
+      vUpdate(format.get(), fmt::make_format_args(args...));
+  }
+
+  template <typename... Args>
+  void finish(fmt::format_string<Args...> format, Args&&... args)
+  {
+    if (Log::isVisible())
+      vFinish(format.get(), fmt::make_format_args(args...));
+  }
 
 private:
-  Console m_console;
+  static bool isLive();
+  void draw(const std::string& value);
+  void vUpdate(fmt::string_view format, fmt::format_args args);
+  void vFinish(fmt::string_view format, fmt::format_args args);
+
   std::string m_label;
-  bool m_live = false; // an uncommitted in-place line is currently on screen
+  bool m_isDrawn = false; // The cursor is at the end of a line that is not done
 };
 
 } // namespace infomap

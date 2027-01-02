@@ -11,7 +11,7 @@
 #include "InputFile.h"
 #include "InputNumbers.h"
 #include "InputRows.h"
-#include "NetworkSink.h"
+#include "Network.h"
 #include "../utils/Console.h"
 #include "../utils/Log.h"
 #include "../utils/convert.h"
@@ -44,7 +44,7 @@ namespace input {
     };
 
     // Node weights feed the flow like link weights, so they get the same check as
-    // StateNetwork::addLink: NaN and infinity would surface later as a
+    // Network::addLink: NaN and infinity would surface later as a
     // degenerate-flow error, or not at all.
     void checkNodeWeight(double weight, const char* kind, unsigned int id, const std::string& line)
     {
@@ -89,65 +89,13 @@ namespace input {
       return true;
     }
 
-    ParsedLink parseLink(const std::string& line)
+    LinkTriple parseLink(const std::string& line)
     {
       const char* p = line.c_str();
-      ParsedLink link;
+      LinkTriple link {};
       if (!parseUnsigned(p, link.source) || !parseUnsigned(p, link.target))
         throw std::runtime_error(fmt::format(FMT_STRING("Can't parse link data from line '{}': expected 'source target [weight]' with non-negative integer node ids separated by whitespace. Header rows, comma separators and node names are not supported."), line));
       link.weight = parseLinkWeight(p, line);
-      return link;
-    }
-
-    ParsedStateNode parseStateNode(const std::string& line)
-    {
-      const char* p = line.c_str();
-      ParsedStateNode parsed;
-      if (!parseUnsigned(p, parsed.node.id) || !parseUnsigned(p, parsed.node.physicalId))
-        throw std::runtime_error(fmt::format(FMT_STRING("Can't parse any state node from line '{}'"), line));
-      // The name may follow the id without a blank, but "1 2.5" is not physical node 2.
-      if (!endsNumber(*p) && *p != '\"')
-        throw std::runtime_error(fmt::format(FMT_STRING("Can't read the state node on line '{}': the physical node id before '{}' must be followed by a blank."), line, p));
-
-      std::string name;
-      const char* const afterName = readQuotedName(line, static_cast<std::size_t>(p - line.c_str()), name);
-      if (afterName != nullptr) {
-        parsed.node.name = std::move(name);
-        p = afterName;
-      }
-      parsed.hasWeight = parseNodeWeight(p, parsed.node.weight, "state node", parsed.node.id, line);
-      return parsed;
-    }
-
-    ParsedMultilayerLink parseMultilayerLink(const std::string& line)
-    {
-      const char* p = line.c_str();
-      ParsedMultilayerLink link;
-      if (!parseUnsigned(p, link.sourceLayer) || !parseUnsigned(p, link.sourceNode) || !parseUnsigned(p, link.targetLayer) || !parseUnsigned(p, link.targetNode))
-        throw std::runtime_error(fmt::format(FMT_STRING("Can't parse multilayer link data from line '{}'"), line));
-      link.weight = parseLinkWeight(p, line);
-      return link;
-    }
-
-    ParsedMultilayerIntraLink parseMultilayerIntraLink(const std::string& line)
-    {
-      const char* p = line.c_str();
-      ParsedMultilayerIntraLink link;
-      if (!parseUnsigned(p, link.layer) || !parseUnsigned(p, link.sourceNode) || !parseUnsigned(p, link.targetNode))
-        throw std::runtime_error(fmt::format(FMT_STRING("Can't parse intra-multilayer link data from line '{}'"), line));
-      link.weight = parseLinkWeight(p, line);
-      return link;
-    }
-
-    ParsedMultilayerInterLink parseMultilayerInterLink(const std::string& line)
-    {
-      const char* p = line.c_str();
-      ParsedMultilayerInterLink link;
-      if (!parseUnsigned(p, link.sourceLayer) || !parseUnsigned(p, link.node) || !parseUnsigned(p, link.targetLayer))
-        throw std::runtime_error(fmt::format(FMT_STRING("Can't parse inter-multilayer link data from line '{}'"), line));
-      link.weight = parseLinkWeight(p, line);
-      if (link.sourceLayer == link.targetLayer)
-        throw std::runtime_error(fmt::format(FMT_STRING("Inter-layer link from line '{}' doesn't go between different layers."), line));
       return link;
     }
 
@@ -164,48 +112,66 @@ namespace input {
       return id;
     }
 
-    std::string parseVertices(std::istream& file, NetworkSink& sink, ParseProgress& progress)
+    std::string parseVertices(std::istream& file, Network& network, ParseProgress& progress)
     {
       Console::detail(1, "parsing vertices");
       RowReader rows(file);
       while (rows.next()) {
         const std::string& line = rows.line();
         std::istringstream extractor(line);
-        ParsedVertex vertex;
-        vertex.id = parseNodeId(extractor, line);
+        const auto id = parseNodeId(extractor, line);
 
+        std::string name;
         std::string unquotedRest;
-        const char* rest = readQuotedName(line, 0, vertex.name);
+        const char* rest = readQuotedName(line, 0, name);
         if (rest == nullptr) {
-          if (!(extractor >> vertex.name))
+          if (!(extractor >> name))
             throw std::runtime_error(fmt::format(FMT_STRING("Can't parse node name from line '{}'"), line));
           std::getline(extractor, unquotedRest);
           rest = unquotedRest.c_str();
         }
-        vertex.hasWeight = parseNodeWeight(rest, vertex.weight, "node", vertex.id, line);
-
-        sink.onPhysicalNode(vertex);
+        double weight = 1.0;
+        if (parseNodeWeight(rest, weight, "node", id, line))
+          network.addPhysicalNode(id, weight, name);
+        else
+          network.addPhysicalNode(id, name);
         ++progress.numPhysicalNodes;
       }
       Console::detail(1, "{} physical nodes added", progress.numPhysicalNodes);
       return rows.heading();
     }
 
-    std::string parseStateNodes(std::istream& file, NetworkSink& sink)
+    std::string parseStateNodes(std::istream& file, Network& network)
     {
       Console::detail(1, "parsing state nodes");
       unsigned int numStateNodesFound = 0;
       RowReader rows(file);
       while (rows.next()) {
-        auto stateNode = parseStateNode(rows.line());
-        sink.onStateNode(stateNode);
+        const std::string& line = rows.line();
+        const char* p = line.c_str();
+        StateNode node;
+        if (!parseUnsigned(p, node.id) || !parseUnsigned(p, node.physicalId))
+          throw std::runtime_error(fmt::format(FMT_STRING("Can't parse any state node from line '{}'"), line));
+        // The name may follow the id without a blank, but "1 2.5" is not physical node 2.
+        if (!endsNumber(*p) && *p != '\"')
+          throw std::runtime_error(fmt::format(FMT_STRING("Can't read the state node on line '{}': the physical node id before '{}' must be followed by a blank."), line, p));
+
+        std::string name;
+        const char* const afterName = readQuotedName(line, static_cast<std::size_t>(p - line.c_str()), name);
+        if (afterName != nullptr) {
+          node.name = std::move(name);
+          p = afterName;
+        }
+        const bool hasWeight = parseNodeWeight(p, node.weight, "state node", node.id, line);
+
+        addStateNode(network, node, hasWeight);
         ++numStateNodesFound;
       }
       Console::detail(1, "{} state nodes added", numStateNodesFound);
       return rows.heading();
     }
 
-    std::string parseLinks(std::istream& file, NetworkSink& sink, ParseProgress& progress)
+    std::string parseLinks(std::istream& file, Network& network, ParseProgress& progress)
     {
       bool parsingLinks = false;
       RowReader rows(file);
@@ -215,7 +181,8 @@ namespace input {
           Console::detail(1, "parsing links");
         }
 
-        sink.onLink(parseLink(rows.line()));
+        const auto link = parseLink(rows.line());
+        network.addLink(link.source, link.target, link.weight);
         ++progress.numLinks;
       }
       if (parsingLinks)
@@ -223,24 +190,31 @@ namespace input {
       return rows.heading();
     }
 
-    void describeStateIds(const NetworkInputOptions& options)
+    void describeStateIds(const Network& network)
     {
-      if (options.matchableMultilayerIds > 0)
-        Console::detail(1, "creating matchable state ids: nodeId << (log2({}) + 1) | layerId", options.matchableMultilayerIds);
+      const auto largestLayerId = network.config().matchableMultilayerIds;
+      if (largestLayerId > 0)
+        Console::detail(1, "creating matchable state ids: nodeId << (log2({}) + 1) | layerId", largestLayerId);
     }
 
-    std::string parseMultilayerLinks(std::istream& file, NetworkSink& sink, const NetworkInputOptions& options, ParseProgress& progress)
+    std::string parseMultilayerLinks(std::istream& file, Network& network, ParseProgress& progress)
     {
       Console::detail(1, "parsing multilayer links");
 
-      describeStateIds(options);
+      describeStateIds(network);
       RowReader rows(file);
       while (rows.next()) {
-        const auto link = parseMultilayerLink(rows.line());
-        sink.onMultilayerLink(link);
-        progress.layers.insert(link.sourceLayer);
-        progress.layers.insert(link.targetLayer);
-        if (link.sourceLayer == link.targetLayer) {
+        const std::string& line = rows.line();
+        const char* p = line.c_str();
+        LayerNode source;
+        LayerNode target;
+        if (!parseUnsigned(p, source.layer) || !parseUnsigned(p, source.node) || !parseUnsigned(p, target.layer) || !parseUnsigned(p, target.node))
+          throw std::runtime_error(fmt::format(FMT_STRING("Can't parse multilayer link data from line '{}'"), line));
+        network.addMultilayerLink(source, target, parseLinkWeight(p, line));
+
+        progress.layers.insert(source.layer);
+        progress.layers.insert(target.layer);
+        if (source.layer == target.layer) {
           ++progress.numIntraLayerLinks;
         } else {
           ++progress.numInterLayerLinks;
@@ -252,38 +226,54 @@ namespace input {
       return rows.heading();
     }
 
-    std::string parseMultilayerIntraLinks(std::istream& file, NetworkSink& sink, const NetworkInputOptions& options, ParseProgress& progress)
+    std::string parseMultilayerIntraLinks(std::istream& file, Network& network, ParseProgress& progress)
     {
       Console::detail(1, "parsing intra-layer links");
 
-      describeStateIds(options);
+      describeStateIds(network);
       RowReader rows(file);
       while (rows.next()) {
-        const auto link = parseMultilayerIntraLink(rows.line());
-        sink.onMultilayerIntraLink(link);
-        progress.layers.insert(link.layer);
+        const std::string& line = rows.line();
+        const char* p = line.c_str();
+        unsigned int layer = 0;
+        unsigned int source = 0;
+        unsigned int target = 0;
+        if (!parseUnsigned(p, layer) || !parseUnsigned(p, source) || !parseUnsigned(p, target))
+          throw std::runtime_error(fmt::format(FMT_STRING("Can't parse intra-multilayer link data from line '{}'"), line));
+        network.addMultilayerIntraLink(layer, source, target, parseLinkWeight(p, line));
+
+        progress.layers.insert(layer);
         ++progress.numIntraLayerLinks;
       }
       Console::detail(1, "{} intra-layer links", progress.numIntraLayerLinks);
       return rows.heading();
     }
 
-    std::string parseMultilayerInterLinks(std::istream& file, NetworkSink& sink, ParseProgress& progress)
+    std::string parseMultilayerInterLinks(std::istream& file, Network& network, ParseProgress& progress)
     {
       Console::detail(1, "parsing inter-layer links");
       RowReader rows(file);
       while (rows.next()) {
-        const auto link = parseMultilayerInterLink(rows.line());
-        sink.onMultilayerInterLink(link);
-        progress.layers.insert(link.sourceLayer);
-        progress.layers.insert(link.targetLayer);
+        const std::string& line = rows.line();
+        const char* p = line.c_str();
+        LayerNode source;
+        unsigned int targetLayer = 0;
+        if (!parseUnsigned(p, source.layer) || !parseUnsigned(p, source.node) || !parseUnsigned(p, targetLayer))
+          throw std::runtime_error(fmt::format(FMT_STRING("Can't parse inter-multilayer link data from line '{}'"), line));
+        const double weight = parseLinkWeight(p, line);
+        if (source.layer == targetLayer)
+          throw std::runtime_error(fmt::format(FMT_STRING("Inter-layer link from line '{}' doesn't go between different layers."), line));
+        network.addMultilayerInterLink(source, targetLayer, weight);
+
+        progress.layers.insert(source.layer);
+        progress.layers.insert(targetLayer);
         ++progress.numInterLayerLinks;
       }
       Console::detail(1, "{} inter-layer links", progress.numInterLayerLinks);
       return rows.heading();
     }
 
-    std::string parseBipartiteLinks(std::istream& file, const std::string& heading, NetworkSink& sink)
+    std::string parseBipartiteLinks(std::istream& file, const std::string& heading, Network& network)
     {
       Console::detail(1, "parsing bipartite links");
       const char* p = heading.c_str();
@@ -294,10 +284,10 @@ namespace input {
         throw std::runtime_error(fmt::format(FMT_STRING("Can't parse bipartite start id from line '{}'"), heading));
 
       Console::detail(1, "using bipartite start id {}", bipartiteStartId);
-      sink.onBipartiteStart(bipartiteStartId);
+      network.setBipartiteStartId(bipartiteStartId);
       RowReader rows(file);
       while (rows.next()) {
-        sink.onBipartiteLink(rows.line(), parseLink(rows.line()));
+        addBipartiteLink(network, parseLink(rows.line()), rows.line());
       }
       return rows.heading();
     }
@@ -377,35 +367,36 @@ namespace input {
     {
       if (isExpected)
         return;
-      Log() << "\n";
+      Log::write(0, "\n");
       Console::note(0, "{}", note);
     }
 
     // Reads the section after a heading, and returns the heading that ends it, if any
-    std::string parseSection(std::istream& input, const std::string& heading, NetworkSink& sink, const NetworkInputOptions& options, ParseProgress& progress)
+    std::string parseSection(std::istream& input, const std::string& heading, Network& network, ParseProgress& progress)
     {
+      const bool undirectedLinks = network.config().isUndirectedClustering();
       const std::string name = text::tolower(text::firstWord(heading));
       switch (headingOf(name)) {
       case Heading::Vertices:
-        return parseVertices(input, sink, progress);
+        return parseVertices(input, network, progress);
       case Heading::States:
-        return parseStateNodes(input, sink);
+        return parseStateNodes(input, network);
       case Heading::Edges:
-        noteIfNot(options.undirectedLinks, "Links marked as undirected but parsed as directed.");
-        return parseLinks(input, sink, progress);
+        noteIfNot(undirectedLinks, "Links marked as undirected but parsed as directed.");
+        return parseLinks(input, network, progress);
       case Heading::Arcs:
-        noteIfNot(!options.undirectedLinks, "Links marked as directed but parsed as undirected.");
-        return parseLinks(input, sink, progress);
+        noteIfNot(!undirectedLinks, "Links marked as directed but parsed as undirected.");
+        return parseLinks(input, network, progress);
       case Heading::Links:
-        return parseLinks(input, sink, progress);
+        return parseLinks(input, network, progress);
       case Heading::Multilayer:
-        return parseMultilayerLinks(input, sink, options, progress);
+        return parseMultilayerLinks(input, network, progress);
       case Heading::Intra:
-        return parseMultilayerIntraLinks(input, sink, options, progress);
+        return parseMultilayerIntraLinks(input, network, progress);
       case Heading::Inter:
-        return parseMultilayerInterLinks(input, sink, progress);
+        return parseMultilayerInterLinks(input, network, progress);
       case Heading::Bipartite:
-        return parseBipartiteLinks(input, heading, sink);
+        return parseBipartiteLinks(input, heading, network);
       case Heading::Ignored:
         return ignoreSection(input, name);
       }
@@ -414,21 +405,21 @@ namespace input {
 
   } // namespace
 
-  void parseNetworkInput(InputFile& file, NetworkSink& sink, const NetworkInputOptions& options)
+  void parseNetworkInput(InputFile& file, Network& network)
   {
-    Console::detail(1, "parsing {} network from {}", options.undirectedLinks ? "undirected" : "directed", file.path());
+    Console::detail(1, "parsing {} network from {}", network.config().isUndirectedClustering() ? "undirected" : "directed", file.path());
     std::istream& input = file.stream();
     ParseProgress progress;
 
-    std::string heading = parseLinks(input, sink, progress);
+    std::string heading = parseLinks(input, network, progress);
 
     while (!heading.empty())
-      heading = parseSection(input, heading, sink, options, progress);
+      heading = parseSection(input, heading, network, progress);
 
     Console::detail(1, "done");
   }
 
-  void parseMetaDataInput(InputFile& file, NetworkSink& sink)
+  void parseMetaDataInput(InputFile& file, Network& network)
   {
     const auto& filename = file.path();
     Console::detail(1, "parsing meta data from {}", filename);
@@ -439,7 +430,7 @@ namespace input {
       std::istringstream row(rows.line());
       const auto nodeId = parseNodeId(row, rows.line());
       const auto metaData = parseCategories(row, rows.line());
-      sink.onMetaData(nodeId, metaData);
+      network.addMetaData(nodeId, metaData);
       numMetaDataColumns = std::max(numMetaDataColumns, static_cast<unsigned int>(metaData.size()));
       ++numMetaDataRows;
     }
@@ -449,6 +440,23 @@ namespace input {
     if (numMetaDataRows == 0)
       throw std::runtime_error(fmt::format(FMT_STRING("Can't parse any meta data from '{}'. Check that the path points to a meta-data file with lines 'node_id meta_category'."), filename));
     Console::detail(1, "parsed {} columns of meta data for {} nodes", numMetaDataColumns, numMetaDataRows);
+  }
+
+  void addStateNode(Network& network, const StateNode& node, bool hasWeight)
+  {
+    network.setHaveHigherOrderInput();
+    if (hasWeight)
+      network.setHaveStateNodeWeights();
+    network.addStateNode(node);
+    network.addPhysicalNode(node.physicalId);
+  }
+
+  void addBipartiteLink(Network& network, const LinkTriple& link, const std::string& row)
+  {
+    const auto startId = network.bipartiteStartId();
+    if ((link.source >= startId) == (link.target >= startId))
+      throw std::runtime_error(fmt::format(FMT_STRING("Bipartite link '{}' must cross bipartite start id {}."), row, startId));
+    network.addLink(link.source, link.target, link.weight);
   }
 
 } // namespace input

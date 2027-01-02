@@ -12,7 +12,7 @@
 #include "FlowWorkspace.h"
 #include "FlowModels.h"
 #include "LinkWeightPerNode.h"
-#include "../network/StateNetwork.h"
+#include "../network/Network.h"
 #include "../config/Config.h"
 #include <algorithm>
 #include <cmath>
@@ -280,7 +280,7 @@ namespace flow {
       std::vector<double> m_layerTeleportation;
     };
 
-    StateNodeLayers findLayers(const FlowWorkspace& data, const StateNetwork& network)
+    StateNodeLayers findLayers(const FlowWorkspace& data, const Network& network)
     {
       StateNodeLayers nodes;
       nodes.numPhysicalNodes = network.numPhysicalNodes();
@@ -290,7 +290,7 @@ namespace flow {
       nodes.layer.resize(data.numNodes);
       nodes.numNodesInLayer.assign(layerIndex.size(), 0);
       std::unordered_map<unsigned int, unsigned int> numLayersOfPhysicalNode;
-      data.forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
+      data.forEachNode(network.nodes(), [&](const StateNode& node, unsigned int nodeIndex) {
         nodes.layer[nodeIndex] = layerIndex[node.layerId];
         ++nodes.numNodesInLayer[nodes.layer[nodeIndex]];
         ++numLayersOfPhysicalNode[node.physicalId];
@@ -338,7 +338,7 @@ namespace flow {
 
   } // namespace
 
-  void calcDirectedRegularizedMultilayerFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
+  void calcDirectedRegularizedMultilayerFlow(FlowWorkspace& data, const Network& network, const Config& config)
   {
     const StateNodeLayers nodes = findLayers(data, network);
     RegularizedMultilayerWalk walk(config, nodes, data.flowLinks);
@@ -360,7 +360,7 @@ namespace flow {
       data.nodeFlow = std::move(visits);
   }
 #else
-  void calcDirectedRegularizedMultilayerFlow(FlowWorkspace&, const StateNetwork&, const Config&)
+  void calcDirectedRegularizedMultilayerFlow(FlowWorkspace&, const Network&, const Config&)
   {
     throw std::runtime_error("Regularized multilayer flow requires building with FEATURES=regularized-multilayer.");
   }
