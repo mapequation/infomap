@@ -263,7 +263,7 @@ differential:
 # The CI surface with no build lane of its own: workflow definitions, composite
 # actions, and the hook config. Gates the pre-commit job (and with it
 # actionlint plus the YAML/hygiene hooks), so none of these can change with
-# zero checks running -- release.yml, fuzz.yml, report-cron-failure, and
+# zero checks running -- release.yml, fuzz.yml, _report-failure.yml, and
 # .pre-commit-config.yaml itself previously matched no filter at all, and
 # ci-summary treats an all-skipped run as green.
 meta:

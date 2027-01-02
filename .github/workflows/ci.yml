@@ -430,15 +430,8 @@ jobs:
           r-version: release
           use-public-rspm: true
 
-      - name: Install the R package dependencies and the OpenMP runtime
-        run: |
-          brew install libomp
-          mkdir -p ~/.R
-          {
-            printf 'CPPFLAGS += -I%s/include\n' "$(brew --prefix libomp)"
-            printf 'LDFLAGS  += -L%s/lib\n' "$(brew --prefix libomp)"
-          } >> ~/.R/Makevars
-          Rscript -e 'install.packages("R6")'
+      - name: Install the R package dependencies
+        run: Rscript -e 'install.packages("R6")'
 
       # Results do not depend on OpenMP (the inner-parallel move loop is off by
       # default), so the CLI and Python builds skip it.
@@ -522,19 +515,7 @@ jobs:
     if: >-
       always() && contains(needs.*.result, 'failure')
       && (github.event_name == 'schedule' || github.event_name == 'repository_dispatch')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
     permissions:
       contents: read
       issues: write
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Open or update the tracking issue
-        uses: ./.github/actions/report-cron-failure
-        with:
-          workflow-name: ${{ github.workflow }}
-          run-url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          token: ${{ github.token }}
+    uses: ./.github/workflows/_report-failure.yml
