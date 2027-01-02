@@ -362,9 +362,8 @@ codelength is what gets you there; here only seed 7 finds it in one trial.
 
 ## Reusable configuration
 
-When you run several networks with the same settings, capture them once as an
-{class}`~infomap.Options` and pass the instance to each run. Keyword overrides on
-the call still take precedence:
+To run several networks with the same settings, keep them in an
+{class}`~infomap.Options`:
 
 ```{code-cell} python
 from infomap import Options
@@ -374,6 +373,13 @@ for name, graph in [("ring of cliques", G_ring), ("karate club", G_karate)]:
     result = infomap.run(graph, options=options)
     print(f"{name}: {result.num_top_modules} modules, L={result.codelength:.4f}")
 ```
+
+When an option is given in more than one place, the closest one counts:
+
+- a keyword replaces the same option in `options=`, and both replace it in `args=`
+- what you give to {meth}`infomap.Infomap.run` replaces, for that run, what you gave to
+  {class}`infomap.Infomap`, so `Infomap(num_trials=10).run(num_trials=1)` runs one trial.
+  An `Options` replaces only with the fields that are not at their default
 
 ## Pitfalls
 
@@ -385,27 +391,13 @@ for name, graph in [("ring of cliques", G_ring), ("karate club", G_karate)]:
   `result.codelength` reports the combined objective: the topological term plus
   the weighted attribute term. It therefore rises with the rate even when the
   partition does not change (see {doc}`/flow-models/metadata`).
-- **More trials never hurt correctness, only runtime.** If repeated runs disagree,
-  raise `num_trials` (or cap trials with `options=Options(converge=True)`) rather
-  than trust one fit.
-- **Sparse or under-sampled data over-splits.** Reach for
-  `options=Options(regularized=True)` (see {doc}`/robustness/incomplete-data`).
-
 ## API pointers
 
-{class}`~infomap.Options` is the canonical option carrier: {func}`infomap.run`
-and {meth}`infomap.Network.run` both take `options=`. On the stateful
-{class}`infomap.Infomap` the advanced keywords stay accepted but are
-deprecated and leave the signature in 3.0 ({doc}`/api/deprecations`).
-What you give to {meth}`infomap.Infomap.run` replaces, for that run, what you gave
-to {class}`infomap.Infomap`, so `Infomap(num_trials=10).run(num_trials=1)` runs one
-trial. An `Options` replaces only with the fields that are not at their default,
-and an option always wins over the same one in `args`.
-After a run, metrics and partition accessors live on the returned
-{class}`~infomap.Result` ({doc}`results-and-iteration`).
+{func}`infomap.run`, {class}`infomap.Options`, {func}`infomap.enable_log`, and
+{doc}`/api/deprecations` for the keywords that leave the stateful
+{class}`infomap.Infomap` in 3.0.
 
-The most-used options — all fields of {class}`~infomap.Options`, with the five
-common ones also accepted directly on {func}`infomap.run`:
+The most-used options:
 
 | Option | Type | Default | What it controls |
 |---|---|---|---|
@@ -420,8 +412,8 @@ common ones also accepted directly on {func}`infomap.run`:
 | `regularized` | bool | False | Bayesian regularization for sparse data |
 | `regularization_strength` | float | 1.0 | How strongly to regularize |
 
-For the full set of options as a searchable table, see the
-{class}`~infomap.Options` reference in the {doc}`/api/index`.
+The {doc}`options guide </examples/options-guide>` has every option in a searchable
+table.
 
 ## Routing the engine log through Python logging
 
@@ -452,16 +444,11 @@ logging.getLogger("infomap").addHandler(my_handler)
 logging.getLogger("infomap").setLevel(logging.INFO)
 ```
 
-{func}`~infomap.enable_log` (above) is the supported way to see the engine log;
-the `silent=` and `verbosity_level=` keywords are deprecated and leave
-the API in 3.0. Every run respects the logging configuration at that moment,
-whichever way you start it.
+Every run follows the logging configuration at that moment, whichever way you start
+it. The older `silent=` and `verbosity_level=` are deprecated.
 
 ## Going deeper
 
-- The {doc}`options guide notebook </examples/options-guide>` lists every
-  option in a searchable table, generated from the installed package so it
-  matches your version. Start here for the exhaustive reference.
 - The survey (§4) covers method selection and the flow-model justification
   {cite:p}`smiljanic2026survey`.
 - The quantitative case for multiple trials {cite:p}`calatayud2019solution`.

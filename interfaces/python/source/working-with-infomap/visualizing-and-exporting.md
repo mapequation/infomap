@@ -14,36 +14,24 @@ kernelspec:
 
 ```{admonition} At a glance
 :class: tip
-The docs visualisation helper, the in-memory
-graph export (`to_networkx` / `to_igraph` for GraphML and, via NetworkX, GEXF),
-and the native `.tree` / `.clu` formats written straight off the
-{class}`~infomap.Result`.
+Draw the partition, put it on a graph (`to_networkx` / `to_igraph`) for GraphML and
+GEXF, or write `.tree` and `.clu` files from the {class}`~infomap.Result`.
 ```
-
-## A picture and a file
-
-The partition lives in memory on the {class}`~infomap.Result`. Two ways to get
-it out:
-
-1. **A picture**: a network layout where every module gets a distinct colour.
-2. **Persistent output**: files that other tools and scripts can open without
-   re-running the algorithm.
 
 ## Export formats
 
-The export formats take different cuts through the same result:
+| Format | What it has | Where it opens |
+|---|---|---|
+| `to_networkx` / `to_igraph` | the graph, with module, path, and flow on each node | GraphML and GEXF, for example in Gephi: colour by `infomap_module` |
+| `.tree` | the whole hierarchy: each node's path from the root, flow, name, and id | the [Alluvial Generator](https://mapequation.org/alluvial) |
+| `.ftree` | a `.tree` with the link flows within each module | the [Network Navigator](https://mapequation.org/navigator) |
+| `.clu` | one line per node: id, module, and flow | pandas, NumPy, and the Alluvial Generator |
 
-- `to_networkx` / `to_igraph` attach the module assignment, hierarchical path,
-  and flow as node attributes inside the graph object, ready for GraphML or GEXF.
-  Open the file in Gephi and colour nodes by `infomap_module` for an interactive
-  view of the same partition.
-- `.tree` is the full hierarchical tree. Every node appears with its path from
-  the root (`1:3` means module 1, position 3 within it), its flow, its name, and
-  its id. It is the most informative single-file summary.
-- `.clu` is the simplest format: node id, module, and flow per line. It loads
-  with pandas or numpy in one line.
-- `.ftree` is a `.tree` plus the intra-module link flows. It is what the
-  Network Navigator reads to lay out and explore the modules.
+{meth}`infomap.Result.write_csv`, {meth}`infomap.Result.write_json`, and
+{meth}`infomap.Result.write_newick` write the same partition in other formats, and
+{meth}`infomap.Result.write` picks the format from the file extension. CSV and Newick
+files do not record the run that made them (see
+{ref}`recording-what-produced-a-result`).
 
 ## Colour and export the karate club
 
@@ -169,11 +157,7 @@ For igraph users, {func}`infomap.to_igraph` returns the same annotation on an
 
 ### Export to .tree and .clu
 
-The {class}`~infomap.Result` carries the engine's native text writers, so the
-`result` from the run above writes the files directly — whatever built the
-network. These formats feed the mapequation.org tools: `.ftree` opens in the
-[Network Navigator](https://mapequation.org/navigator), and `.tree`/`.clu` load
-in the [Alluvial Generator](https://mapequation.org/alluvial) and other scripts.
+The {class}`~infomap.Result` writes the files, whatever built the network:
 
 ```{code-cell} python
 tree_path = os.path.join(tmp, "karate.tree")   # full hierarchy with flow
@@ -213,8 +197,7 @@ The `.tree` path column uses colon-separated integers: `1:3` means the third
 node listed inside top module 1. For hierarchical runs with more than two levels
 you will see paths like `2:1:4`. The `.clu` format uses the top-level module
 number only; pass `level` to `write_clu` to report a different level.
-`result.write_flow_tree` writes a `.ftree` file that adds intra-module link
-flows.
+`result.write_flow_tree` writes a `.ftree` file.
 
 ### The find_communities shortcut
 
@@ -246,16 +229,10 @@ print("Temp directory removed.")
 
 ## Pitfalls
 
-- **Interactive views live on mapequation.org, not in this package.** The
-  docs helper draws static module-coloured layouts only. To browse one result
-  and zoom through its hierarchy, write a `.ftree` and open it in the
-  [Network Navigator](https://mapequation.org/navigator). To compare several
-  results in an alluvial diagram, load their files in the
-  [Alluvial Generator](https://mapequation.org/alluvial), or draw the diagram
-  in Python with the separate
-  [alluvial](https://pypi.org/project/alluvial/) package.
-- **`.clu` records the top level.** Pass `level` to `write_clu` for a
-  deeper level; `.tree` / `.ftree` carry the full hierarchy.
+- **The package has no interactive views.** Browse one result in the
+  [Network Navigator](https://mapequation.org/navigator), and compare several in the
+  [Alluvial Generator](https://mapequation.org/alluvial) or with the separate
+  [alluvial](https://pypi.org/project/alluvial/) package for Python.
 - **`to_networkx` builds a new graph, not a copy of yours.** Its nodes are the
   result's (state) nodes keyed by `state_id`, so your original graph is left
   untouched: its attributes are *not* carried into the export. Use
@@ -265,52 +242,16 @@ print("Temp directory removed.")
 
 ## API pointers
 
-**Visualisation**
+{func}`infomap.to_networkx`, {func}`infomap.to_igraph`,
+{meth}`infomap.Result.write_tree`, {meth}`infomap.Result.write_flow_tree`,
+{meth}`infomap.Result.write_clu`, and {doc}`/api/export` for
+{func}`infomap.io.export.write_graphml` and {func}`infomap.io.export.write_gexf`, which
+write your own graph with the partition on it.
 
-- `draw_partition` (the docs helper in `_ext/docs_viz.py`) draws a
-  module-coloured spring layout and accepts an existing `ax` for multi-panel
-  figures.
-
-**In-memory graph export**
-
-- {func}`infomap.to_networkx` builds a NetworkX graph from the result's (state)
-  nodes, annotated with `infomap_module`, `infomap_path`, per-level ids, and
-  `flow` as native Python types (module ids and level ids as `int`, `flow` as
-  `float`, `infomap_path` as `str`); write it with `nx.write_graphml` /
-  `nx.write_gexf`.
-- {func}`infomap.to_igraph` builds the same graph as an `igraph.Graph`.
-- {func}`infomap.io.export.write_graphml`, {func}`infomap.io.export.write_gexf`,
-  and {func}`infomap.io.export.annotate_networkx` instead annotate *your
-  own* graph with the partition. They accept either a post-run stateful
-  {class}`~infomap.Infomap` or the {class}`~infomap.Result` it returned.
-  (`write_gexf` supports NetworkX only.)
-
-**Native engine formats** (written by the {class}`~infomap.Result`)
-
-- {meth}`infomap.Result.write_tree` writes a `.tree` file with the hierarchical
-  path, flow, name, and node id for every node.
-- {meth}`infomap.Result.write_clu` writes a `.clu` flat table; pass
-  `level` to choose the level.
-- `.tree`, `.ftree`, `.clu` and the JSON tree head their content with the run's
-  provenance: version, seed, codelength, and the fingerprint of every input file
-  (see {meth}`infomap.Result.provenance`). **CSV and Newick carry none** -- a
-  comment row breaks readers that take the first line as the header, and Newick
-  has no comment syntax -- so pair them with a `.tree` or a `--manifest-json`
-  file when the result is published.
-- {meth}`infomap.Result.write_flow_tree` writes a `.ftree` file that adds
-  intra-module link flows.
-- {meth}`infomap.Result.write_csv`, {meth}`infomap.Result.write_json`, and
-  {meth}`infomap.Result.write_newick` write the same partition as CSV, JSON, and
-  Newick for tooling that prefers those formats.
-- {meth}`infomap.Result.write` dispatches on the file extension (`.tree`,
-  `.ftree`, `.clu`, `.csv`, `.json`, `.nwk`). The stateful
-  {class}`~infomap.Infomap` keeps the same writers through 2.x.
+The drawings on this page are made with `draw_partition`, a helper of the
+documentation (`_ext/docs_viz.py`) that is not in the package.
 
 ## Going deeper
 
-- {doc}`/api/index` gives the complete export signatures with every keyword
-  argument.
 - The survey (§4) sets flow-based community detection against modularity-based
   methods {cite:p}`smiljanic2026survey`.
-- The `.ftree` format adds intra-module link flows and is the basis for alluvial
-  diagrams in the [Alluvial Generator](https://mapequation.org/alluvial).
