@@ -12,13 +12,11 @@
 #include "Network.h"
 #include "../config/Config.h"
 #include "../utils/Console.h"
-#include "../utils/Log.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <limits>
-#include <ostream>
 #include <set>
 #include <stdexcept>
 #include <tuple>
@@ -27,12 +25,6 @@
 namespace infomap {
 
 namespace {
-
-  void startExpansion(const char* description)
-  {
-    Console::detail(1, "{}", description);
-    Log(1) << std::flush;
-  }
 
   // What the expansion reads of the settings
   auto expansionSettings(const Config& config)
@@ -139,7 +131,7 @@ double MultilayerExpansion::outWeightOf(const LayerLinks& links, unsigned int ph
 
 void MultilayerExpansion::expandGivenInterLinks()
 {
-  startExpansion("generating state network from multilayer networks with inter-layer links");
+  Console::detail(1, "generating state network from multilayer networks with inter-layer links");
   addIntraLayerLinks();
 
   Console::detail(1, "connecting layers");
@@ -201,7 +193,7 @@ void MultilayerExpansion::addLink(unsigned int sourceState, unsigned int targetS
 
 void MultilayerExpansion::expandByNodeStrength()
 {
-  startExpansion("generating state network from multilayer networks with simulated inter-layer links");
+  Console::detail(1, "generating state network from multilayer networks with simulated inter-layer links");
   printRelaxation();
   for (const auto& layer : m_layers) {
     for (unsigned int node = 0; node < layer.links->numNodes(); ++node)
@@ -261,7 +253,7 @@ void MultilayerExpansion::printRelaxation() const
 
 void MultilayerExpansion::expandByLayerSimilarity()
 {
-  startExpansion("generating state network from multilayer networks with simulated inter-layer links based on layer similarity");
+  Console::detail(1, "generating state network from multilayer networks with simulated inter-layer links based on layer similarity");
   printRelaxation();
   Console::detail(1, "using Jensen-Shannon divergence");
 
@@ -388,7 +380,7 @@ double MultilayerExpansion::divergence(const OutLinks& links1, double outWeight1
 
 void MultilayerExpansion::expandRegularized()
 {
-  startExpansion("generating regularized state network from multilayer networks with simulated inter-layer links");
+  Console::detail(1, "generating regularized state network from multilayer networks with simulated inter-layer links");
   Console::detail(1, "{} networks and {} physical nodes", m_layers.size(), m_network.physicalNodes().size());
   m_limits.print();
   if (m_limits.haveLimit())

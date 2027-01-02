@@ -3292,9 +3292,12 @@ R_swig_Network_numNodes ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_numNodes" "', argument " "1"" of type '" "infomap::Network const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_numNodes" "', argument " "1"" of type '" "infomap::Network const *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -3328,9 +3331,12 @@ R_swig_Network_numPhysicalNodes ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_numPhysicalNodes" "', argument " "1"" of type '" "infomap::Network const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_numPhysicalNodes" "', argument " "1"" of type '" "infomap::Network const *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -3364,9 +3370,12 @@ R_swig_Network_numLinks ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_numLinks" "', argument " "1"" of type '" "infomap::Network const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_numLinks" "', argument " "1"" of type '" "infomap::Network const *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -3400,9 +3409,12 @@ R_swig_Network_bipartiteStartId ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_bipartiteStartId" "', argument " "1"" of type '" "infomap::Network const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_bipartiteStartId" "', argument " "1"" of type '" "infomap::Network const *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -3436,9 +3448,12 @@ R_swig_Network_haveMemoryInput ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_haveMemoryInput" "', argument " "1"" of type '" "infomap::Network const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_haveMemoryInput" "', argument " "1"" of type '" "infomap::Network const *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -3473,9 +3488,12 @@ R_swig_Network_readInputData ( SEXP self, SEXP filename, SEXP accumulate)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_readInputData" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_readInputData" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -3522,9 +3540,12 @@ R_swig_Network_addMetaData ( SEXP self, SEXP nodeId, SEXP meta)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMetaData" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMetaData" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     ecode2 = SWIG_AsVal_int(nodeId, &val2);
@@ -3566,9 +3587,12 @@ R_swig_Network_setBipartiteStartId ( SEXP self, SEXP startId)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_setBipartiteStartId" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_setBipartiteStartId" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     ecode2 = SWIG_AsVal_int(startId, &val2);
@@ -3614,9 +3638,12 @@ R_swig_Network_addLink ( SEXP self, SEXP sourceId, SEXP targetId, SEXP weight, S
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addLink" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addLink" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     ecode2 = SWIG_AsVal_int(sourceId, &val2);
@@ -3667,9 +3694,12 @@ R_swig_Network_removeLink ( SEXP self, SEXP sourceId, SEXP targetId, SEXP s_swig
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_removeLink" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_removeLink" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     ecode2 = SWIG_AsVal_int(sourceId, &val2);
@@ -3722,9 +3752,12 @@ R_swig_Network_addMultilayerIntraLink ( SEXP self, SEXP layer, SEXP n1, SEXP n2,
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerIntraLink" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerIntraLink" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     ecode2 = SWIG_AsVal_int(layer, &val2);
@@ -3786,9 +3819,12 @@ R_swig_Network_addMultilayerLink ( SEXP self, SEXP layer1, SEXP n1, SEXP layer2,
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerLink" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerLink" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     ecode2 = SWIG_AsVal_int(layer1, &val2);
@@ -3852,9 +3888,12 @@ R_swig_Network_addMultilayerInterLink ( SEXP self, SEXP layer1, SEXP n, SEXP lay
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerInterLink" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerInterLink" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     ecode2 = SWIG_AsVal_int(layer1, &val2);
@@ -3905,9 +3944,12 @@ R_swig_Network_addNodes__SWIG_0 ( SEXP self, SEXP ids)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addNodes" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addNodes" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -3957,9 +3999,12 @@ R_swig_Network_addNodes__SWIG_1 ( SEXP self, SEXP ids, SEXP names)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addNodes" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addNodes" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -4022,9 +4067,12 @@ R_swig_Network_addNodes__SWIG_2 ( SEXP self, SEXP ids, SEXP weights)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addNodes" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addNodes" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -4089,9 +4137,12 @@ R_swig_Network_addNodes__SWIG_3 ( SEXP self, SEXP ids, SEXP names, SEXP weights)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addNodes" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addNodes" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -4167,9 +4218,12 @@ R_swig_Network_addStateNodes__SWIG_0 ( SEXP self, SEXP ids, SEXP physIds)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addStateNodes" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addStateNodes" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -4234,9 +4288,12 @@ R_swig_Network_addStateNodes__SWIG_1 ( SEXP self, SEXP ids, SEXP physIds, SEXP n
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addStateNodes" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addStateNodes" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -4314,9 +4371,12 @@ R_swig_Network_addStateNodes__SWIG_2 ( SEXP self, SEXP ids, SEXP physIds, SEXP w
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addStateNodes" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addStateNodes" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -4396,9 +4456,12 @@ R_swig_Network_addStateNodes__SWIG_3 ( SEXP self, SEXP ids, SEXP physIds, SEXP n
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addStateNodes" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addStateNodes" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -4487,9 +4550,12 @@ R_swig_Network_addNames ( SEXP self, SEXP ids, SEXP names)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addNames" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addNames" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -4554,9 +4620,12 @@ R_swig_Network_addLinks ( SEXP self, SEXP sourceIds, SEXP targetIds, SEXP weight
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addLinks" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addLinks" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -4638,9 +4707,12 @@ R_swig_Network_addMultilayerLinks ( SEXP self, SEXP sourceLayerIds, SEXP sourceN
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerLinks" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerLinks" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -4746,9 +4818,12 @@ R_swig_Network_addMultilayerIntraLinks ( SEXP self, SEXP layerIds, SEXP sourceNo
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerIntraLinks" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerIntraLinks" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -4841,9 +4916,12 @@ R_swig_Network_addMultilayerInterLinks ( SEXP self, SEXP sourceLayerIds, SEXP no
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerInterLinks" "', argument " "1"" of type '" "infomap::Network *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerInterLinks" "', argument " "1"" of type '" "infomap::Network *""'");
     }
     arg1 = reinterpret_cast< infomap::Network * >(argp1);
     {
@@ -4972,9 +5050,12 @@ R_swig_InfomapWrapper_network ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_network" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_network" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5011,9 +5092,12 @@ R_swig_InfomapWrapper_setInitialPartition ( SEXP self, SEXP nodeIds, SEXP module
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_setInitialPartition" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_setInitialPartition" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5078,9 +5162,12 @@ R_swig_InfomapWrapper_setMultilayerInitialPartition ( SEXP self, SEXP layerIds, 
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_setMultilayerInitialPartition" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_setMultilayerInitialPartition" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5154,9 +5241,12 @@ R_swig_InfomapWrapper_run ( SEXP self, SEXP parameters)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_run" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_run" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5213,9 +5303,12 @@ R_swig_InfomapWrapper_codelength ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_codelength" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_codelength" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5249,9 +5342,12 @@ R_swig_InfomapWrapper_codelengths ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_codelengths" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_codelengths" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5285,9 +5381,12 @@ R_swig_InfomapWrapper_getIndexCodelength ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getIndexCodelength" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getIndexCodelength" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5321,9 +5420,12 @@ R_swig_InfomapWrapper_getModuleCodelength ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getModuleCodelength" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getModuleCodelength" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5357,9 +5459,12 @@ R_swig_InfomapWrapper_getOneLevelCodelength ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getOneLevelCodelength" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getOneLevelCodelength" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5393,9 +5498,12 @@ R_swig_InfomapWrapper_getRelativeCodelengthSavings ( SEXP self, SEXP s_swig_copy
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getRelativeCodelengthSavings" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getRelativeCodelengthSavings" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5429,9 +5537,12 @@ R_swig_InfomapWrapper_getEntropyRate ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getEntropyRate" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getEntropyRate" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5465,9 +5576,12 @@ R_swig_InfomapWrapper_maxTreeDepth ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_maxTreeDepth" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_maxTreeDepth" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5501,9 +5615,12 @@ R_swig_InfomapWrapper_numTopModules ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_numTopModules" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_numTopModules" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5537,9 +5654,12 @@ R_swig_InfomapWrapper_numNonTrivialTopModules ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_numNonTrivialTopModules" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_numNonTrivialTopModules" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5573,9 +5693,12 @@ R_swig_InfomapWrapper_numLeafNodes ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_numLeafNodes" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_numLeafNodes" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5612,9 +5735,12 @@ R_swig_InfomapWrapper_getName ( SEXP self, SEXP id, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getName" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getName" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     ecode2 = SWIG_AsVal_int(id, &val2);
@@ -5653,9 +5779,12 @@ R_swig_InfomapWrapper_getNames ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getNames" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getNames" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5689,9 +5818,12 @@ R_swig_InfomapWrapper_getStateNames ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getStateNames" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getStateNames" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5727,9 +5859,12 @@ R_swig_InfomapWrapper_getModules ( SEXP self, SEXP level, SEXP states, SEXP s_sw
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getModules" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getModules" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     arg2 = static_cast< int >(INTEGER(level)[0]);
@@ -5766,9 +5901,12 @@ R_swig_InfomapWrapper_getMultilevelModules ( SEXP self, SEXP states, SEXP s_swig
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getMultilevelModules" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getMultilevelModules" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     arg2 = LOGICAL(states)[0] ? true : false;
@@ -5806,9 +5944,12 @@ R_swig_InfomapWrapper_writeTree ( SEXP self, SEXP filename, SEXP states, SEXP s_
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_writeTree" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_writeTree" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5859,9 +6000,12 @@ R_swig_InfomapWrapper_writeFlowTree ( SEXP self, SEXP filename, SEXP states, SEX
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_writeFlowTree" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_writeFlowTree" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5912,9 +6056,12 @@ R_swig_InfomapWrapper_writeNewickTree ( SEXP self, SEXP filename, SEXP states, S
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_writeNewickTree" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_writeNewickTree" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -5965,9 +6112,12 @@ R_swig_InfomapWrapper_writeJsonTree ( SEXP self, SEXP filename, SEXP states, SEX
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_writeJsonTree" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_writeJsonTree" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -6018,9 +6168,12 @@ R_swig_InfomapWrapper_writeCsvTree ( SEXP self, SEXP filename, SEXP states, SEXP
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_writeCsvTree" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_writeCsvTree" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -6072,9 +6225,12 @@ R_swig_InfomapWrapper_writeClu ( SEXP self, SEXP filename, SEXP states, SEXP mod
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_writeClu" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_writeClu" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -6124,9 +6280,12 @@ R_swig_InfomapWrapper_writeStateNetwork ( SEXP self, SEXP filename)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_writeStateNetwork" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_writeStateNetwork" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -6175,9 +6334,12 @@ R_swig_InfomapWrapper_writePajekNetwork ( SEXP self, SEXP filename, SEXP printFl
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_writePajekNetwork" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_writePajekNetwork" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -6225,9 +6387,12 @@ R_swig_InfomapWrapper_getMaxEntropy ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getMaxEntropy" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getMaxEntropy" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -6263,9 +6428,12 @@ R_swig_InfomapWrapper_getNodeData ( SEXP self, SEXP level, SEXP states, SEXP s_s
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getNodeData" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getNodeData" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     arg2 = static_cast< int >(INTEGER(level)[0]);
@@ -6301,9 +6469,12 @@ R_swig_InfomapWrapper_getLinkResults ( SEXP self, SEXP s_swig_copy)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getLinkResults" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getLinkResults" "', argument " "1"" of type '" "infomap::InfomapWrapper const *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {
@@ -6356,9 +6527,12 @@ R_swig_delete_InfomapWrapper ( SEXP self)
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
     
+    if (!R_ExternalPtrAddr(self)) {
+      SWIG_exception_fail(SWIG_RuntimeError, "this Infomap object was saved and loaded, or sent to another R process, and has lost its network and results. Create it again, and save its results instead, such as as.data.frame(im).");
+    }
     res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapWrapper, SWIG_POINTER_DISOWN |  0 );
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "delete_InfomapWrapper" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "delete_InfomapWrapper" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
     }
     arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
     {

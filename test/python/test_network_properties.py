@@ -59,6 +59,11 @@ searches = st.fixed_dictionaries(
     }
 )
 
+# A test for each of the two search engines
+each_engine = pytest.mark.parametrize(
+    "columnar", [False, True], ids=["tree-search", "columnar"]
+)
+
 
 def _modules(result, states: bool) -> set[frozenset[int]]:
     """Every module of the tree, at every level, as the set of its leaf ids."""
@@ -96,6 +101,7 @@ def check_properties(net: GeneratedNetwork, search: dict) -> None:
             silent=True,
             cluster_data=str(tree),
             no_infomap=True,
+            columnar=search["columnar"],
             **options,
             **THREADS,
         )
@@ -106,23 +112,25 @@ def check_properties(net: GeneratedNetwork, search: dict) -> None:
 
 
 @pytest.mark.fast
+@each_engine
 @pytest.mark.parametrize("kind", KINDS)
-def test_properties(kind):
+def test_properties(kind, columnar):
     @FAST
     @given(net=KINDS[kind](), search=searches)
     def check(net, search):
-        check_properties(net, search)
+        check_properties(net, {**search, "columnar": columnar})
 
     check()
 
 
 @pytest.mark.slow
+@each_engine
 @pytest.mark.parametrize("kind", KINDS)
-def test_properties_sweep(kind):
+def test_properties_sweep(kind, columnar):
     @SLOW
     @given(net=KINDS[kind](), search=searches)
     def check(net, search):
-        check_properties(net, search)
+        check_properties(net, {**search, "columnar": columnar})
 
     check()
 

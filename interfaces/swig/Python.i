@@ -371,11 +371,10 @@ void _set_log_callback(PyObject* callback)
   }
 }
 
-// Deliver lines queued by non-GIL-holding threads and flush the calling
-// thread's trailing partial line. Call after an engine run returns.
+// Deliver lines queued by non-GIL-holding threads. Call after an engine run
+// returns.
 void _drain_log_queue()
 {
-  Log::flushSinkLines();
   if (g_pythonLogSink != nullptr)
     g_pythonLogSink->drainQueued();
 }

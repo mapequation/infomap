@@ -173,7 +173,7 @@ namespace {
       TwoLevelOptions options;
       options.start = start;
       LeafPartition found = ColumnarTwoLevel(problem).optimize(options);
-      Console().status(name, fmt::format(FMT_STRING("codelength {}, {} modules"), text::toPrecision(found.codelength), found.numModules));
+      Console::status(name, "codelength {}, {} modules", text::toPrecision(found.codelength), found.numModules);
       return found;
     }
 
@@ -188,7 +188,7 @@ namespace {
       const double oneLevelCodelength = m_search.tree().getOneLevelCodelength();
       if (m_search.getConfig().preferModularSolution || !(best.codelength > oneLevelCodelength))
         return;
-      Console().status("Fallback", fmt::format(FMT_STRING("one module: the one-level codelength {} is shorter"), text::toPrecision(oneLevelCodelength)));
+      Console::status("Fallback", "one module: the one-level codelength {} is shorter", text::toPrecision(oneLevelCodelength));
       best.module.assign(m_level->leaves.n, 0);
       best.numModules = 1;
     }

@@ -95,7 +95,7 @@ namespace {
 
   void initializeLogging(const Config& config)
   {
-    Log::init(config.verbosity, config.silent, config.verboseNumberPrecision);
+    Log::init(config.verbosity, config.silent);
   }
 
   // --pretty/--no-pretty do nothing, as pretty console output is the only rendering
@@ -181,7 +181,7 @@ namespace {
         // engine says, on its log. The command line prints it on stderr next to
         // the error it explains (infomap::run), so it is left alone here.
         if (!isCLI)
-          Log() << e.usage();
+          Log::write(0, e.usage());
         throw;
       }
       config.parsedOptions = api.getUsedOptionArguments();

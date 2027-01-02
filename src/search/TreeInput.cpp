@@ -18,7 +18,6 @@
 #include "../network/InitialPartition.h"
 #include "../utils/InfomapError.h"
 #include "../utils/Console.h"
-#include "../utils/Log.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
@@ -333,7 +332,6 @@ void PartitionSearch::initTreeInput(const TreePaths& paths, bool hard, const cha
 
 void PartitionSearch::initTree(const NodePaths& tree)
 {
-  Log(4) << "Init tree... ";
   m_tree.useIndexCodelengthOfObjective();
   auto leafIndex = leafIndexByStateId(m_tree);
   const auto maxDepth = maxDepthOf(tree, leafIndex);
@@ -353,7 +351,6 @@ void PartitionSearch::initTree(const NodePaths& tree)
 
 void PartitionSearch::initTree(const ColumnarStack& stack)
 {
-  Log(4) << "Init tree... ";
   m_tree.useIndexCodelengthOfObjective();
   if (stack.topLevel() <= 1 || m_config.twoLevel) {
     initTwoLevelTree(topModulesOf(stack));
@@ -388,7 +385,7 @@ void PartitionSearch::scoreNewTree(std::size_t numLevels)
   initActivePartition();
 
   m_tree.scoreTree();
-  Console().status("Initial", fmt::format(FMT_STRING("codelength {:g}, {} levels, {} top modules"), m_tree.getHierarchicalCodelength(), numLevels, m_tree.numTopModules()));
+  Console::status("Initial", "codelength {:g}, {} levels, {} top modules", m_tree.getHierarchicalCodelength(), numLevels, m_tree.numTopModules());
 }
 
 } // namespace infomap

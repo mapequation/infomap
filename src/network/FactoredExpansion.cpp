@@ -13,12 +13,10 @@
 #include "Network.h"
 #include "../config/Config.h"
 #include "../utils/Console.h"
-#include "../utils/Log.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <numeric>
-#include <ostream>
 #include <unordered_map>
 
 namespace infomap {
@@ -54,7 +52,6 @@ bool FactoredExpansion::expand()
   moveLinks();
 
   Console::detail(1, "keeping the simulated inter-layer links of the state network in factored form");
-  Log(1) << std::flush;
   m_network.setImplicitLinks(std::move(m_build), m_numLinks, m_numSelfLinks);
   return true;
 }

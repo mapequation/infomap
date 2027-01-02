@@ -338,13 +338,13 @@ std::string ProgramInterface::jsonParameters() const
 void ProgramInterface::answerAndExit() const
 {
   if (m_displayHelp > 0)
-    Log() << helpText(m_displayHelp > 1);
+    Log::write(0, helpText(m_displayHelp > 1));
   else if (m_displayVersion)
-    Log() << versionText();
+    Log::write(0, versionText());
   else if (!m_completionShell.empty())
-    Log() << completionScript(m_completionShell, m_options);
+    Log::write(0, completionScript(m_completionShell, m_options));
   else
-    Log() << jsonParameters();
+    Log::write(0, jsonParameters());
   throw CleanExit {};
 }
 
@@ -356,7 +356,7 @@ void ProgramInterface::rejectArguments(const std::string& reason) const
   usage += " [options]. Run with option '-h' for more information.\n";
 
   // The caller prints the hint, or leaves it out when the log is silenced
-  throw UsageError(reason, Log().isVisible() ? usage : std::string());
+  throw UsageError(reason, Log::isVisible() ? usage : std::string());
 }
 
 std::vector<std::string> splitArguments(const std::string& args)

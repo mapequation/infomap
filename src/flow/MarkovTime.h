@@ -16,14 +16,14 @@
 
 namespace infomap {
 
-class StateNetwork;
+class Network;
 struct Config;
 
 namespace flow {
 
   // The Markov time of each node, by its index in the network, from the flow on the nodes. Empty
   // when it is 1 for all.
-  std::vector<double> calcNodeMarkovTimes(const StateNetwork&, const std::vector<NetworkFlow::Node>& nodes, const Config&);
+  std::vector<double> calcNodeMarkovTimes(const Network&, const std::vector<NetworkFlow::Node>& nodes, const Config&);
 
 } // namespace flow
 } // namespace infomap

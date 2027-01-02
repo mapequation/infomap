@@ -8,12 +8,12 @@
  ******************************************************************************/
 
 #include "LinkStatistics.h"
-#include "StateNetwork.h"
+#include "Network.h"
 #include "../utils/infomath.h"
 
 namespace infomap {
 
-LinkStatistics calcLinkStatistics(const StateNetwork& network, bool isUndirected)
+LinkStatistics calcLinkStatistics(const Network& network, bool isUndirected)
 {
   const auto numNodes = network.numNodes();
   LinkStatistics links { std::vector<unsigned int>(numNodes, 0), std::vector<unsigned int>(numNodes, 0), std::vector<double>(numNodes, 0.0) };
