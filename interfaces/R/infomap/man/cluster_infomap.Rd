@@ -82,6 +82,8 @@ An object of class \code{"infomap_result"} with fields \code{nodes},
 summary fields. \code{modules} has one top module id per node, or per vertex
 for an igraph graph, keyed like \code{initial_partition}, so it can be passed
 back as one.
+All fields can be saved with \code{saveRDS()} except \code{model}, the \code{\link[=Infomap]{Infomap()}}
+object, which works only in the R process that created it.
 }
 \description{
 High-level helper for the common case: pass an edge list, run Infomap,
